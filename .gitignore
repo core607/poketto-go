@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+/data/
+/bin/
+/poketto
+/poketto.exe
+*.test
+*.out
+.DS_Store
