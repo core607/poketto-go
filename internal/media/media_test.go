@@ -773,3 +773,23 @@ func TestSymlinkIsolation(t *testing.T) {
 		t.Errorf("Put into symlinked media dir = %v, want ErrInvalid", err)
 	}
 }
+
+func TestPutAllRejectsBatchBeforePublishing(t *testing.T) {
+	root := t.TempDir()
+	store, err := New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	valid := mustPNG(t, 2, 2)
+	_, err = store.PutAll(testAccountA, []io.Reader{bytes.NewReader(valid), bytes.NewReader(nil)})
+	if !errors.Is(err, ErrInvalid) {
+		t.Fatalf("rejected batch: %v", err)
+	}
+	if f, _, err := store.Open(testAccountA, sha256Hex(valid)); !errors.Is(err, ErrNotFound) {
+		if f != nil {
+			f.Close()
+		}
+		t.Fatalf("first image of rejected batch was published: %v", err)
+	}
+	assertNoTempFiles(t, root, testAccountA)
+}

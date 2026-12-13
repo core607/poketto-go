@@ -88,32 +88,55 @@ func New(root string) (*Store, error) {
 // Put validates and stores an immutable PNG, JPEG, or GIF image for accountID,
 // returning its 64-character lowercase hex SHA-256 digest.
 func (s *Store) Put(accountID string, r io.Reader) (string, error) {
-	if s == nil || s.root == "" {
-		return "", fmt.Errorf("%w: store not initialized", ErrInvalid)
-	}
-	if !isLowerHex(accountID, accountIDLen) {
-		return "", fmt.Errorf("%w: account id", ErrInvalid)
-	}
-	if r == nil {
-		return "", fmt.Errorf("%w: nil reader", ErrInvalid)
-	}
-
-	mediaRoot, err := s.mediaRoot(accountID, true)
+	digests, err := s.PutAll(accountID, []io.Reader{r})
 	if err != nil {
 		return "", err
 	}
-	defer mediaRoot.Close()
+	return digests[0], nil
+}
 
-	tmp, tmpName, err := createTempFile(mediaRoot)
-	if err != nil {
-		return "", err
+// PutAll validates the whole upload before publishing any image. Once linking
+// starts an I/O failure can leave complete, unreferenced originals. Other
+// saves can share those bytes, so rollback must never unlink them blindly.
+func (s *Store) PutAll(accountID string, inputs []io.Reader) ([]string, error) {
+	if s == nil || s.root == "" || !isLowerHex(accountID, accountIDLen) {
+		return nil, ErrInvalid
 	}
-	defer mediaRoot.Remove(tmpName)
-	defer func() {
-		if tmp != nil {
-			tmp.Close()
+	dir, err := s.mediaRoot(accountID, true)
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	names := make([]string, len(inputs))
+	digests := make([]string, len(inputs))
+	for i, input := range inputs {
+		if input == nil {
+			return nil, ErrInvalid
 		}
-	}()
+		tmp, name, err := createTempFile(dir)
+		if err != nil {
+			return nil, err
+		}
+		defer dir.Remove(name)
+		names[i] = name
+		digests[i], err = stage(tmp, input)
+		closeErr := tmp.Close()
+		if err != nil {
+			return nil, err
+		}
+		if closeErr != nil {
+			return nil, closeErr
+		}
+	}
+	for i, name := range names {
+		if err := publishFile(dir, name, digests[i]); err != nil {
+			return nil, err
+		}
+	}
+	return digests, nil
+}
+
+func stage(tmp *os.File, r io.Reader) (string, error) {
 	hasher := sha256.New()
 	written, err := io.Copy(io.MultiWriter(tmp, hasher), io.LimitReader(r, MaxBytes+1))
 	if err != nil {
@@ -122,7 +145,6 @@ func (s *Store) Put(accountID string, r io.Reader) (string, error) {
 	if written > MaxBytes {
 		return "", ErrTooLarge
 	}
-
 	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
 		return "", err
 	}
@@ -132,17 +154,7 @@ func (s *Store) Put(accountID string, r io.Reader) (string, error) {
 	if err := tmp.Sync(); err != nil {
 		return "", err
 	}
-	if err := tmp.Close(); err != nil {
-		tmp = nil
-		return "", err
-	}
-	tmp = nil
-
-	digest := hex.EncodeToString(hasher.Sum(nil))
-	if err := publishFile(mediaRoot, tmpName, digest); err != nil {
-		return "", err
-	}
-	return digest, nil
+	return hex.EncodeToString(hasher.Sum(nil)), nil
 }
 
 // Open opens a stored media object for accountID and digest, returning the
