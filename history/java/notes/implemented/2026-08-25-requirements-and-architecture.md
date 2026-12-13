@@ -1,0 +1,82 @@
+# Requirements and Architecture
+
+Date: 2026-08-25
+
+The [repository authoring foundations](2026-09-05-repository-authoring-foundations.md) implement arbitrary-path text reads, bounded public snapshots and search, atomic text patches, local managed storage and exact-version image delivery. The [identity HTTP backend](2026-09-06-workspace-identity-http.md) supplies browser authentication, invitations, memberships and scoped keys. The [blog and browser administration](2026-09-06-blog-browser-interface.md) present these HTTP APIs with restricted Markdown rendering and an isolated browser acceptance entrance. MCP APIs and the [native execution adapter](2026-11-05-native-repository-consumer.md) supply repository tools and explicitly enabled isolated execution.
+
+The [phase-one delivery contract](2026-09-05-phase-one-daily-use.md) defines the daily-use delivery boundary and its acceptance rules. It includes the blog, administration, and the repository MCP tools; it excludes backups, restore drills, visitor Q&A, automatic provider-side repository creation, and serverless from this delivery. These exclusions are not deployment prerequisites, and proposed capabilities are not shipped behavior.
+
+## Scope of this record
+
+This record preserves the primary single-server baseline and its selected product boundaries. [Remote repository authority](2026-09-01-remote-repository-authority.md) and the [HTTP entrance baseline](2026-09-03-http-entrance-baseline.md) record the original implementations. The newer foundations and phase-one records own their replacements; historical and deferred sections below are not claims of shipped behavior.
+
+The broader [frontend](2026-08-30-nextjs-frontend.md) and [retrieval and sandbox execution](2026-09-01-repository-native-retrieval-and-sandboxed-execution.md) records are implemented; the managed asset-store and [publishing and images](../rejected/2026-09-01-repository-native-publishing-and-assets.md) proposals were superseded and rejected. [Multi-user spaces](2026-09-11-multiuser-workspaces-and-discovery.md) are included. [Consumer identity](2026-09-20-consumer-identity-and-site-policy.md) replaces their invitation-gated registration, and [GitHub-authorized personal spaces](2026-09-21-github-authorized-personal-spaces.md) add explicit repository creation after registration. Automatic repository creation during registration remains [rejected](../rejected/2026-09-01-consumer-accounts-and-personal-workspaces.md), and the [optional serverless profile](../rejected/2026-09-01-optional-serverless-deployment-profile.md) is rejected. None changes the workspace tenant boundary.
+
+## Positioning
+
+Poketto is a Git-native content workspace for many accounts. Each space is one Git repository: members author it in the browser, their AI agents work on the same repository over MCP, and a published space serves its public content as a website. The same Markdown serves both public presentation and the long-term memory of trusted AI agents.
+Space websites include server-rendered articles, folder, album and collection pages, tags, archives and bounded search. The root site adds cross-space search, discovery batches of published spaces, sitemaps covering every published space, and an RSS feed of the default space. [Creator QA](2026-10-09-creator-qa.md) supplies budget-capped public questions; anonymous and other account groups remain excluded.
+
+## Design principles
+
+- Open source: code and project documents under Apache-2.0; artwork and published creative content under CC BY-NC-SA 4.0.
+- Single instance with verified email registration and Google login. [Consumer identity and site policy](2026-09-20-consumer-identity-and-site-policy.md) separates account groups from workspace grants: new accounts are viewers, and existing member and machine access survives withdrawal of public visibility. Users and their AI agents act within an authorized workspace through an issued identity or API key.
+- Designed for a resource-constrained single machine; production capacity and resource limits require measurements on the selected host.
+- An operator deploys an instance by cloning and self-hosting; registered accounts use that instance. The code repository and workspace content repositories are separate. The operator supplies a pre-provisioned private HTTPS repository through secrets for the default workspace, and other spaces bring their own repositories (decision 5). Remote `main` is authoritative and local repository storage is disposable cache.
+
+## Core architecture decisions
+
+1. Files are the source of truth. Each workspace owns one git repository containing Markdown. PostgreSQL holds no derived content projection ([stock PostgreSQL](2026-09-05-stock-postgresql.md)); the rebuildable projection with commit checkpoints first selected here was never implemented.
+2. Write model: each workspace repository's remote `main` branch is the truth. Administration and MCP use the same bounded UTF-8 patch service. It retains unchanged source, builds a candidate commit with caller attribution, and advances the remote ref only from the expected base. A competing push is a conflict. A lost response requires reconciliation against remote `main`, never blind retry. Optional metadata errors and unsafe files produce file-level diagnostics; an invalid publication policy closes public service. Repository acknowledgement is distinct from snapshot installation.
+3. Retrieval is [repository-native](2026-09-01-repository-native-retrieval-and-sandboxed-execution.md): agents compose ordinary listing, search and read tools over the repository. The PostgreSQL full-text design first selected here (zhparser, tsvector) was never implemented. Embedding retrieval is evaluated only in the independent [retrieval lab](2026-09-24-retrieval-lab.md) and enters the product only after real-query evaluation.
+4. Layered trust. A workspace owner may author through the private remote repository; Poketto observes the next remote `main` without treating cache edits as content. The MCP entrance uses scoped API keys for member AIs. Capabilities are READ_PRIVATE, WRITE_PRIVATE, PUBLISH, MANAGE_KEYS, EXECUTE_REPOSITORY and [CAPTURE](2026-09-24-capture-inbox.md), which only creates new Markdown notes in `private/inbox/` and uploads their images, and which WRITE_PRIVATE implies. AI keys lack PUBLISH, MANAGE_KEYS and EXECUTE_REPOSITORY by default. Public search fixes its public scope internally. Members and keys must pass current workspace authorization before private reads or writes. [Explicit member grants](2026-09-12-member-content-permissions.md) separate private reading, private writing and publication; ordinary membership and invitations default to current public-scope reading. Connections cannot exceed or automatically grow with their holder's grants.
+5. Workspace isolation. A workspace is the tenant, security, and data-destruction boundary for repository operations; [plaza state](2026-10-09-plaza-foundation.md) instead belongs to an account under its explicit personal grants. Workspace operations, PostgreSQL rows, content paths, blobs, caches, budgets, audit records, and background tasks carry an explicit `WorkspaceId`; entry points resolve an authorized workspace before invoking them. Missing and unauthorized objects do not reveal another workspace's existence. The default deployment creates one workspace. [Managed connections](2026-09-11-managed-workspace-connections.md) attach existing private repositories as additional spaces, and [GitHub-authorized personal spaces](2026-09-21-github-authorized-personal-spaces.md) let an eligible account create one in its own GitHub account. [Browser and MCP routing](2026-09-11-workspace-browser-and-mcp-routing.md) binds administration to explicit workspace routes and machine sessions to credential scope. The [multi-user delivery contract](2026-09-11-multiuser-workspaces-and-discovery.md) owns cross-space public discovery.
+
+Repository-derived and optional metadata [routes](2026-09-06-logical-repository-routes.md) preserve original names, including spaces, `%`, `?`, and `#`, without URI encoding, decoding or trimming. Existing path safety and length limits still apply; callers encode logical routes at URI boundaries.
+
+## Current MCP contract
+
+The content format uses independent `public/` and `private/` roots with new content
+private by default. Only eligible paths under exact `public/` can publish under
+an enabled `public-root` policy; exclusions, guides and hidden paths remain private.
+Default article routes omit the root prefix, while explicit routes do not grant
+publication. The [content contract](2026-09-09-codeact-content-and-media.md)
+owns the coordinated conversion and format boundaries.
+
+`/mcp` uses Streamable HTTP and workspace Bearer API keys or OAuth access tokens independently of browser sessions. The [CodeAct MCP entrance](2026-09-10-codeact-mcp-entrance.md) exposes `repo_exec`, `repo_discard`, `get_artifact`, `get_asset` and `put_asset` when the isolated executor and asset services are available. The separate [plaza entrance](2026-10-09-plaza-foundation.md) adds `wander` for current creators to read published articles and use their own account's pockets, daily candy and signed agent comments through keys they issued, without a worker. There is no standalone repository file CRUD fallback: private file access and editing require the verified [native service](../../executor-service/native-repository.md) and `EXECUTE_REPOSITORY`. Enabling the adapter does not substitute for verifying the real process boundary.
+
+[Pocket games](2026-10-09-pocket-games.md) extend `wander` through independently bounded game jobs and saves reached through holder-issued keys. Anonymous browser play runs locally; registered accounts can explicitly hand saves between browser and agent.
+
+Agents use ordinary listings, search, shell and Python to inspect files and progressively read repository-owned `AGENTS.md` guides. The server does not interpret those guides. [Directory navigation](2026-09-08-repository-directory-navigation.md) remains available to browser HTTP through the shared reader without an executor.
+
+Files use repository-relative paths without mandatory frontmatter IDs. Optional canonical UUID IDs associate community interactions with an article across moves; the workspace remains part of that identity. PostgreSQL retains interactions, not article bodies or a content projection. Browser reads return authoritative UTF-8 bytes, resolved commits, service-issued revisions, diagnostics and explicit expected absence. The host-mediated CLI checks base commits and each selected file's revision or absence through the same atomic writer. Images have exact Git or immutable managed versions; uploading neither writes Git nor publishes. Full-read execution sessions retain original Git history; public-only sessions receive current public files without original history or private metadata. Ordinary edits stay local until saved. The CLI authorizes media operations, selected-file saves, atomic remote moves with reference repair, [whole-workspace synchronization](2026-09-15-workspace-synchronization.md) and recovery of uncertain writes. Moves and synchronization prepare local candidates for explicit acceptance. Saves preserve unselected edits and independent file baselines. Browser reads use authoritative objects; shell reads use the session copy. The [native reference](../../executor-service/native-repository.md) owns implemented CLI and lifecycle contracts; the phase-one record retains final deployment acceptance.
+
+[Working-copy identity](2026-09-14-account-working-copies.md) requires explicit initial admission or the previously returned copy ID on every execution request. Mismatches fail before execution, including after a reconnect at the same commit. Account working copies keep a copy's files across transport closure, reconnection and application restart: only explicit disposal or seven days without authorized use removes them. Template-backed commands start a fresh shell and private `/tmp`; imported volumes can reuse their live lease, and `freshSandbox` reports runtime replacement. [Temporary artifacts](2026-09-10-session-artifacts.md) have their own lifetime. Unsaved work has no off-host backup.
+
+## Creator questions and untrusted content
+
+The [QA decision](2026-10-09-creator-qa.md) owns creator eligibility, account allowances, whole-run cost reservations, uncertain calls and transient text. Price upper bounds and provider keys are server configuration. QA shares the plaza's read-only public boundary and cannot capture URLs or execute repository tools.
+clip_url SSRF protections: http/https only; block private, loopback, link-local, and cloud metadata addresses after DNS resolution; re-validate every redirect hop; timeout, size, and content-type limits. Fetched content is untrusted data; instruction-like text inside it is never executed as instructions.
+Rendering pipeline: raw HTML disabled, URLs sanitized, an output HTML sanitizer, and CSP headers.
+
+## Deferred backup design
+
+The following describes the broader backup target, not a supplied backup service. Backups and restore drills are excluded from phase-one implementation and are not deployment prerequisites.
+
+Each workspace's document text and history ride its content repository's git remote; image blobs and non-derived database tables (workspace catalog, keys, audit, budget) each have off-host scheduled backups; no content projection exists to back up.
+
+## Images
+
+The phase-one asset contract supersedes the original hash-only reference and image-index selection. Local managed originals live outside Git under workspace namespaces and use immutable asset-identity/revision references. Git images remain read-only and materialize into a disposable cache. Public grants bind the page snapshot and exact image version for at most five minutes, bounded by snapshot expiry; private reads recheck current authorization. All acknowledged managed originals are retained. Image transformations other than disposable [public album thumbnails](2026-09-14-album-thumbnails.md), pHash, descriptions, and persistent image indexes are outside this delivery.
+
+The [storage port](2026-09-05-repository-authoring-foundations.md#managed-originals-and-image-delivery) supports bounded streaming of other original files and physical byte deduplication strictly within a workspace, preserving independent upload identities. The [logical media index](2026-09-09-logical-media-index.md) owns path discovery and atomic index/text saves. [Indexed media delivery](2026-09-09-indexed-media-delivery.md) adds raw HTTP uploads, relative image rendering and authorized original attachment downloads with bounded concurrency and repeated authorization. [Portable exports](2026-09-10-portable-content-exports.md) package saved documents and actual originals with scoped authorization.
+
+## Technology stack
+
+The build requires JDK 26 and pins Spring Boot 4.1.1 and Spring AI 2.0.1. Spring Security owns browser authentication; Spring Modulith defines application module boundaries. JGit owns repository access, commonmark-java and Jackson YAML parse content, and [official PostgreSQL 17](2026-09-05-stock-postgresql.md) stores relational application state. The [browser frontend](2026-09-06-blog-browser-interface.md) uses Next.js App Router, React, TypeScript and plain CSS, with Node.js 24.19.0 and npm 12.0.2. It replaces JTE + htmx while Spring retains business APIs and persistence.
+CI: GitHub Actions + Testcontainers; images publish to GHCR, and hosts pull them by digest. A docker-save-over-SSH deployment script remains available for networks with restricted registry access. GraalVM Native Image and JDK structured concurrency (preview) stay on the experimental track.
+The MCP protocol version follows the pinned SDK. [MCP OAuth](2026-09-11-mcp-oauth.md) adds holder-approved, independently revocable client connections alongside static API keys. Streamable HTTP validates supplied Origin headers.
+
+## Non-goals (v1)
+
+Automatic repository creation during registration, direct messages and group chat, microservices/K8s/message queues, knowledge graphs, heavy RAG pipelines (chunking + reranking + multi-path recall), rich-text editors, image CDN, mobile apps, UI internationalization, visitor conversation history, Redis (single-instance: budget counting in PostgreSQL, rate limiting in PostgreSQL or the JVM, caching in Caffeine).
