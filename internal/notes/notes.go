@@ -1,0 +1,424 @@
+// Package notes stores each account's private Markdown notes in a bare Git repository.
+package notes
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+var (
+	ErrNotFound = errors.New("note not found")
+	ErrConflict = errors.New("note revision conflict")
+	ErrInvalid  = errors.New("invalid note input")
+)
+
+type Note struct {
+	ID, Title, Body, Revision string
+	UpdatedAt                 time.Time
+	Attachments               []string
+}
+
+type Version struct {
+	Revision, Message string
+	UpdatedAt         time.Time
+}
+
+type Store struct {
+	users string
+	git   string
+}
+
+const (
+	idLength       = 32
+	revisionLength = 40
+	maxBodySize    = 1 << 20
+	MaxAttachments = 8
+)
+
+func New(root string) (*Store, error) {
+	if strings.TrimSpace(root) == "" {
+		return nil, fmt.Errorf("%w: missing storage root", ErrInvalid)
+	}
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	git, err := exec.LookPath("git")
+	if err != nil {
+		return nil, err
+	}
+	if !filepath.IsAbs(git) {
+		return nil, errors.New("Git executable must resolve to an absolute path")
+	}
+	if err := os.MkdirAll(root, 0700); err != nil {
+		return nil, err
+	}
+	users := filepath.Join(root, "users")
+	if err := ensureDirectory(users); err != nil {
+		return nil, err
+	}
+	return &Store{users: users, git: git}, nil
+}
+
+// Ensure provisions a new account before registration commits. Only registration
+// may create a repository. A missing directory later indicates a storage error.
+func (s *Store) Ensure(ctx context.Context, accountID string) error {
+	home, err := s.home(accountID)
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	account := filepath.Dir(home)
+	if err := ensureDirectory(account); err != nil {
+		return err
+	}
+	if err := checkDirectory(home); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	temporary, err := os.MkdirTemp(account, ".home-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(temporary)
+
+	if _, err := s.run(ctx, "", nil, "init", "--bare", "--template=", "--initial-branch=main", "--object-format=sha1", temporary); err != nil {
+		return err
+	}
+	if err := os.Rename(temporary, home); err != nil {
+		// Another initializer may have published a complete repository.
+		if checkDirectory(home) == nil {
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
+// List returns note metadata in newest-first order. Use Get to read a note's body.
+func (s *Store) List(ctx context.Context, accountID string) ([]Note, error) {
+	home, head, err := s.snapshot(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	tree, err := s.tree(ctx, home, head)
+	if err != nil {
+		return nil, err
+	}
+	versions, err := s.latestVersions(ctx, home, tree, head)
+	if err != nil {
+		return nil, err
+	}
+	return s.readSummaries(ctx, home, tree, versions)
+}
+
+func (s *Store) Get(ctx context.Context, accountID, id, revision string) (Note, error) {
+	if !isHex(id, idLength) || (revision != "" && !isHex(revision, revisionLength)) {
+		return Note{}, ErrInvalid
+	}
+	home, head, err := s.snapshot(ctx, accountID)
+	if err != nil {
+		return Note{}, err
+	}
+	version, err := s.findVersion(ctx, home, head, id, revision)
+	if err != nil {
+		return Note{}, err
+	}
+	return s.readNote(ctx, home, id, version)
+}
+
+// ValidateDraft checks user-supplied fields before an upload becomes durable.
+// Save repeats validation with the final attachment digests.
+func ValidateDraft(note Note, message string) error {
+	creating := note.ID == ""
+	if creating && note.Revision != "" || !creating && (!isHex(note.ID, idLength) || !isHex(note.Revision, revisionLength)) {
+		return ErrInvalid
+	}
+	note.Title = strings.TrimSpace(note.Title)
+	if note.Title == "" || len(note.Body) > maxBodySize ||
+		!utf8.ValidString(note.Title) || !utf8.ValidString(note.Body) || utf8.RuneCountInString(note.Title) > 200 ||
+		strings.ContainsRune(note.Title, 0) || strings.ContainsRune(note.Body, 0) {
+		return ErrInvalid
+	}
+	if err := validateAttachments(note.Attachments); err != nil {
+		return err
+	}
+	if !utf8.ValidString(message) || utf8.RuneCountInString(message) > 200 || strings.ContainsAny(message, "\x00\r\n\v\f\u0085\u2028\u2029") {
+		return ErrInvalid
+	}
+	return nil
+}
+
+func (s *Store) Save(ctx context.Context, accountID string, note Note, message string) (Note, error) {
+	if err := ValidateDraft(note, message); err != nil {
+		return Note{}, err
+	}
+	creating := note.ID == ""
+	note.Title = strings.TrimSpace(note.Title)
+	message = strings.TrimSpace(message)
+	if message == "" {
+		message = "修改笔记"
+		if creating {
+			message = "新建笔记"
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return Note{}, err
+	}
+	home, err := s.existingHome(accountID)
+	if err != nil {
+		return Note{}, err
+	}
+	if creating {
+		var id [idLength / 2]byte
+		rand.Read(id[:])
+		note.ID = hex.EncodeToString(id[:])
+	}
+	return s.write(ctx, home, note, message)
+}
+
+func (s *Store) History(ctx context.Context, accountID, id string) ([]Version, error) {
+	if !isHex(id, idLength) {
+		return nil, ErrInvalid
+	}
+	home, head, err := s.snapshot(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	versions, err := s.versions(ctx, home, head, id, false)
+	if err != nil {
+		return nil, err
+	}
+	if len(versions) == 0 {
+		return nil, ErrNotFound
+	}
+	return versions, nil
+}
+
+func (s *Store) Restore(ctx context.Context, accountID, id, revision, expected string) (Note, error) {
+	if !isHex(revision, revisionLength) || !isHex(expected, revisionLength) {
+		return Note{}, ErrInvalid
+	}
+	note, err := s.Get(ctx, accountID, id, revision)
+	if err != nil {
+		return Note{}, err
+	}
+	home, err := s.home(accountID)
+	if err != nil {
+		return Note{}, err
+	}
+	note.Revision = expected
+	return s.write(ctx, home, note, "恢复历史版本\n\nRestored from "+revision)
+}
+
+func (s *Store) home(accountID string) (string, error) {
+	if !isHex(accountID, idLength) {
+		return "", ErrInvalid
+	}
+	if err := checkDirectory(s.users); err != nil {
+		return "", err
+	}
+	return filepath.Join(s.users, accountID, "home.git"), nil
+}
+
+func (s *Store) existingHome(accountID string) (string, error) {
+	home, err := s.home(accountID)
+	if err != nil {
+		return "", err
+	}
+	if err := checkDirectory(filepath.Dir(home)); err != nil {
+		return "", err
+	}
+	return home, checkDirectory(home)
+}
+
+func (s *Store) snapshot(ctx context.Context, accountID string) (string, string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", "", err
+	}
+	home, err := s.existingHome(accountID)
+	if err != nil {
+		return "", "", err
+	}
+	head, err := s.head(ctx, home)
+	return home, head, err
+}
+
+func (s *Store) write(ctx context.Context, home string, note Note, message string) (Note, error) {
+	content, err := encodeNote(note)
+	if err != nil {
+		return Note{}, err
+	}
+	var blob string
+	for {
+		head, err := s.head(ctx, home)
+		if err != nil {
+			return Note{}, err
+		}
+		tree, err := s.tree(ctx, home, head)
+		if err != nil {
+			return Note{}, err
+		}
+		_, exists := tree[note.ID]
+		if note.Revision == "" {
+			if exists {
+				return Note{}, ErrConflict
+			}
+		} else {
+			if !exists {
+				return Note{}, ErrNotFound
+			}
+			current, err := s.findVersion(ctx, home, head, note.ID, "")
+			if err != nil {
+				return Note{}, err
+			}
+			if current.Revision != note.Revision {
+				return Note{}, ErrConflict
+			}
+		}
+		if blob == "" {
+			blob, err = s.hashBlob(ctx, home, content)
+			if err != nil {
+				return Note{}, err
+			}
+		}
+		tree[note.ID] = blob
+		commit, err := s.commit(ctx, home, head, tree, message)
+		if err != nil {
+			return Note{}, err
+		}
+		version, err := s.findVersion(ctx, home, commit, note.ID, "")
+		if err != nil {
+			return Note{}, err
+		}
+		if err := ctx.Err(); err != nil {
+			return Note{}, err
+		}
+		// Let Git release its reference lock and report the outcome once publication starts.
+		publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		err = s.publish(publishCtx, home, head, commit)
+		cancel()
+		if err == nil {
+			note.Revision = version.Revision
+			note.UpdatedAt = version.UpdatedAt
+			if note.Attachments == nil {
+				note.Attachments = []string{}
+			}
+			return note, nil
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			return Note{}, err
+		}
+		latest, readErr := s.head(ctx, home)
+		if readErr != nil || latest == head {
+			return Note{}, err
+		}
+		// A different note may have advanced the branch without changing this revision.
+	}
+}
+
+type metadata struct {
+	Title       string   `json:"title"`
+	Attachments []string `json:"attachments"`
+	// The predecessor makes a new version visible even when restoring identical content.
+	Previous string `json:"previous,omitempty"`
+}
+
+func encodeNote(note Note) ([]byte, error) {
+	attachments := note.Attachments
+	if attachments == nil {
+		attachments = []string{}
+	}
+	header, err := json.Marshal(metadata{Title: note.Title, Attachments: attachments, Previous: note.Revision})
+	if err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	out.WriteString("---\n")
+	out.Write(header)
+	out.WriteString("\n---\n")
+	out.WriteString(note.Body)
+	return out.Bytes(), nil
+}
+
+func readMetadata(reader *bufio.Reader) (metadata, error) {
+	if line, err := reader.ReadSlice('\n'); err != nil || string(line) != "---\n" {
+		return metadata{}, errors.New("invalid stored note front matter")
+	}
+	header, err := reader.ReadSlice('\n')
+	if err != nil {
+		return metadata{}, fmt.Errorf("read stored note front matter: %w", err)
+	}
+	var fields metadata
+	if err := json.Unmarshal(header, &fields); err != nil {
+		return metadata{}, fmt.Errorf("decode stored note front matter: %w", err)
+	}
+	if line, err := reader.ReadSlice('\n'); err != nil || string(line) != "---\n" {
+		return metadata{}, errors.New("incomplete stored note front matter")
+	}
+	return fields, nil
+}
+
+func (fields metadata) note(id string, version Version) Note {
+	return Note{
+		ID: id, Title: fields.Title, Revision: version.Revision,
+		UpdatedAt: version.UpdatedAt, Attachments: fields.Attachments,
+	}
+}
+
+func validateAttachments(attachments []string) error {
+	if len(attachments) > MaxAttachments {
+		return ErrInvalid
+	}
+	seen := make(map[string]bool, len(attachments))
+	for _, digest := range attachments {
+		if !isHex(digest, 64) || seen[digest] {
+			return ErrInvalid
+		}
+		seen[digest] = true
+	}
+	return nil
+}
+
+func isHex(value string, length int) bool {
+	if len(value) != length {
+		return false
+	}
+	for _, b := range []byte(value) {
+		if !(b >= '0' && b <= '9' || b >= 'a' && b <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func ensureDirectory(path string) error {
+	if err := os.Mkdir(path, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	return checkDirectory(path)
+}
+
+func checkDirectory(path string) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("storage path is not a directory: %s", path)
+	}
+	return nil
+}
