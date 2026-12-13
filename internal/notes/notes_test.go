@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -369,5 +370,20 @@ func TestMissingStorageNeverStartsAnotherHistory(t *testing.T) {
 	}
 	if _, err := os.Lstat(home); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("save recreated an offline repository: %v", err)
+	}
+}
+
+func TestAmbiguousPublicationChecksReachableHistory(t *testing.T) {
+	store, root := openTestStore(t)
+	first := saveTestNote(t, store, alice, Note{Title: "First"}, "")
+	saveTestNote(t, store, alice, Note{Title: "Second"}, "")
+	home := filepath.Join(root, "users", alice, "home.git")
+	expired, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	if err := store.publish(expired, home, "", first.Revision); err != nil {
+		t.Fatalf("missed an already published revision: %v", err)
+	}
+	if err := store.publish(expired, home, "", strings.Repeat("b", 40)); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("unknown publication: %v", err)
 	}
 }

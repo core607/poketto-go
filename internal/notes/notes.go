@@ -319,6 +319,9 @@ func (s *Store) write(ctx context.Context, home string, note Note, message strin
 			}
 			return note, nil
 		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			return Note{}, err
+		}
 		latest, readErr := s.head(ctx, home)
 		if readErr != nil || latest == head {
 			return Note{}, err

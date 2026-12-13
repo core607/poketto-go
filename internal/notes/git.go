@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 const notesRef = "refs/heads/main"
@@ -135,6 +136,15 @@ func (s *Store) publish(ctx context.Context, home, head, commit string) error {
 		head = strings.Repeat("0", revisionLength)
 	}
 	_, err := s.run(ctx, home, nil, "update-ref", "--no-deref", notesRef, commit, head)
+	if errors.Is(err, context.DeadlineExceeded) {
+		// Git may already have moved the ref before its process was stopped.
+		// Another note can have advanced it again in the meantime.
+		check, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, readErr := s.run(check, home, nil, "merge-base", "--is-ancestor", commit, notesRef); readErr == nil {
+			return nil
+		}
+	}
 	return err
 }
 
@@ -184,7 +194,7 @@ func (s *Store) command(ctx context.Context, home string, input []byte, args ...
 
 func (s *Store) run(ctx context.Context, home string, input []byte, args ...string) ([]byte, error) {
 	output, err := s.command(ctx, home, input, args...).Output()
-	if ctx.Err() != nil {
+	if err != nil && ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
