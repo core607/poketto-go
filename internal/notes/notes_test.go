@@ -228,7 +228,7 @@ func TestInputValidation(t *testing.T) {
 		{"blank title", Note{Title: " \t "}, ""},
 		{"long title", Note{Title: strings.Repeat("界", 201)}, ""},
 		{"invalid UTF-8", Note{Title: "Note", Body: "\xff"}, ""},
-		{"long body", Note{Title: "Note", Body: strings.Repeat("a", maxBodySize+1)}, ""},
+		{"long body", Note{Title: "Note", Body: strings.Repeat("a", MaxBodyBytes+1)}, ""},
 		{"duplicate digest", Note{Title: "Note", Attachments: []string{digest, digest}}, ""},
 		{"uppercase digest", Note{Title: "Note", Attachments: []string{strings.ToUpper(digest)}}, ""},
 		{"non-digest", Note{Title: "Note", Attachments: []string{"../" + digest}}, ""},
@@ -260,7 +260,7 @@ func TestInputValidation(t *testing.T) {
 	}
 
 	title := strings.Repeat("界", 200)
-	body := strings.Repeat("x", maxBodySize)
+	body := strings.Repeat("x", MaxBodyBytes)
 	valid := saveTestNote(t, store, alice, Note{Title: title, Body: body}, strings.Repeat("界", 200))
 	if actual, err := store.Get(ctx, alice, valid.ID, ""); err != nil || actual.Title != title || actual.Body != body {
 		t.Fatalf("boundary values failed: title %d bytes, body %d bytes, err %v", len(actual.Title), len(actual.Body), err)

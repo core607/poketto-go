@@ -43,7 +43,7 @@ type Store struct {
 const (
 	idLength       = 32
 	revisionLength = 40
-	maxBodySize    = 1 << 20
+	MaxBodyBytes   = 1 << 20
 	MaxAttachments = 8
 )
 
@@ -148,7 +148,7 @@ func ValidateDraft(note Note, message string) error {
 		return ErrInvalid
 	}
 	note.Title = strings.TrimSpace(note.Title)
-	if note.Title == "" || len(note.Body) > maxBodySize ||
+	if note.Title == "" || len(note.Body) > MaxBodyBytes ||
 		!utf8.ValidString(note.Title) || !utf8.ValidString(note.Body) || utf8.RuneCountInString(note.Title) > 200 ||
 		strings.ContainsRune(note.Title, 0) || strings.ContainsRune(note.Body, 0) {
 		return ErrInvalid
