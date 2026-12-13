@@ -1,3 +1,4 @@
+// Package media stores immutable image originals outside the note repositories.
 package media
 
 import (
@@ -73,7 +74,7 @@ func New(root string) (*Store, error) {
 	}
 	defer r.Close()
 
-	usersRoot, err := ensureSubdirRoot(r, "users")
+	usersRoot, err := subdir(r, "users", true)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +98,7 @@ func (s *Store) Put(accountID string, r io.Reader) (string, error) {
 		return "", fmt.Errorf("%w: nil reader", ErrInvalid)
 	}
 
-	mediaRoot, err := s.ensureMediaRoot(accountID)
+	mediaRoot, err := s.mediaRoot(accountID, true)
 	if err != nil {
 		return "", err
 	}
@@ -107,32 +108,19 @@ func (s *Store) Put(accountID string, r io.Reader) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	keepTmp := false
+	defer mediaRoot.Remove(tmpName)
 	defer func() {
 		if tmp != nil {
-			_ = tmp.Close()
-		}
-		if !keepTmp {
-			_ = mediaRoot.Remove(tmpName)
+			tmp.Close()
 		}
 	}()
-
 	hasher := sha256.New()
-	written, err := io.Copy(io.MultiWriter(tmp, hasher), io.LimitReader(r, MaxBytes))
+	written, err := io.Copy(io.MultiWriter(tmp, hasher), io.LimitReader(r, MaxBytes+1))
 	if err != nil {
 		return "", err
 	}
-	if written == 0 {
-		return "", fmt.Errorf("%w: empty payload", ErrInvalid)
-	}
-	if written == MaxBytes {
-		extra, err := io.CopyN(io.Discard, r, 1)
-		if extra > 0 {
-			return "", ErrTooLarge
-		}
-		if err != nil && !errors.Is(err, io.EOF) {
-			return "", err
-		}
+	if written > MaxBytes {
+		return "", ErrTooLarge
 	}
 
 	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
@@ -151,7 +139,7 @@ func (s *Store) Put(accountID string, r io.Reader) (string, error) {
 	tmp = nil
 
 	digest := hex.EncodeToString(hasher.Sum(nil))
-	if err := s.publishFile(mediaRoot, accountID, tmpName, digest, &keepTmp); err != nil {
+	if err := publishFile(mediaRoot, tmpName, digest); err != nil {
 		return "", err
 	}
 	return digest, nil
@@ -170,7 +158,7 @@ func (s *Store) Open(accountID, digest string) (*os.File, string, error) {
 		return nil, "", fmt.Errorf("%w: digest", ErrInvalid)
 	}
 
-	mediaRoot, err := s.openMediaRoot(accountID)
+	mediaRoot, err := s.mediaRoot(accountID, false)
 	if err != nil {
 		return nil, "", err
 	}
@@ -220,87 +208,44 @@ func (s *Store) Open(accountID, digest string) (*os.File, string, error) {
 	return f, mime, nil
 }
 
-func (s *Store) ensureMediaRoot(accountID string) (*os.Root, error) {
+// Keep each pathname lookup rooted in the previously verified directory.
+// Only the service writes these private directories.
+func (s *Store) mediaRoot(id string, create bool) (*os.Root, error) {
 	root, err := os.OpenRoot(s.root)
 	if err != nil {
 		return nil, err
 	}
-	defer root.Close()
-
-	usersRoot, err := ensureSubdirRoot(root, "users")
-	if err != nil {
-		return nil, err
-	}
-	defer usersRoot.Close()
-
-	acctRoot, err := ensureSubdirRoot(usersRoot, accountID)
-	if err != nil {
-		return nil, err
-	}
-	defer acctRoot.Close()
-
-	return ensureSubdirRoot(acctRoot, "media")
-}
-
-func (s *Store) openMediaRoot(accountID string) (*os.Root, error) {
-	root, err := os.OpenRoot(s.root)
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-
-	usersRoot, err := openSubdirRoot(root, "users")
-	if err != nil {
-		return nil, err
-	}
-	defer usersRoot.Close()
-
-	acctRoot, err := openSubdirRoot(usersRoot, accountID)
-	if err != nil {
-		return nil, err
-	}
-	defer acctRoot.Close()
-
-	return openSubdirRoot(acctRoot, "media")
-}
-
-func ensureSubdirRoot(parent *os.Root, name string) (*os.Root, error) {
-	if err := parent.Mkdir(name, dirMode); err != nil && !errors.Is(err, fs.ErrExist) {
-		return nil, err
-	}
-	fi, err := parent.Lstat(name)
-	if err != nil {
-		return nil, err
-	}
-	if !isPlainDir(fi) {
-		return nil, fmt.Errorf("%w: storage directory %q", ErrInvalid, name)
-	}
-	return parent.OpenRoot(name)
-}
-
-func openSubdirRoot(parent *os.Root, name string) (*os.Root, error) {
-	fi, err := parent.Lstat(name)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, ErrNotFound
+	for _, name := range []string{"users", id, "media"} {
+		next, err := subdir(root, name, create)
+		root.Close()
+		if err != nil {
+			return nil, err
 		}
-		return nil, err
+		root = next
 	}
-	if !isPlainDir(fi) {
+	return root, nil
+}
+
+func subdir(parent *os.Root, name string, create bool) (*os.Root, error) {
+	if create {
+		if err := parent.Mkdir(name, dirMode); err != nil && !errors.Is(err, fs.ErrExist) {
+			return nil, err
+		}
+	}
+	info, err := parent.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil, ErrNotFound
 	}
-	sub, err := parent.OpenRoot(name)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, ErrNotFound
-		}
 		return nil, err
 	}
-	return sub, nil
-}
-
-func isPlainDir(fi os.FileInfo) bool {
-	return fi.Mode()&os.ModeType == os.ModeDir
+	if info.Mode()&os.ModeType != os.ModeDir {
+		if create {
+			return nil, ErrInvalid
+		}
+		return nil, ErrNotFound
+	}
+	return parent.OpenRoot(name)
 }
 
 func createTempFile(dir *os.Root) (*os.File, string, error) {
@@ -322,91 +267,21 @@ func createTempFile(dir *os.Root) (*os.File, string, error) {
 	return nil, "", errors.New("media: failed to create temp file")
 }
 
-func (s *Store) publishFile(mediaRoot *os.Root, accountID, tmpName, digest string, keepTmp *bool) error {
-	if exists, err := checkExistingTarget(mediaRoot, digest); err != nil {
+// Link publishes complete, synced bytes without replacing a concurrent upload.
+func publishFile(dir *os.Root, tmpName, digest string) error {
+	err := dir.Link(tmpName, digest)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, fs.ErrExist) {
 		return err
-	} else if exists {
-		return nil
 	}
-
-	if err := mediaRoot.Link(tmpName, digest); err == nil {
-		return nil
-	} else if errors.Is(err, fs.ErrExist) {
-		return requireRegularTarget(mediaRoot, digest)
-	}
-
-	if err := mediaRoot.Rename(tmpName, digest); err == nil {
-		*keepTmp = true
-		return nil
-	} else if exists, checkErr := checkExistingTarget(mediaRoot, digest); checkErr != nil {
-		return checkErr
-	} else if exists {
-		return nil
-	}
-
-	// Fallback for filesystems/drivers (e.g. some Windows virtual/filtered volumes)
-	// where Root.Link/Root.Rename cannot use handle-relative NtSetInformationFile.
-	mediaDir, err := s.verifiedMediaDirPath(accountID)
+	info, err := dir.Lstat(digest)
 	if err != nil {
 		return err
 	}
-	tmpPath := filepath.Join(mediaDir, tmpName)
-	dstPath := filepath.Join(mediaDir, digest)
-	if err := os.Link(tmpPath, dstPath); err == nil {
-		return nil
-	} else if errors.Is(err, fs.ErrExist) {
-		return requireRegularTarget(mediaRoot, digest)
-	}
-
-	if err := os.Rename(tmpPath, dstPath); err == nil {
-		*keepTmp = true
-		return nil
-	} else {
-		if exists, checkErr := checkExistingTarget(mediaRoot, digest); checkErr != nil {
-			return checkErr
-		} else if exists {
-			return nil
-		}
-		return err
-	}
-}
-
-func (s *Store) verifiedMediaDirPath(accountID string) (string, error) {
-	cur := s.root
-	for _, seg := range []string{"users", accountID, "media"} {
-		cur = filepath.Join(cur, seg)
-		fi, err := os.Lstat(cur)
-		if err != nil {
-			return "", err
-		}
-		if !isPlainDir(fi) {
-			return "", fmt.Errorf("%w: storage directory %q", ErrInvalid, seg)
-		}
-	}
-	return cur, nil
-}
-
-func checkExistingTarget(mediaRoot *os.Root, name string) (bool, error) {
-	fi, err := mediaRoot.Lstat(name)
-	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return false, nil
-		}
-		return false, err
-	}
-	if !fi.Mode().IsRegular() {
-		return false, fmt.Errorf("%w: media target is not a regular file", ErrInvalid)
-	}
-	return true, nil
-}
-
-func requireRegularTarget(mediaRoot *os.Root, name string) error {
-	fi, err := mediaRoot.Lstat(name)
-	if err != nil {
-		return err
-	}
-	if !fi.Mode().IsRegular() {
-		return fmt.Errorf("%w: media target is not a regular file", ErrInvalid)
+	if !info.Mode().IsRegular() {
+		return ErrInvalid
 	}
 	return nil
 }
