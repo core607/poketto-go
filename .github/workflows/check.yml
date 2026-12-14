@@ -39,5 +39,7 @@ jobs:
           go run ./cmd/repocheck
           test -z "$(gofmt -l cmd internal)"
           go vet ./...
+      - name: Check offline backup and restore safeguards
+        run: python3 -m unittest discover -s scripts -p test_backup.py -v
       - name: Exercise accounts, storage and web flows
         run: go test -race -count=1 -v ./...
