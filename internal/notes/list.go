@@ -85,7 +85,7 @@ func (s *Store) readSummaries(ctx context.Context, home string, tree map[string]
 				return errors.New("unexpected response in note blob batch")
 			}
 			size, err := strconv.ParseInt(fields[2], 10, 64)
-			if err != nil || size < 0 || size > maxBodySize+4096 {
+			if err != nil || size < 0 || size > MaxBodyBytes+4096 {
 				return errors.New("invalid size in note blob batch")
 			}
 			blob := io.LimitedReader{R: records, N: size}

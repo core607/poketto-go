@@ -62,7 +62,7 @@ func check(sync bool) error {
 	if err != nil || !bytes.HasPrefix(ignore, []byte(".env\n")) {
 		return fmt.Errorf(".env must be the first ignore rule")
 	}
-	for _, root := range []string{"README.md", "README.zh.md", "AGENTS.md", "CLAUDE.md", "notes", "history/README.md", ".agents/skills", ".claude/skills"} {
+	for _, root := range []string{"README.md", "README.zh.md", "AGENTS.md", "CLAUDE.md", "docs", "notes", "history/README.md", ".agents/skills", ".claude/skills"} {
 		if err := filepath.WalkDir(root, checkLinks); err != nil {
 			return err
 		}

@@ -2,9 +2,21 @@
 
 [简体中文](README.zh.md) · [Decisions and proposals](notes/README.md) · [Java design history](history/README.md)
 
-A small private notebook for a trusted local machine. Register, write a note, attach images and recover any earlier version. Each account gets its own history automatically. You need no Git hosting account. The interface is in Simplified Chinese.
+Write private notes, collect photos, or ask your own AI to prepare a game showcase. Open Discover to read published works. The interface is in Simplified Chinese.
 
-This is an independent development build. Keep the Java application's databases, files and credentials separate. There is no production deployment, account import, publishing, MCP or third-party connection in this build.
+This independent development build uses a fresh database and data directory. Keep the Java deployment and its accounts, files and credentials separate. The default instance is local. Read the [pilot deployment and recovery guide](docs/deployment.md) before inviting friends.
+
+## First visit
+
+- Write a note or add photos from the album. Open the note to restore a version or preview a publication. Select each image you want to include in public.
+- Open the built-in game showcase. Start with a fictional offline demo, or configure `POKETTO_STEAM_API_KEY` on the host and link your own account through Steam sign-in. Manually refresh the visible library and recent activity. Look up achievements per game. Missing data stays unknown. The library cannot establish purchase dates.
+- Open the personal AI settings. Issue a 90-day key for a Streamable HTTP client. Use the displayed `/mcp` address and bearer token. The token appears once. Keep it out of chat. The client must be able to reach the host. You can adjust or revoke each key later.
+- Grant access to the current Steam connection and showcase drafts. Try “Pick three games I played recently and prepare a showcase without my hours.” Review the selection and explicitly confirm publication. A new connection requires a new grant. Disconnecting leaves existing publications intact.
+- Edit your standard profile. Enable your personal world to copy its share link, choose a theme and order public works. Readers can see only published selections. Discover supports latest and following feeds, comments and private bookmarks. Note authors can independently disable attributed reposts or adaptations. A remix creates a private copy with source credit. Withdrawal cannot erase existing copies.
+
+## Personal AI tools
+
+The client can inspect `access`, read and explicitly save Markdown with `notebook`, inspect playtime and achievements or arrange games with `showcase` and propose a personal world using `profile_draft`. Publication requires browser confirmation. Only an authorized client on a host configured with Linux Sandcrab can use `repo_exec`. Offline commands discard changes unless an explicit output is selected and the run succeeds. All other tools work on Windows.
 
 ## Start on Windows
 
@@ -28,7 +40,7 @@ go run ./cmd/poketto
 
 The server creates its tables on startup. `POKETTO_ADDR` defaults to `127.0.0.1:8787` and requires a loopback IP and port. `POKETTO_DATA_DIR` defaults to `./data`. Use a private local filesystem with hard links and only one trusted service writing these directories. Keep the same data root and database together across restarts.
 
-Use a trusted development machine and browser profile. The server uses local HTTP. Other services on the same hostname can receive browser cookies across ports. Files are readable to the host operator. Do not expose this build through a public proxy.
+Use a trusted development machine and browser profile. The server uses local HTTP. Other services on the same hostname can receive browser cookies across ports. Files are readable to the host operator. Use a restricted HTTPS pilot for any shared access.
 
 ## Try it
 
@@ -41,7 +53,7 @@ A note can include eight PNG, JPEG or GIF originals, each up to 8 MiB and 20 mil
 
 ## Data and recovery
 
-PostgreSQL stores account IDs, salted Argon2id password hashes and session digests. Under `users/<account-id>/` in the data directory, `home.git` stores Markdown with JSON front matter and `media/<sha256>` stores the original images. Removing an attachment preserves earlier versions. A failed write can leave an unused directory or original. No automatic pruning runs.
+PostgreSQL holds account IDs, salted Argon2id password hashes, session and key digests, Steam snapshots, profile data, public works and community interactions. Under `users/<account-id>/` in the data directory, `home.git` stores Markdown with JSON front matter and `media/<sha256>` stores the original images. Removing an attachment preserves earlier versions. A failed write can leave an unused directory or original. No automatic pruning runs.
 
 For a consistent backup, stop writes, back up PostgreSQL and copy the entire data directory together. Restore the matching pair to an isolated instance before relying on it. A Git copy alone omits images and accounts. No scheduled backup is included.
 
@@ -57,6 +69,9 @@ go run ./cmd/repocheck
 gofmt -l cmd internal
 go vet ./...
 go test -count=1 -v ./...
+python3 -m unittest discover -s scripts -p test_backup.py
 ```
 
 Formatting should print no paths. Without the test URL the database and [HTTP workflow](internal/site/site_test.go) tests skip. [Linux CI](.github/workflows/check.yml) also runs the race detector.
+
+[Native integration](.github/workflows/sandcrab.yml) runs separately on Linux. Ordinary tests skip live Sandcrab. Backup checks require Python 3.10 or later.

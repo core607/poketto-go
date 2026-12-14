@@ -1,0 +1,333 @@
+{{define "community"}}
+  {{$c := .Community}}
+  <div class="community-content">
+    {{template "alerts" .}}
+    {{if eq $c.Surface "feed"}}{{template "community-feed" .}}{{end}}
+    {{if eq $c.Surface "profile"}}{{template "community-profile" .}}{{end}}
+    {{if eq $c.Surface "world"}}{{template "community-world" .}}{{end}}
+    {{if eq $c.Surface "profile-editor"}}{{template "community-profile-editor" .}}{{end}}
+    {{if eq $c.Surface "post"}}{{template "community-post" .}}{{end}}
+    {{if eq $c.Surface "publish"}}{{template "community-publish" .}}{{end}}
+  </div>
+{{end}}
+
+{{define "community-feed"}}
+  {{$c := .Community}}
+  {{if eq $c.Feed "saved"}}
+    <header class="community-heading">
+      <div><h1>我的收藏</h1><p>收藏只对你可见。作者撤回的作品会从这里隐藏。</p></div>
+      <a href="/discover" class="button button-secondary">前往发现</a>
+    </header>
+    {{if not $c.Posts}}
+      <div class="community-empty">
+        <h2>还没有可看的收藏</h2><p>在作品页点「收藏」，就能在这里回来找它。</p>
+      </div>
+    {{end}}
+  {{else}}
+    <header class="community-heading">
+      <div><h1>发现</h1><p>看看大家主动公开的笔记和游戏展柜。</p></div>
+    </header>
+    <nav class="community-tabs" aria-label="作品筛选">
+      <a href="/discover" {{if eq $c.Feed "discover"}}aria-current="page"{{end}}>最新发布</a>
+      <a href="/discover?feed=following" {{if eq $c.Feed "following"}}aria-current="page"{{end}}>我关注的</a>
+    </nav>
+    {{if not $c.Posts}}
+      <div class="community-empty">
+        {{if eq $c.Feed "following"}}
+          {{if $c.Viewer}}
+            <h2>关注动态还是空的</h2><p>到作者的主页关注他们。新的公开作品和转发会出现在这里。</p>
+            <a href="/discover" class="button button-secondary">浏览最新作品</a>
+          {{else}}
+            <h2>登录后查看关注动态</h2><p>登录后即可关注作者，把他们的最新作品收进同一个列表。</p>
+            <a href="/login" class="button button-primary">登录</a>
+          {{end}}
+        {{else}}
+          <h2>还没有公开作品</h2><p>笔记默认只对作者可见。发布后，才会出现在这里。</p>
+          {{if $c.Viewer}}<a href="/" class="button button-secondary">回到我的笔记</a>{{else}}<a href="/register" class="button button-secondary">创建自己的笔记本</a>{{end}}
+        {{end}}
+      </div>
+    {{end}}
+  {{end}}
+  {{template "community-cards" .}}
+  {{template "community-pagination" $c}}
+{{end}}
+
+{{define "community-profile"}}
+  {{$c := .Community}}
+  <header class="community-profile-hero paper">
+    <div>
+      <p class="community-handle">@{{$c.Profile.Username}}</p>
+      <h1>{{$c.Profile.DisplayName}}</h1>
+      {{if $c.Profile.Bio}}<p class="community-text">{{$c.Profile.Bio}}</p>{{end}}
+      <p class="community-meta">{{$c.Profile.Followers}} 位关注者 · 关注了 {{$c.Profile.Following}} 人</p>
+    </div>
+    <div class="community-actions">
+      {{if $c.Own}}
+        <a class="button button-secondary" href="/profile">编辑公开资料</a>
+      {{else if $c.Viewer}}
+        <form method="post" action="/u/{{$c.Profile.Username}}/follow">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="enabled" value="{{if $c.Profile.Followed}}0{{else}}1{{end}}">
+          <button type="submit" class="button {{if $c.Profile.Followed}}button-secondary{{else}}button-primary{{end}}">{{if $c.Profile.Followed}}取消关注{{else}}关注{{end}}</button>
+        </form>
+      {{end}}
+      {{if $c.Profile.WorldEnabled}}<a class="button button-secondary" href="/world/{{$c.Profile.Username}}">访问个人世界</a>{{end}}
+    </div>
+  </header>
+  <h2 class="community-section-title">公开作品与转发</h2>
+  {{if not $c.Posts}}<div class="community-empty"><p>这里暂时没有公开作品。</p></div>{{end}}
+  {{template "community-cards" .}}
+  {{template "community-pagination" $c}}
+{{end}}
+
+{{define "community-world"}}
+  {{$c := .Community}}
+  <div class="community-world theme-{{$c.Profile.WorldTheme}}">
+    <header class="community-world-hero">
+      <div>
+        <p class="community-handle">@{{$c.Profile.Username}}</p>
+        <h1>{{$c.Profile.DisplayName}}的个人世界</h1>
+        {{if $c.Profile.WorldIntro}}<p class="community-text">{{$c.Profile.WorldIntro}}</p>{{else if $c.Profile.Bio}}<p class="community-text">{{$c.Profile.Bio}}</p>{{end}}
+      </div>
+      <svg viewBox="0 0 360 220" class="world-landscape" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="247" cy="89" r="55" fill="#e7b977" stroke="none"/>
+        <path d="M45 182 142 78l45 57 37-36 100 94H48Z" fill="currentColor" fill-opacity=".12"/>
+        <path d="m108 114 35-36 29 38-24-10-9 10-12-13-19 11Zm79 21 18 19m-85 38h135m-82 13h109M55 64q12-6 22 3 6-11 18-10M125 29q11-2 17 7 10-10 20-5"/>
+        <path d="M65 137v41m-17-16 17-31 17 31Zm249-106h18m-9-9v18M180 66h12m-6-6v12" stroke-width="3"/>
+      </svg>
+      <a class="button button-secondary" href="/u/{{$c.Profile.Username}}">社区主页</a>
+    </header>
+    <h2 class="community-section-title">公开作品</h2>
+    {{if $c.Posts}}{{template "community-cards" .}}{{else}}<div class="community-empty"><p>这里暂无可展示的作品。</p></div>{{end}}
+    {{template "community-pagination" $c}}
+  </div>
+{{end}}
+
+{{define "community-profile-editor"}}
+  {{$c := .Community}}
+  <header class="community-heading">
+    <div><h1>编辑公开资料</h1><p>公开资料、个人世界和私人笔记分别管理。</p></div>
+    <a class="button button-secondary" href="/u/{{$c.Profile.Username}}">查看社区主页</a>
+  </header>
+  {{if and $c.Profile.WorldEnabled (not $c.ViewingDraft) (not .Error)}}
+    <div class="community-share field"><label for="world-url">分享我的个人世界</label>
+      <input readonly id="world-url" type="text" value="{{.Origin}}/world/{{.Username}}">
+      <a href="/world/{{.Username}}">打开分享页 →</a>
+    </div>
+  {{end}}
+  {{if $c.HasDraft}}
+    {{if $c.ViewingDraft}}
+      <p class="community-draft">正在预览私人资料草稿。只有提交下面的表单才会更新公开页面。 <a href="/profile">查看线上版本</a></p>
+    {{else}}
+      <p class="community-draft">有一份仅你可见的资料草稿。 <a href="/profile?draft=1">载入草稿</a></p>
+    {{end}}
+  {{end}}
+  <form class="paper community-form fields" action="/profile" method="post">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <div class="field"><label for="community-name">显示名称</label><input id="community-name" name="name" maxlength="120" value="{{$c.Profile.DisplayName}}"></div>
+    <div class="field"><label for="community-bio">公开简介</label><textarea id="community-bio" name="bio" rows="4" maxlength="800">
+{{$c.Profile.Bio}}</textarea><small>最长 400 字，显示在你的社区主页。</small></div>
+    <fieldset class="community-fieldset">
+      <legend id="world-settings">个人世界</legend>
+      <label class="community-check"><input type="checkbox" name="world_enabled" value="1" {{if $c.Profile.WorldEnabled}}checked{{end}}>开放独立的个人世界页面</label>
+      <p class="community-meta">开放后，访客会看到下方介绍和你的公开作品。请仅填写愿意公开的信息。</p>
+      <div class="field"><label for="community-intro">世界介绍</label><textarea id="community-intro" name="world_intro" rows="5" maxlength="2400">
+{{$c.Profile.WorldIntro}}</textarea><small>最长 1200 字。</small></div>
+      <div class="community-field-row">
+        <div class="field">
+          <label for="community-theme">配色</label>
+          <select id="community-theme" name="theme">
+            <option value="fern" {{if eq $c.Profile.WorldTheme "fern"}}selected{{end}}>松绿</option>
+            <option value="peach" {{if eq $c.Profile.WorldTheme "peach"}}selected{{end}}>暖杏</option>
+            <option value="night" {{if eq $c.Profile.WorldTheme "night"}}selected{{end}}>夜蓝</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="community-order">作品顺序</label>
+          <select id="community-order" name="order">
+            <option value="recent" {{if eq $c.Profile.WorldOrder "recent"}}selected{{end}}>最新优先</option>
+            <option value="writing" {{if eq $c.Profile.WorldOrder "writing"}}selected{{end}}>笔记优先</option>
+            <option value="games" {{if eq $c.Profile.WorldOrder "games"}}selected{{end}}>游戏展柜优先</option>
+          </select>
+        </div>
+      </div>
+    </fieldset>
+    <div><button class="button button-primary" type="submit">更新公开资料</button></div>
+  </form>
+{{end}}
+
+{{define "community-cards"}}
+  {{$c := .Community}}
+  {{if $c.Posts}}
+    <ul class="community-grid">
+      {{range $c.Posts}}
+        <li class="paper community-card">
+          {{if .Reposter}}<p class="community-meta community-repost-line"><a href="/u/{{.Reposter}}">{{.ReposterName}}</a>转发了</p>{{end}}
+          <div class="community-card-kind">{{if eq .Kind "showcase"}}游戏展柜{{else}}公开笔记{{end}}</div>
+          <h2><a href="/p/{{.ID}}">{{.Title}}</a></h2>
+          {{if .Body}}<p class="community-excerpt">{{.Body}}</p>{{end}}
+          {{if and .Games $.World}}{{template "game-shelf" .Games}}{{else if .Games}}<p class="community-excerpt">{{range $i, $game := .Games}}{{if lt $i 3}}{{if $i}} · {{end}}{{$game.Name}}{{end}}{{end}}</p>{{end}}
+          <div class="community-card-footer">
+            <p class="community-meta"><a href="/u/{{.Username}}">{{.DisplayName}}</a><span aria-hidden="true"> · </span><time datetime="{{.PublishedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{date .PublishedAt}}</time>{{if .Attachments}}<span aria-hidden="true"> · </span>{{len .Attachments}} 张附图{{end}}</p>
+            {{if eq $c.Feed "saved"}}
+              <form action="/p/{{.ID}}/bookmark" method="post">
+                <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                <input type="hidden" name="enabled" value="0">
+                <input type="hidden" name="from" value="saved">
+                <button class="community-inline-action" type="submit">取消收藏</button>
+              </form>
+            {{end}}
+          </div>
+        </li>
+      {{end}}
+    </ul>
+  {{end}}
+{{end}}
+
+{{define "community-publish"}}
+  {{$c := .Community}}
+  <a class="back-link" href="/notes/{{.Note.ID}}">返回私人笔记</a>
+  <header class="community-heading">
+    <div><h1>发布前预览</h1><p>确认愿意公开下方标题和正文。未勾选的图片、其他笔记和历史版本仍然私密。</p></div>
+    {{if $c.Publication.Active}}<a href="/p/{{$c.Publication.ID}}" class="button button-secondary">查看已发布作品</a>{{end}}
+  </header>
+  <article class="paper community-article community-preview">
+    <h2>{{.Note.Title}}</h2>
+    {{if .Note.Body}}<div class="community-text">{{.Note.Body}}</div>{{else}}<p class="community-meta">没有正文</p>{{end}}
+  </article>
+  <form action="/publish/{{.Note.ID}}" method="post" class="paper community-form fields">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="revision" value="{{.Note.Revision}}">
+    <input type="hidden" name="version" value="{{$c.Publication.Version}}">
+    {{if .Note.Attachments}}
+      <fieldset class="community-fieldset">
+        <legend>选择要公开的附图</legend>
+        <ul class="community-images">
+          {{range $digest := .Note.Attachments}}
+            <li><img src="/media/{{$digest}}" loading="lazy" decoding="async" alt="">
+              <label class="community-check"><input type="checkbox" name="include_image" value="{{$digest}}" {{if index $c.SelectedImages $digest}}checked{{end}}>公开此图</label>
+            </li>
+          {{end}}
+        </ul>
+      </fieldset>
+    {{end}}
+    <fieldset class="community-fieldset">
+      <legend>其他人如何使用这篇原创作品</legend>
+      <p>请只发布你有权分享的内容。默认允许署名转发和改编，这两个选项可以分别关闭。</p>
+      <label class="community-check"><input type="checkbox" name="no_repost" value="1" {{if not $c.Publication.AllowRepost}}checked{{end}}>不允许站内转发</label>
+      <label class="community-check"><input type="checkbox" name="no_remix" value="1" {{if not $c.Publication.AllowRemix}}checked{{end}}>不允许他人创建私人改编副本</label>
+      <p class="community-meta">撤回作品或关闭改编后，别人不能再创建副本，已创建的私人副本会保留。</p>
+    </fieldset>
+    <div class="community-actions">
+      <button class="button button-primary" type="submit">{{if $c.Publication.Active}}更新公开快照{{else}}确认发布{{end}}</button>
+      <a class="button button-secondary" href="/notes/{{.Note.ID}}">取消</a>
+    </div>
+  </form>
+{{end}}
+
+{{define "community-post"}}
+  {{$c := .Community}}
+  {{$post := $c.Post}}
+  <a class="back-link" href="/discover">返回发现</a>
+  <article class="paper community-article">
+    <header>
+      <p class="community-card-kind">{{if eq $post.Kind "showcase"}}游戏展柜{{else}}公开笔记{{end}}</p>
+      <h1>{{$post.Title}}</h1>
+      <p class="community-meta"><a href="/u/{{$post.Username}}">{{$post.DisplayName}}</a> · <time datetime="{{$post.PublishedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{stamp $post.PublishedAt}}</time><span> · 公开版本 {{$post.Version}}</span></p>
+    </header>
+    {{if $post.Body}}<div class="community-text">{{$post.Body}}</div>{{end}}
+    {{if $post.Games}}
+      {{if and $post.Demo (not $post.Body)}}<p class="community-draft">这是示例数据。</p>{{end}}
+      <h2 class="community-section-title">已公开的游戏</h2>
+      {{template "game-shelf" $post.Games}}
+    {{end}}
+    {{if $post.Attachments}}
+      <ul class="community-images" aria-label="公开附图">
+        {{range $i, $_ := $post.Attachments}}<li><a href="/p/{{$post.ID}}/image/{{$i}}?v={{$post.Version}}" target="_blank" rel="noopener"><img alt="作品附图" src="/p/{{$post.ID}}/image/{{$i}}?v={{$post.Version}}" loading="lazy" decoding="async"></a></li>{{end}}
+      </ul>
+    {{end}}
+    <footer class="community-actions community-post-actions">
+      <a class="button button-secondary" href="/p/{{$post.ID}}">固定链接</a>
+      {{if $c.Viewer}}
+        <form method="post" action="/p/{{$post.ID}}/bookmark">
+          <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="enabled" value="{{if $post.Saved}}0{{else}}1{{end}}">
+          <button class="button button-secondary" type="submit">{{if $post.Saved}}取消收藏{{else}}收藏{{end}}</button>
+        </form>
+        {{if and (not $c.Own) $post.AllowRepost}}
+          <form method="post" action="/p/{{$post.ID}}/repost">
+            <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="{{$post.Version}}"><input type="hidden" name="enabled" value="{{if $post.Reposted}}0{{else}}1{{end}}">
+            <button class="button button-secondary" type="submit">{{if $post.Reposted}}撤销转发{{else}}署名转发{{end}}</button>
+          </form>
+        {{end}}
+        {{if $post.AllowRemix}}
+          <form method="post" action="/p/{{$post.ID}}/remix">
+            <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="{{$post.Version}}">
+            <button class="button button-secondary" type="submit">改编为私人笔记</button>
+          </form>
+        {{end}}
+        {{if $c.Own}}
+          <form method="post" action="/p/{{$post.ID}}/unpublish" class="community-withdraw">
+            <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="{{$post.Version}}">
+            <button class="button button-secondary" type="submit">撤回公开作品</button>
+          </form>
+        {{end}}
+      {{end}}
+    </footer>
+  </article>
+  <section id="discussion" class="community-discussion" aria-labelledby="community-discussion-title">
+    <h2 id="community-discussion-title">讨论</h2>
+    {{if $c.Viewer}}
+      <form method="post" action="/p/{{$post.ID}}/comment" class="paper community-form fields">
+        <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="version" value="{{$post.Version}}">
+        <div class="field"><label for="community-comment">公开评论</label><textarea id="community-comment" name="body" rows="3" maxlength="2000" required>
+{{$c.CommentDraft}}</textarea><small>最多 1000 字。评论将显示你的公开名称。</small></div>
+        <div><button class="button button-primary" type="submit">发表评论</button></div>
+      </form>
+    {{else}}
+      <p><a href="/login">登录</a>后可收藏、关注作者或参与讨论。</p>
+    {{end}}
+    {{if $c.Comments}}
+      <ul class="community-comments">
+        {{range $c.Comments}}
+          <li class="paper">
+            <div class="community-comment-head">
+              <a href="/u/{{.Username}}">{{.DisplayName}}</a>
+              <time class="community-meta" datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{stamp .CreatedAt}}</time>
+              {{if or (eq .AuthorID $c.Viewer) $c.Own}}
+                <form method="post" action="/p/{{$post.ID}}/comments/{{.ID}}/delete">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="community-inline-action" type="submit">删除评论</button>
+                </form>
+              {{end}}
+            </div>
+            <p class="community-text">{{.Body}}</p>
+          </li>
+        {{end}}
+      </ul>
+    {{else}}
+      <p class="community-meta">本页没有评论。</p>
+    {{end}}
+    {{template "community-pagination" $c}}
+  </section>
+{{end}}
+
+
+{{define "community-pagination"}}
+  {{if or .Previous .Next}}
+    <nav class="community-actions community-pagination" aria-label="翻页">
+      {{if .Previous}}<a class="button button-secondary" rel="prev" href="{{.Previous}}">上一页</a>{{end}}
+      {{if .Next}}<a class="button button-secondary" rel="next" href="{{.Next}}">下一页</a>{{end}}
+    </nav>
+  {{end}}
+{{end}}
+
+{{define "game-shelf"}}
+ <ol class="community-games">
+  {{range .}}
+   <li>
+    <span class="game-ticket">{{template "icon-steam"}}</span>
+    <strong>{{.Name}}</strong>
+    {{if ne .PlaytimeMinutes nil}}<small>{{minutes .PlaytimeMinutes}}</small>{{end}}
+   </li>
+  {{end}}
+ </ol>
+{{end}}

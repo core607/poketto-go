@@ -1,0 +1,81 @@
+{{define "agents"}}
+{{$a := .Agents}}
+<section class="ai-page">
+ <header class="page-heading">
+   <div><h1>连接我的 AI</h1><p class="subheading">把复杂的事交给你常用的 AI。公开内容前，由你亲自确认。</p></div>
+ </header>
+ {{template "alerts" .}}
+ {{if $a.Secret}}
+ <section class="ai-secret paper" role="status">
+   <h2>保存这把钥匙</h2>
+   <p>只显示这一次。把它填进 AI 客户端的访问令牌栏，请勿发到聊天里。</p>
+   <input aria-label="访问令牌" type="text" value="{{$a.Secret}}" readonly autocomplete="off" spellcheck="false">
+   <p>如果客户端要求填写请求头，请用 <code>Authorization</code>，值为 <code>Bearer </code>、一个空格和上面的令牌。</p>
+   <a href="/agents">我已保存，隐藏令牌</a>
+ </section>
+ {{end}}
+ <div class="ai-columns">
+ <section class="paper ai-form">
+  <h2>为 AI 创建钥匙</h2>
+  <form method="post" action="/agents/issue" class="fields">
+   <input type="hidden" name="csrf" value="{{.CSRF}}">
+   <div class="field"><label for="agent-name">给这台设备起个名字</label><input id="agent-name" name="name" placeholder="例如，家里的电脑" required maxlength="48"></div>
+   <fieldset><legend>它能帮我做什么</legend>
+    <label><input type="checkbox" name="read" checked>阅读我的私密笔记</label>
+    <label><input type="checkbox" name="write">新建和修改笔记</label>
+    <label><input type="checkbox" name="profile">设计个人主页草稿</label>
+    {{if $a.Link}}
+    <input type="hidden" name="link" value="{{$a.Link}}">
+    <label><input type="checkbox" name="steam">读取 Steam 游戏库、时长与成就{{if $a.Demo}}（示例）{{end}}</label>
+    <label><input type="checkbox" name="draft">帮我布置游戏展柜</label>
+    {{else}}
+    <a href="/steam">先连接 Steam，再授权它布置展柜 →</a>
+    {{end}}
+    {{if $a.Execution}}<label><input type="checkbox" name="execute">在隔离环境里运行代码</label>{{end}}
+   </fieldset>
+   <small>所选数据会交给你配置的 AI 服务。钥匙有效期 90 天，可随时调整或撤销。</small>
+   <button type="submit" class="button button-primary">创建钥匙</button>
+  </form>
+ </section>
+ <aside class="ai-help">
+   <svg viewBox="0 0 100 70" width="92" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round">
+    <g transform="rotate(-15 42 33)"><circle cx="25" cy="30" r="17" fill="#f1ce9b"/><circle cx="20" cy="30" r="5" fill="#fff7e6"/><path d="M41 25H86V41H78V34H71V41H64V35H41" fill="#f1ce9b"/></g>
+    <path d="M14 5v10M9 10h10m59 32v16m-8-8h16" stroke-linecap="round"/>
+   </svg>
+   <h2>把钥匙交给客户端</h2>
+   <p>在支持 MCP 的 AI 客户端中添加远程服务，选择 Streamable HTTP。输入下方地址和新钥匙。</p>
+   <label for="mcp-address">连接地址</label>
+   <input id="mcp-address" type="text" value="{{$a.Origin}}/mcp" readonly>
+   <p>本机地址仅适用于同一台电脑上的客户端。</p>
+   <h3>接好以后，试着说</h3>
+   <blockquote>根据我最近玩的游戏，挑三款布置展柜，先让我看看。</blockquote>
+   <blockquote>把最近的笔记整理成周记，另存一篇。</blockquote>
+   <p>需要新权限时，在下面的钥匙中勾选并保存即可。</p>
+ </aside>
+ </div>
+ <section class="ai-keys">
+  <h2>我的钥匙 <span>{{len $a.Keys}}</span></h2>
+  {{range $a.Keys}}
+   <details class="paper">
+    <summary>{{.Name}} <small>{{date .Expires}} 到期</small></summary>
+    <form method="post" action="/agents/update">
+     <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
+     <fieldset><legend>调整权限</legend>
+      <label><input type="checkbox" name="read" {{if .Read}}checked{{end}}>阅读我的私密笔记</label>
+      <label><input type="checkbox" name="write" {{if .Write}}checked{{end}}>新建和修改笔记</label>
+      <label><input type="checkbox" name="profile" {{if .Profile}}checked{{end}}>设计个人主页草稿</label>
+      {{if $a.Link}}
+      <input type="hidden" name="link" value="{{$a.Link}}">
+      <label><input type="checkbox" name="steam" {{if eq .SteamID $a.Link}}checked{{end}}>读取 Steam 游戏库、时长与成就{{if $a.Demo}}（示例）{{end}}</label>
+      <label><input type="checkbox" name="draft" {{if and .Draft (eq .SteamID $a.Link)}}checked{{end}}>帮我布置游戏展柜</label>
+      {{else}}<a href="/steam">连接 Steam</a>{{end}}
+      {{if $a.Execution}}<label><input type="checkbox" name="execute" {{if .Execute}}checked{{end}}>在隔离环境里运行代码</label>{{end}}
+     </fieldset>
+     <button type="submit" class="button button-secondary">保存权限</button>
+     <button type="submit" class="ai-revoke" formaction="/agents/revoke">撤销这把钥匙</button>
+    </form>
+   </details>
+  {{else}}<p class="subheading">目前还没有 AI 能访问你的内容。</p>{{end}}
+ </section>
+</section>
+{{end}}

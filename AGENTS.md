@@ -7,11 +7,11 @@ This is the independent Go application. The deployed Java site, its repositories
 - The [README](README.md) and [Chinese counterpart](README.zh.md) describe what runs. Keep them aligned.
 - Read the [decision index](notes/README.md) and the records for the affected subject. Only implement assigned work. Proposals describe future work.
 - [Java history](history/README.md) preserves the original decisions, agent rules and skills verbatim. They apply only to the historical snapshot. This repository has its own verification and delivery workflow.
-- Preserve privacy and data ownership across all interfaces. The authenticated account determines the storage root. Check the current revision before mutating a note. A browser must never be able to select a host path or Git ref.
+- Preserve privacy and data ownership across all interfaces. The authenticated account determines the storage root. Bind grants to the current connection and keep publication behind an owner confirmation. Check the current revision before mutating a note. A browser must never be able to select a host path or Git ref.
 
 ## Verification and delivery
 
-- Use Go 1.27, Git and an isolated PostgreSQL database. Use `go test ./...` for a fast pass and `go vet ./...` for static checks. Set `POKETTO_TEST_DATABASE_URL` for database and end-to-end tests. A skipped suite provides no evidence.
+- Use Go 1.27, Git and an isolated PostgreSQL database. [Pilot operations](docs/deployment.md) covers the optional Linux runtime, explicit origins and offline recovery. Use `go test ./...` for a fast pass and `go vet ./...` for static checks. Set `POKETTO_TEST_DATABASE_URL` for database and end-to-end tests. A skipped suite provides no evidence.
 - [Pre-push checks](.agents/skills/pre-push-checks/SKILL.md) owns delivery verification. Never replace an explicitly required check with a manual equivalent. A failed or unavailable check blocks claims and actions that depend on it.
 - Work on short-lived branches. Never push directly to main. For assigned changes, use small conventional commits, open a pull request, answer review and drive it to merge after the checks pass. Stop for destructive operations or decisions that need the owner.
 - Preserve existing attribution and include `Co-authored-by: Hiyori <noreply@openai.com>` once at the end of each commit message, PR description and final merge message, separated from the body by a blank line. Verify the resulting text.

@@ -1,0 +1,183 @@
+.steam-shell {
+  --steam-blue: #254655;
+  --steam-wash: #e6eef1;
+  --steam-paper: #fdfcf6;
+  --steam-outline: #cbd5ce;
+  display: grid;
+  gap: 1.2rem;
+}
+
+.steam-shell .steam-heading,
+.steam-shell .heading-compact { margin-block-end: 0.25rem; }
+.steam-shell .back-link { margin-block-end: 0; }
+.steam-shell .alert { margin-block: 0; }
+.steam-shell .steam-panel {
+  min-inline-size: 0;
+  padding: clamp(1rem, 3vw, 1.6rem);
+  background: var(--steam-paper);
+  border: 1px solid var(--steam-outline);
+  border-radius: 1.15rem;
+}
+.steam-shell h2 {
+  margin: 0;
+  color: var(--ink);
+  font: 700 clamp(1.16rem, 2vw, 1.45rem)/1.3 var(--serif);
+}
+.steam-shell p { margin: 0.5rem 0 0; }
+.steam-shell .steam-muted { color: var(--muted); font-size: 0.89rem; }
+.steam-shell .steam-connect-card {
+  display: grid;
+  gap: 0.9rem;
+  min-block-size: 18rem;
+  align-content: center;
+  background:
+    radial-gradient(ellipse at top right, #dce7df 0%, transparent 62%),
+    var(--steam-paper);
+}
+.steam-shell .steam-connect-card h2 { margin-block-start: 0.65rem; }
+.steam-shell .steam-connect-card p { max-inline-size: 36rem; }
+.steam-shell .steam-chip {
+  display: inline-block;
+  width: fit-content;
+  padding: 0.25rem 0.55rem;
+  background: var(--steam-wash);
+  border-radius: 0.5rem;
+  color: var(--steam-blue);
+  font-size: 0.77rem;
+  font-weight: 650;
+}
+.steam-shell .steam-chip-demo { background: #f1e8d2; color: #674f28; }
+.steam-shell .steam-chip-active { background: var(--forest-wash); color: var(--forest-deep); }
+.steam-shell .steam-actions,
+.steam-shell .steam-draft-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem 0.95rem;
+  margin-block-start: 0.75rem;
+}
+.steam-shell .steam-connect-card .steam-actions { margin-block-start: 0; }
+.steam-shell .steam-connect-button { color: #fff; background: var(--steam-blue); }
+.steam-shell .steam-connect-button:hover { background: #1a3644; }
+.steam-shell .steam-connection {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: center;
+}
+.steam-shell .steam-connection h2 { margin-block-start: 0.5rem; }
+.steam-shell .steam-connection-actions { grid-column: 1 / -1; margin-block: 0; }
+.steam-shell .steam-coverage { display: flex; gap: 0.7rem; }
+.steam-shell .steam-coverage > div {
+  display: grid;
+  gap: 0.25rem;
+  min-inline-size: 7rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.6rem;
+  background: var(--steam-wash);
+  color: var(--steam-blue);
+}
+.steam-shell .steam-coverage span { font-size: 0.76rem; }
+.steam-shell .steam-coverage strong { font-size: 0.9rem; overflow-wrap: anywhere; }
+.steam-shell .steam-revoke {
+  padding: 0.25rem 0.5rem;
+  max-inline-size: 27rem;
+  color: #733d30;
+  font-size: 0.89rem;
+}
+.steam-shell .steam-revoke summary { cursor: pointer; font-weight: 620; }
+.steam-shell .steam-revoke form { margin-block-start: 0.6rem; }
+.steam-shell .steam-danger { color: #733d30; }
+.steam-shell .steam-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 0.85rem;
+  margin-block-end: 0.9rem;
+}
+.steam-shell .steam-selection,
+.steam-shell .steam-recent,
+.steam-shell .steam-library-list,
+.steam-shell .steam-achievements,
+.steam-shell .steam-selection {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.55rem;
+}
+.steam-shell .steam-selection > li { padding: 0.5rem; border-radius: 0.6rem; background: #eef0e6; }
+.steam-shell .steam-choice { display: inline-flex; align-items: baseline; gap: 0.45rem; overflow-wrap: anywhere; }
+.steam-shell input[type="checkbox"] {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  accent-color: var(--forest);
+}
+.steam-shell .steam-search { display: flex; align-items: center; gap: 0.45rem; max-inline-size: 100%; }
+.steam-shell .steam-search input {
+  inline-size: min(11rem, 42vw);
+  min-inline-size: 0;
+  padding: 0.48rem 0.6rem;
+  color: var(--ink);
+  background: #fffdf8;
+  border: 1px solid var(--input-line);
+  border-radius: 0.45rem;
+  font: inherit;
+}
+.steam-shell .steam-search .button { min-block-size: 2.36rem; padding: 0.45rem 0.65rem; }
+.steam-shell .steam-library-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(4rem, auto) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding-block: 0.55rem;
+  border-block-start: 1px solid var(--line);
+}
+.steam-shell .steam-library-list strong { overflow-wrap: anywhere; }
+.steam-shell .steam-library-list small { display: block; color: var(--muted); }
+.steam-shell .steam-text-button {
+  padding: 0.3rem 0;
+  color: var(--forest-deep);
+  background: none;
+  border: 0;
+  font: inherit;
+  text-underline-offset: 0.2em;
+  text-decoration: underline;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.steam-shell .steam-pagination { display: flex; gap: 1rem; margin-block-start: 0.7rem; }
+.steam-shell .steam-pagination a { color: var(--forest-deep); }
+.steam-shell .steam-recent { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block-start: 0.8rem; }
+.steam-shell .steam-recent li {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.42rem 0.65rem;
+  border-radius: 0.5rem;
+  background: var(--steam-wash);
+  color: var(--steam-blue);
+  overflow-wrap: anywhere;
+}
+.steam-shell .steam-public-preview {
+  display: grid;
+  gap: 0.55rem;
+  background: linear-gradient(155deg, #eef2e8 0%, var(--steam-paper) 55%);
+}
+.steam-shell .steam-achievements { margin-block-start: 0.45rem; }
+.steam-shell .steam-achievements li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.52rem 0.12rem;
+  border-block-end: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.steam-shell .steam-achievements small { color: var(--muted); flex: none; }
+.steam-shell .steam-confirm p { max-inline-size: 38rem; }
+.steam-shell .steam-confirm .steam-choice { margin-block-start: 1rem; }
+
+@media (max-width: 42rem) {
+  .steam-shell .steam-section-heading,
+  .steam-shell .steam-connection { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .steam-shell .steam-coverage { flex-wrap: wrap; }
+  .steam-shell .steam-library-list > li { gap: 0.45rem; }
+}

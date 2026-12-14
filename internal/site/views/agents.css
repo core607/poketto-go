@@ -1,0 +1,22 @@
+.ai-page { max-width: 64rem; margin-inline: auto; color: #24382f; overflow-wrap: anywhere; }
+.ai-page h2 { font: bold 1.32rem/1.45 Georgia, "Songti SC", SimSun, serif; margin-bottom: 1rem; }
+.ai-page h3 { font-size: 1rem; margin-top: 1.5rem; }
+.ai-page p,.ai-page small { color: #59655c; line-height: 1.7; margin: .55rem 0; }
+.ai-page a { color: #235840; text-decoration: underline; text-underline-offset: 3px; }
+.ai-columns { display: grid; grid-template-columns: 1.1fr 1fr; gap: clamp(1.3rem,4vw,4rem); align-items: start; }
+.ai-page .paper { padding: clamp(1.1rem,3vw,2rem); }
+.ai-page fieldset { display: grid; min-width: 0; gap: .75rem; margin: 1rem 0; border: 0; padding: 0; }
+.ai-page legend { font-size: .86rem; padding: 0; color: #56665d; margin-bottom: .8rem; }
+.ai-page fieldset label { display: flex; gap: .65rem; align-items: center; font-size: .94rem; cursor: pointer; }
+.ai-page input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: #245741; }
+.ai-page input[type=text] { width: 100%; min-width: 0; border: 1px solid #cac7ba; background: #fffdf7; border-radius: .55rem; padding: .8rem; color: #204538; }
+.ai-page input[readonly] { user-select: all; font: .86rem/1.5 monospace; margin-block: .45rem; }
+.ai-page .ai-secret { background: #fff1d7; margin: 0 0 1.75rem; }
+.ai-page .ai-help { padding: .4rem 0; min-width: 0; }
+.ai-page blockquote { padding: .5rem .9rem; margin: .6rem 0; line-height: 1.65; border-inline-start: 3px solid #d2966e; }
+.ai-keys { margin-block: 2.2rem; }
+.ai-keys summary { cursor: pointer; font-weight: bold; }
+.ai-keys .paper { padding: 1rem; margin: .5rem 0; }
+.ai-keys summary small,.ai-keys span { font-size: .82rem; font-weight: 400; margin-inline-start: .4rem; }
+.ai-page .ai-revoke { border: none; background: none; margin: .5rem; color: #92372e; cursor: pointer; padding: .5rem; }
+@media (max-width: 760px) { .ai-columns { grid-template-columns: minmax(0,1fr); } }

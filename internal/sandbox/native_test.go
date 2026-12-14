@@ -1,0 +1,141 @@
+package sandbox
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestNativeRelease(t *testing.T) {
+	socket := os.Getenv("POKETTO_TEST_SANDCRAB_SOCKET")
+	if socket == "" {
+		t.Skip("requires POKETTO_TEST_SANDCRAB_SOCKET for a disposable Sandcrab v0.4.0 daemon")
+	}
+	client, err := New(socket, os.Getenv("POKETTO_TEST_SANDCRAB_PROFILE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	if err := client.Check(ctx); err != nil {
+		t.Fatal(err)
+	}
+	assertEmptyInventory(t, ctx, client)
+	defer assertEmptyInventory(t, context.WithoutCancel(ctx), client)
+
+	host, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	port := host.Addr().(*net.TCPAddr).Port
+	// JSON string quoting handles both the Unix socket and the optional sentinel
+	// without placing either on the command line as Bash source.
+	controlSocket, _ := json.Marshal(socket)
+	sentinel := os.Getenv("POKETTO_TEST_SANDCRAB_SENTINEL")
+	if sentinel != "" {
+		if data, err := os.ReadFile(sentinel); err != nil || string(data) != "host fixture\n" {
+			t.Fatal("host sentinel must exist and be readable outside the guest", err)
+		}
+	}
+	hostSentinel, _ := json.Marshal(sentinel)
+	code := fmt.Sprintf(`python3 - <<'PY'
+from pathlib import Path
+import json, os, socket
+assert os.getcwd() == '/workspace'
+assert os.geteuid() != 0
+assert not Path(%s).exists()
+sentinel = %s
+if sentinel:
+    assert not Path(sentinel).exists()
+try:
+    socket.create_connection(('127.0.0.1', %d), .5).close()
+except OSError:
+    pass
+else:
+    raise RuntimeError('guest reached the host loopback')
+assert Path('notes/first.md').read_text() == '# 旧笔记\n'
+games = json.loads(Path('connections/steam/library.json').read_text())
+assert games == {'count': 7}
+assert Path('notes/empty.md').read_bytes() == b''
+Path('notes/first.md').write_text('# 本地草稿\n')
+Path('notes/result.md').write_text(f"{games['count']} 款游戏\n")
+Path('scratch').write_text('discard')
+print('guest ok')
+PY`, controlSocket, hostSentinel, port)
+	result, err := client.Run(ctx, Request{
+		Command: code,
+		Files: map[string][]byte{
+			"notes/first.md":                 []byte("# 旧笔记\n"),
+			"notes/empty.md":                 {},
+			"connections/steam/library.json": []byte(`{"count":7}`),
+		},
+		Capture: []string{"notes/first.md", "notes/result.md", "notes/empty.md"},
+	})
+	if err != nil || result.State != "succeeded" || result.ExitCode == nil || *result.ExitCode != 0 || result.Stdout != "guest ok\n" {
+		t.Fatalf("guest execution: %+v (%v)", result, err)
+	}
+	if len(result.Files) != 3 || string(result.Files["notes/first.md"]) != "# 本地草稿\n" ||
+		string(result.Files["notes/result.md"]) != "7 款游戏\n" || string(result.Files["notes/empty.md"]) != "" {
+		t.Fatalf("unexpected selective capture: %+v", result.Files)
+	}
+	assertEmptyInventory(t, ctx, client)
+
+	result, err = client.Run(ctx, Request{Command: `test ! -e notes && test ! -e scratch && (exit 7)`, Capture: []string{"notes/first.md"}})
+	if err != nil || result.State != "failed" || result.ExitCode == nil || *result.ExitCode != 7 || result.Files != nil {
+		t.Fatalf("fresh workspace or failed-command result: %+v (%v)", result, err)
+	}
+	result, err = client.Run(ctx, Request{Command: `mkdir notes && printf 'draft\n' > notes/real.md && ln -s real.md notes/link.md`,
+		Capture: []string{"notes/real.md", "notes/link.md"}})
+	if err == nil || result.State != "succeeded" || result.Files != nil {
+		t.Fatalf("symlink or partial capture accepted: %+v (%v)", result, err)
+	}
+	t.Run("toolbox", func(t *testing.T) {
+		modulePath := os.Getenv("POKETTO_TEST_SB_PATH")
+		if modulePath == "" {
+			t.Skip("set POKETTO_TEST_SB_PATH to include the guest toolbox smoke check")
+		}
+		module, err := os.Open(modulePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer module.Close()
+		program, err := io.ReadAll(io.LimitReader(module, MaxFileBytes+1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := client.Run(t.Context(), Request{
+			Command: "SANDCRAB_TOOLBOX_GUEST=1 python3 toolbox/sb.py --help",
+			Files: map[string][]byte{
+				"toolbox/sb.py": program,
+				"toolbox/tools/workspace.py": []byte(`def greet(name: str) -> str:
+    """Show a greeting for the workspace smoke test."""
+    return f"Hello, {name}!"
+`),
+			},
+		})
+		if err != nil || result.State != "succeeded" || !strings.Contains(result.Stdout, "workspace") {
+			t.Fatalf("toolbox help: %+v (%v)", result, err)
+		}
+	})
+}
+
+func assertEmptyInventory(t *testing.T, ctx context.Context, client *Client) {
+	t.Helper()
+	for _, endpoint := range []string{"/v1/runs", "/v1/sessions"} {
+		var records struct {
+			IDs []string `json:"ids"`
+		}
+		if err := client.json(ctx, http.MethodGet, endpoint, nil, http.StatusOK, &records); err != nil {
+			t.Fatal(err)
+		}
+		if records.IDs == nil || len(records.IDs) != 0 {
+			t.Fatalf("expected an empty %s inventory, got %v", endpoint, records.IDs)
+		}
+	}
+}

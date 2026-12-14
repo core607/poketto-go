@@ -1,0 +1,48 @@
+name: Sandcrab release integration
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: poketto_test
+        ports:
+          - 127.0.0.1:55467:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d poketto_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      POKETTO_TEST_DATABASE_URL: postgres://postgres@127.0.0.1:55467/poketto_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+      - name: Verify and exercise the pinned Sandcrab release
+        env:
+          SHA256: ae875ccfeca301a9a8941bb1f1e24a717d54567a4eb1902735f5222b7899b981
+        run: |
+          set -euo pipefail
+          export POKETTO_TEST_SB_PATH="$RUNNER_TEMP/sb.py"
+          curl --fail --silent --show-error --location --retry 3 --proto '=https' --proto-redir '=https' \
+            --output "$POKETTO_TEST_SB_PATH" https://raw.githubusercontent.com/core607/sandcrab/5bd0aa9e76a224197451bdc16d679b961916e9c7/toolbox/sb.py
+          echo "d6c5956395d5e7d130baec0ac360236f011c4308171970a2165d5e937e0365c1  $POKETTO_TEST_SB_PATH" | sha256sum --check --strict -
+          archive="$RUNNER_TEMP/sandcrab-linux-x86_64.zip"
+          curl --fail --silent --show-error --location --retry 3 --proto '=https' --proto-redir '=https' \
+            --output "$archive" https://github.com/core607/sandcrab/releases/download/v0.4.0/sandcrab-linux-x86_64.zip
+          bash scripts/test-sandcrab-release.sh "$archive" "$SHA256"
