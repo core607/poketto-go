@@ -149,6 +149,7 @@
                 </div>
                 <span class="steam-muted">{{.Total}}</span>
                 <form action="/steam/achievements#steam-achievements" method="post">
+                  <input type="hidden" name="connection" value="{{$v.Connection.ID}}">
                   <input type="hidden" name="csrf" value="{{$.CSRF}}">
                   <button class="steam-text-button" name="app_id" value="{{.AppID}}" type="submit">查看成就<span class="visually-hidden"> · {{.Name}}</span></button>
                 </form>

@@ -29,7 +29,7 @@ func (s *site) registerAgents(mux *http.ServeMux) {
 	})
 	mcp.AddTool(server, &mcp.Tool{Name: "access", Description: "See available actions, current grants and where the owner can change them."}, s.access)
 	mcp.AddTool(server, &mcp.Tool{Name: "notebook", Description: "List or read private Markdown notes. Save explicitly with the exact current revision for edits. Preserves existing images."}, s.agentNotes)
-	mcp.AddTool(server, &mcp.Tool{Name: "showcase", Description: "Read a page of the linked Steam library, or prepare a private game showcase for review. Never publishes. Only use returned app IDs."}, s.agentShowcase)
+	mcp.AddTool(server, &mcp.Tool{Name: "showcase", Description: "Read the linked Steam library or a game’s achievements, or prepare a private game showcase for review. Never publishes. Only use returned app IDs."}, s.agentShowcase)
 	mcp.AddTool(server, &mcp.Tool{Name: "profile_draft", Description: "Propose a private profile and personal world design. The owner reviews it under /profile before making anything public."}, s.agentProfile)
 	mcp.AddTool(server, &mcp.Tool{Name: "repo_exec", Description: "Run a command in a fresh offline Sandcrab guest with selected notes or Steam data. Only an explicit save of a UTF-8 file writes a private note. No environment or scratch files persist."}, s.agentExec)
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{

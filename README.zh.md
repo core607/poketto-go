@@ -16,7 +16,7 @@
 
 ## AI 能做什么
 
-客户端可以使用 `access` 查看权限，`notebook` 读取和显式保存 Markdown，`showcase` 选游戏，`profile_draft` 设计个人世界草稿。AI 不能直接发布。仅在部署 Linux Sandcrab 并单独授权后，`repo_exec` 可以离线运行命令。命令默认丢弃所有更改，只有显式指定输出并成功完成后才会保存为笔记。Windows 本机模式可直接使用其他功能。
+客户端可以使用 `access` 查看权限，`notebook` 读取和显式保存 Markdown，`showcase` 查询时长、成就和布置展柜，`profile_draft` 设计个人世界草稿。AI 不能直接发布。仅在部署 Linux Sandcrab 并单独授权后，`repo_exec` 可以离线运行命令。命令默认丢弃所有更改，只有显式指定输出并成功完成后才会保存为笔记。Windows 本机模式可直接使用其他功能。
 
 ## 在 Windows 上启动
 

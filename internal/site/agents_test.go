@@ -109,6 +109,8 @@ func TestPersonalAgentToShowcase(t *testing.T) {
 	raw := invoke(t, client, "showcase", args{"action": "library"}, false)
 	includes(t, raw, "日落铁路", `"demo":true`, `"playtime_minutes":null`)
 	excludes(t, raw, form.Get("link"), "steam_id", token)
+	includes(t, invoke(t, client, "showcase", args{"action": "achievements", "app_id": uint32(4000000001)}, false), "初次出发")
+	invoke(t, client, "showcase", args{"action": "achievements", "app_id": 999}, true)
 	prepared := invoke(t, client, "showcase", args{"action": "prepare", "app_ids": []uint32{4000000001, 4000000004}}, false)
 	includes(t, prepared, `"published":false`)
 	invoke(t, client, "showcase", args{"action": "prepare", "app_ids": []uint32{999}}, true)

@@ -16,7 +16,7 @@ This independent development build uses a fresh database and data directory. Kee
 
 ## Personal AI tools
 
-The client can inspect `access`, read and explicitly save Markdown with `notebook`, arrange games with `showcase` and propose a personal world using `profile_draft`. Publication requires browser confirmation. Only an authorized client on a host configured with Linux Sandcrab can use `repo_exec`. Offline commands discard changes unless an explicit output is selected and the run succeeds. All other tools work on Windows.
+The client can inspect `access`, read and explicitly save Markdown with `notebook`, inspect playtime and achievements or arrange games with `showcase` and propose a personal world using `profile_draft`. Publication requires browser confirmation. Only an authorized client on a host configured with Linux Sandcrab can use `repo_exec`. Offline commands discard changes unless an explicit output is selected and the run succeeds. All other tools work on Windows.
 
 ## Start on Windows
 

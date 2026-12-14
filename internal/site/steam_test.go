@@ -40,7 +40,7 @@ func TestSteamPrivateDemoAndExplicitPublish(t *testing.T) {
 	includes(t, dashboard.body, "本机演示", "日落铁路", "苔藓邮局", "磁带宇宙", "0 分钟", "未知")
 	excludes(t, other.get(t, "/steam", http.StatusOK).body, "日落铁路", "资料快照")
 	excludes(t, public.get(t, "/discover", http.StatusOK).body, "日落铁路", "Steam 游戏展柜")
-	achievement := formFields(t, dashboard.body, "csrf")
+	achievement := formFields(t, dashboard.body, "csrf", "connection")
 	achievement.Set("app_id", "4000000001")
 	includes(t, owner.form(t, "/steam/achievements", achievement, http.StatusOK).body, "日落铁路的成就", "初次出发", "已解锁")
 

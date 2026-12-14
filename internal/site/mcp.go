@@ -157,7 +157,8 @@ func (s *site) linkedLibrary(ctx context.Context, k agents.Key) (library, error)
 }
 
 type showcaseInput struct {
-	Action   string   `json:"action" jsonschema:"library or prepare"`
+	AppID    uint32   `json:"app_id,omitempty" jsonschema:"One linked game for achievements"`
+	Action   string   `json:"action" jsonschema:"library, achievements or prepare"`
 	Offset   int      `json:"offset,omitempty" jsonschema:"Zero-based position in the library, 50 per page"`
 	AppIDs   []uint32 `json:"app_ids,omitempty" jsonschema:"Ordered game IDs chosen from the linked library for prepare"`
 	Playtime bool     `json:"show_playtime,omitempty" jsonschema:"Include playtime in the proposed showcase only on request"`
@@ -177,6 +178,19 @@ func (s *site) agentShowcase(ctx context.Context, _ *mcp.CallToolRequest, in sho
 		}
 		lib.Games = lib.Games[in.Offset:end]
 		return nil, responseMap{"library": lib, "hint": "Null playtime is unknown. Membership does not establish purchase."}, nil
+	case "achievements":
+		report, err := s.steam.Achievements(ctx, k.Owner, k.SteamID, in.AppID)
+		if err != nil {
+			return nil, nil, errors.New("achievement request unavailable: check the game, permissions or provider limit")
+		}
+		if s.keys.Current(ctx, k) != nil {
+			return nil, nil, agents.ErrDenied
+		}
+		end, err := window(len(report.Items), in.Offset)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, responseMap{"demo": lib.Demo, "status": report.Status, "app_id": report.AppID, "items": report.Items[in.Offset:end], "total": len(report.Items)}, nil
 	case "prepare":
 		if !k.Draft || s.keys.Current(ctx, k) != nil {
 			return nil, nil, agents.ErrDenied
@@ -190,7 +204,7 @@ func (s *site) agentShowcase(ctx context.Context, _ *mcp.CallToolRequest, in sho
 		}
 		return nil, responseMap{"app_ids": d.AppIDs, "published": false, "review": "/steam/preview", "demo": lib.Demo}, nil
 	default:
-		return nil, nil, errors.New("expected library or prepare")
+		return nil, nil, errors.New("expected library, achievements or prepare")
 	}
 }
 

@@ -193,10 +193,13 @@ func TestVerifiedSteamLinkAndPrivacyCoverage(t *testing.T) {
 	if _, err := store.Refresh(ctx, alice); !errors.Is(err, ErrRateLimited) {
 		t.Fatal("allowed an immediate second provider refresh")
 	}
-	if _, err := store.Achievements(ctx, alice, 99); !errors.Is(err, ErrInvalid) {
+	if _, err := store.Achievements(ctx, alice, "stale", 11); !errors.Is(err, ErrChanged) {
+		t.Fatal("read through an old link")
+	}
+	if _, err := store.Achievements(ctx, alice, link.ID, 99); !errors.Is(err, ErrInvalid) {
 		t.Fatal("fetched a game outside the link's available data")
 	}
-	achievements, err := store.Achievements(ctx, alice, 11)
+	achievements, err := store.Achievements(ctx, alice, link.ID, 11)
 	mustSucceed(t, err)
 	if achievements.Status != StatusAvailable || len(achievements.Items) != 2 ||
 		!achievements.Items[0].Unlocked || achievements.Items[1].Unlocked {

@@ -234,7 +234,7 @@ func (s *site) steamAchievements(w http.ResponseWriter, r *http.Request, u accou
 		s.steamFailure(w, r, u, p, steam.ErrInvalid)
 		return
 	}
-	achievements, err := s.steam.Achievements(r.Context(), u.ID, uint32(appID))
+	achievements, err := s.steam.Achievements(r.Context(), u.ID, r.PostForm.Get("connection"), uint32(appID))
 	if err != nil {
 		s.steamFailure(w, r, u, p, err)
 		return

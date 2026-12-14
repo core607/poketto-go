@@ -322,10 +322,13 @@ func (s *Store) Refresh(ctx context.Context, ownerID string) (Connection, error)
 }
 
 // Achievements fetches one game's private achievement coverage on demand.
-func (s *Store) Achievements(ctx context.Context, ownerID string, appID uint32) (Achievements, error) {
+func (s *Store) Achievements(ctx context.Context, ownerID, expectedLink string, appID uint32) (Achievements, error) {
 	link, err := s.Connection(ctx, ownerID)
 	if err != nil {
 		return Achievements{}, err
+	}
+	if expectedLink == "" || link.ID != expectedLink {
+		return Achievements{}, ErrChanged
 	}
 	if _, exists := gameByID(link.Games, appID); !exists {
 		return Achievements{}, ErrInvalid
