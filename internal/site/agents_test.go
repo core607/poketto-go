@@ -122,6 +122,9 @@ func TestPersonalAgentToShowcase(t *testing.T) {
 	includes(t, profile, `"published":false`)
 	guest.get(t, "/world/Writer", 404)
 	includes(t, owner.get(t, "/profile?draft=1", 200).body, "exclusive intro")
+	card := owner.get(t, "/profile/card", 200)
+	includes(t, card.body, "查看 AI 草稿")
+	excludes(t, card.body, "exclusive intro")
 	note := invoke(t, client, "notebook", args{"action": "save", "title": "Hidden", "body": "private draft"}, false)
 	var ref struct{ ID, Revision string }
 	if err := json.Unmarshal([]byte(note), &ref); err != nil || len(ref.ID) != 32 {

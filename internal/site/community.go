@@ -1,6 +1,7 @@
 package site
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -21,6 +22,8 @@ type communityPage struct {
 	Own, HasDraft, ViewingDraft         bool
 	Publication                         community.Post
 	SelectedImages                      map[string]bool
+	Choices                             []community.CardChoice
+	Local, More, Design                 bool
 	Previous, Next                      string
 }
 
@@ -32,6 +35,8 @@ func (s *site) registerCommunity(mux *http.ServeMux) {
 	mux.HandleFunc("GET /world/{username}", s.optional(s.worldCommunityProfile))
 	mux.HandleFunc("GET /profile", s.private(s.editCommunityProfile))
 	mux.HandleFunc("POST /profile", s.private(s.saveCommunityProfile))
+	mux.HandleFunc("GET /profile/card", s.private(s.previewCard))
+	mux.HandleFunc("POST /profile/card", s.private(s.shareCard))
 	mux.HandleFunc("POST /u/{username}/follow", s.private(s.followCommunity))
 	mux.HandleFunc("GET /publish/{id}", s.private(s.previewPublication))
 	mux.HandleFunc("POST /publish/{id}", s.private(s.publishNote))
@@ -50,9 +55,14 @@ func renderCommunity(w http.ResponseWriter, status int, p page, data communityPa
 	p.Nav, p.Title = "discover", "发现"
 	switch data.Surface {
 	case "profile-editor":
-		p.Nav, p.Title = "profile", "我的主页"
+		p.Nav, p.Title = "profile", "编辑主页"
+	case "share":
+		p.Nav, p.Title = "profile", "分享名片"
 	case "profile", "world":
 		p.Title = data.Profile.DisplayName
+		if data.Own && !p.World {
+			p.Nav = "profile"
+		}
 	case "post":
 		p.Title = data.Post.Title
 	case "publish":
@@ -130,13 +140,13 @@ func (s *site) showCommunityProfile(w http.ResponseWriter, r *http.Request, u ac
 	if world {
 		if !profile.WorldEnabled {
 			if u.ID != "" && u.ID == profile.ID {
-				http.Redirect(w, r, "/profile?setup=world#world-settings", http.StatusSeeOther)
+				http.Redirect(w, r, "/profile/card", http.StatusSeeOther)
 				return
 			}
 			http.NotFound(w, r)
 			return
 		}
-		surface, order = "world", profile.WorldOrder
+		surface, order = "world", cardOrder(profile)
 	}
 	number := communityPageNumber(r)
 	posts, err := s.community.ProfilePosts(r.Context(), u.ID, profile.ID, order, world, number)
@@ -145,11 +155,76 @@ func (s *site) showCommunityProfile(w http.ResponseWriter, r *http.Request, u ac
 		return
 	}
 	p.World = world
+	if !world && profile.ID == u.ID {
+		switch r.URL.Query().Get("result") {
+		case "saved":
+			p.Notice = "主页已更新。"
+		case "stopped":
+			if !profile.WorldEnabled {
+				p.Notice = "已停止分享名片，社区主页和已发布的作品仍然可见。"
+			}
+		}
+	}
 	previous, next := communityPaging(r.URL.Path, "", make(url.Values), number, posts.More)
 	renderCommunity(w, http.StatusOK, p, communityPage{
 		Surface: surface, Viewer: u.ID, Profile: profile, Posts: posts.Items, Own: profile.ID == u.ID,
 		Previous: previous, Next: next,
 	})
+}
+
+func cardOrder(p community.Profile) string {
+	if p.Manual {
+		return "selected"
+	}
+	return p.WorldOrder
+}
+
+// The preview always uses the signed-in owner's public selections. It never
+// reads a pending agent draft, even when no shared profile exists yet.
+func (s *site) previewCard(w http.ResponseWriter, r *http.Request, u account.User, p page) {
+	ctx := r.Context()
+	profile, err := s.community.Profile(ctx, u.ID, u.Username)
+	if err != nil {
+		communityError(w, r, err)
+		return
+	}
+	posts, err := s.community.ProfilePosts(ctx, "", u.ID, cardOrder(profile), true, 1)
+	if err != nil {
+		communityError(w, r, err)
+		return
+	}
+	_, err = s.community.ProfileDraft(ctx, u.ID)
+	if err != nil && !errors.Is(err, community.ErrNotFound) {
+		communityError(w, r, err)
+		return
+	}
+	renderCommunity(w, http.StatusOK, p, communityPage{
+		Surface: "share", Own: true, Profile: profile, HasDraft: err == nil, Local: s.publicHost == "",
+		Posts: posts.Items, More: posts.More,
+	})
+}
+
+func (s *site) shareCard(w http.ResponseWriter, r *http.Request, u account.User, p page) {
+	revision, err := strconv.ParseInt(r.PostForm.Get("revision"), 10, 64)
+	action := r.PostForm.Get("sharing")
+	if err != nil || (action != "share" && action != "stop") {
+		communityError(w, r, community.ErrInvalid)
+		return
+	}
+	if err := s.community.SetCardSharing(r.Context(), u.ID, revision, action == "share"); err != nil {
+		communityError(w, r, err)
+		return
+	}
+	if action == "stop" {
+		http.Redirect(w, r, "/u/"+u.Username+"?result=stopped", http.StatusSeeOther)
+		return
+	}
+	if r.Header.Get("Accept") == "application/json" {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"url": p.Origin + "/world/" + u.Username, "revision": strconv.FormatInt(revision+1, 10)})
+		return
+	}
+	http.Redirect(w, r, "/profile/card", http.StatusSeeOther)
 }
 
 func (s *site) editCommunityProfile(w http.ResponseWriter, r *http.Request, u account.User, p page) {
@@ -164,42 +239,45 @@ func (s *site) editCommunityProfile(w http.ResponseWriter, r *http.Request, u ac
 		communityError(w, r, err)
 		return
 	}
-	hasDraft := err == nil
-	viewing := hasDraft && r.URL.Query().Get("draft") == "1"
-	if viewing {
-		profile.ProfileSettings = draft
+	data := communityPage{Surface: "profile-editor", Viewer: u.ID, Profile: profile, HasDraft: err == nil}
+	data.Design = r.URL.Query().Get("card") == "1"
+	data.ViewingDraft = data.HasDraft && r.URL.Query().Get("draft") == "1"
+	if data.ViewingDraft {
+		data.Profile.ProfileSettings = draft
 	}
-	if r.URL.Query().Get("setup") == "world" {
-		p.Notice = "你的个人世界还没开放。勾选下方选项，挑好主题，再更新公开资料。"
-	}
-	if r.URL.Query().Get("result") == "saved" {
-		p.Notice = "公开资料已更新。"
-	}
-	renderCommunity(w, http.StatusOK, p, communityPage{
-		Surface: "profile-editor", Viewer: u.ID, Profile: profile, HasDraft: hasDraft, ViewingDraft: viewing,
-	})
-}
-
-func (s *site) saveCommunityProfile(w http.ResponseWriter, r *http.Request, u account.User, p page) {
-	form := r.PostForm
-	settings := community.ProfileSettings{
-		DisplayName: form.Get("name"), Bio: form.Get("bio"),
-		WorldEnabled: form.Get("world_enabled") == "1", WorldIntro: form.Get("world_intro"),
-		WorldTheme: form.Get("theme"), WorldOrder: form.Get("order"),
-	}
-	err := s.community.UpdateProfile(r.Context(), u.ID, settings)
-	if errors.Is(err, community.ErrInvalid) {
-		p.Error = "请检查资料的长度，并从已有的主题和排序中选择。"
-		renderCommunity(w, http.StatusUnprocessableEntity, p, communityPage{
-			Surface: "profile-editor", Viewer: u.ID, Profile: community.Profile{ID: u.ID, Username: u.Username, ProfileSettings: settings},
-		})
-		return
-	}
+	data.Choices, err = s.community.CardChoices(ctx, u.ID)
 	if err != nil {
 		communityError(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/profile?result=saved", http.StatusSeeOther)
+	renderCommunity(w, http.StatusOK, p, data)
+}
+
+func (s *site) saveCommunityProfile(w http.ResponseWriter, r *http.Request, u account.User, _ page) {
+	f := r.PostForm
+	expected, err := strconv.ParseInt(f.Get("revision"), 10, 64)
+	if err != nil {
+		communityError(w, r, community.ErrInvalid)
+		return
+	}
+	settings := community.ProfileSettings{
+		DisplayName: f.Get("name"), Bio: f.Get("bio"),
+		WorldIntro: f.Get("world_intro"), WorldTheme: f.Get("theme"), WorldOrder: f.Get("order"),
+	}
+	var picks []string
+	switch f.Get("selection") {
+	case "selected":
+		picks = append([]string{}, f["pick"]...)
+	case "all":
+	default:
+		communityError(w, r, community.ErrInvalid)
+		return
+	}
+	if err := s.community.UpdateProfile(r.Context(), u.ID, settings, expected, picks); err != nil {
+		communityError(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/u/"+u.Username+"?result=saved", http.StatusSeeOther)
 }
 
 func (s *site) followCommunity(w http.ResponseWriter, r *http.Request, u account.User, _ page) {

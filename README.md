@@ -12,11 +12,13 @@ This independent development build uses a fresh database and data directory. Kee
 - Open the built-in game showcase. Start with a fictional offline demo, or configure `POKETTO_STEAM_API_KEY` on the host and link your own account through Steam sign-in. Manually refresh the visible library and recent activity. Look up achievements per game. Missing data stays unknown. The library cannot establish purchase dates.
 - Open the personal AI settings. Issue a 90-day key for a Streamable HTTP client. Use the displayed `/mcp` address and bearer token. The token appears once. Keep it out of chat. The client must be able to reach the host. You can adjust or revoke each key later.
 - Grant access to the current Steam connection and showcase drafts. Try “Pick three games I played recently and prepare a showcase without my hours.” Review the selection and explicitly confirm publication. A new connection requires a new grant. Disconnecting leaves existing publications intact.
-- Edit your standard profile. Enable your personal world to copy its share link, choose a theme and order public works. Readers can see only published selections. Discover supports latest and following feeds, comments and private bookmarks. Note authors can independently disable attributed reposts or adaptations. A remix creates a private copy with source credit. Withdrawal cannot erase existing copies.
+- Open My Profile for your standard community page (`/u/<username>`). Select Share Card to preview the default design. Confirm once to make it public and copy its `/world/<username>` link. Stop sharing to turn off the card while keeping the community page and published works available.
+- Edit your profile to customize the card’s introduction, theme and layout. Include all current and future original publications automatically or handpick and order them. Reposts stay on the community page. A curated card does not hide other publications from the community.
+- Discover supports latest and following feeds, comments and private bookmarks. Note authors can independently disable attributed reposts or adaptations. A remix creates a private copy with source credit. Withdrawal cannot erase existing copies.
 
 ## Personal AI tools
 
-The client can inspect `access`, read and explicitly save Markdown with `notebook`, inspect playtime and achievements or arrange games with `showcase` and propose a personal world using `profile_draft`. Publication requires browser confirmation. Only an authorized client on a host configured with Linux Sandcrab can use `repo_exec`. Offline commands discard changes unless an explicit output is selected and the run succeeds. All other tools work on Windows.
+The client can inspect `access`, read and explicitly save Markdown with `notebook`, inspect playtime and achievements or arrange games with `showcase` and propose a profile and card design using `profile_draft`. Publication requires browser confirmation. Only an authorized client on a host configured with Linux Sandcrab can use `repo_exec`. Offline commands discard changes unless an explicit output is selected and the run succeeds. All other tools work on Windows.
 
 ## Start on Windows
 

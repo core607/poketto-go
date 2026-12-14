@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS poketto_profiles (
 	world_theme text NOT NULL CHECK(world_theme IN ('fern','peach','night')),
 	world_order text NOT NULL CHECK(world_order IN ('recent','writing','games'))
 );
+ALTER TABLE poketto_profiles ADD COLUMN IF NOT EXISTS revision bigint NOT NULL DEFAULT 1;
+ALTER TABLE poketto_profiles ADD COLUMN IF NOT EXISTS card_picks text[];
 CREATE TABLE IF NOT EXISTS poketto_profile_drafts (
 	owner_id text PRIMARY KEY REFERENCES poketto_users(id) ON DELETE CASCADE,
 	settings jsonb NOT NULL

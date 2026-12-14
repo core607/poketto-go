@@ -14,11 +14,13 @@ A published note is a snapshot of the chosen revision and explicitly selected im
 
 Reposts reference the original. An authorized adaptation copies only the public version and its media into the recipient's private history. The server keeps source credit apart from the editable body and includes it on subsequent publication. Withdrawal prevents new adaptations and hides reposts. Existing independent copies remain. The two author choices apply to notes. Neither authorizes copying an account, connection, executable program or provider credential.
 
-The standard profile and the separately enabled personal world share the same public selection. The latter adds a presentation chosen from host templates. An [agent](2026-12-14-agent-access.md) can propose a private design. The owner decides whether to publish it.
+A profile has two presentations. The URL determines which one a visitor sees. The community page lists all public works and attributed reposts. The share card has its own introduction and theme. It includes the author's active original publications in automatic order or a selected sequence. An empty selection stays empty. Removing an item from the card has no effect on its public URL.
+
+The owner can preview and share the default card without setting up a second profile. The first share requires an explicit confirmation of the current profile revision. Preview, ordinary edits and [agent proposals](2026-12-14-agent-access.md) cannot enable a link. Edits to an active card update the existing link. Stopping sharing disables that link and leaves community activity available. A later decision to share reuses the address.
 
 ## Alternatives
 
-Serving a live private file would expose later edits. Giving every viewer a copy would prevent withdrawal of reposts. The [Java game runtime](../../history/java/notes/implemented/2026-10-09-pocket-games.md) requires execution and state isolation that a read-only collection does not need. Arbitrary scripts on a shared origin would inherit the reader's browser authority.
+Inferring presentation from a referring site would make the same bookmark change its appearance and break direct visits where referrer information is absent. Serving a live private file would expose later edits. Giving every viewer a copy would prevent withdrawal of reposts. The [Java game runtime](../../history/java/notes/implemented/2026-10-09-pocket-games.md) requires execution and state isolation that a read-only collection does not need. Arbitrary scripts on a shared origin would inherit the reader's browser authority.
 
 ## Consequences
 

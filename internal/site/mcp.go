@@ -335,7 +335,7 @@ func (s *site) agentProfile(ctx context.Context, _ *mcp.CallToolRequest, in prof
 		return nil, nil, agents.ErrDenied
 	}
 	err := s.community.SaveProfileDraft(ctx, k.Owner, community.ProfileSettings{
-		DisplayName: in.Name, Bio: in.Bio, WorldEnabled: true, WorldIntro: in.Intro, WorldTheme: in.Theme, WorldOrder: in.Order})
+		DisplayName: in.Name, Bio: in.Bio, WorldIntro: in.Intro, WorldTheme: in.Theme, WorldOrder: in.Order})
 	if err != nil {
 		return nil, nil, errors.New("could not prepare profile: check lengths, theme and order")
 	}

@@ -56,7 +56,8 @@ func (s *Store) FeedPage(ctx context.Context, viewerID, mode string, pageNumber 
 }
 
 func (s *Store) ProfilePosts(ctx context.Context, viewerID, ownerID, order string, world bool, pageNumber int) (Page[Post], error) {
-	if !isHex(ownerID, 32) || !in(order, "recent", "writing", "games") || pageNumber < 1 || pageNumber > 1_000_000 {
+	validOrder := in(order, "recent", "writing", "games") || (world && order == "selected")
+	if !isHex(ownerID, 32) || !validOrder || pageNumber < 1 || pageNumber > 1_000_000 {
 		return Page[Post]{}, ErrInvalid
 	}
 	events := `
@@ -81,7 +82,9 @@ func (s *Store) feed(ctx context.Context, viewerID, order string, pageNumber int
 		LEFT JOIN poketto_users ru ON ru.id=e.reposter
 		LEFT JOIN poketto_profiles rp ON rp.owner_id=e.reposter
 		WHERE p.active AND (e.reposter='' OR p.allow_repost)
-		ORDER BY CASE WHEN $2='writing' AND p.kind='note' THEN 0
+		  AND ($2<>'selected' OR p.id=ANY(pr.card_picks))
+		ORDER BY CASE WHEN $2='selected' THEN array_position(pr.card_picks,p.id) END,
+		         CASE WHEN $2='writing' AND p.kind='note' THEN 0
 		              WHEN $2='games' AND p.kind='showcase' THEN 0 ELSE 1 END,
 		         e.happened DESC, p.id, e.reposter
 		LIMIT $3 OFFSET $4`
