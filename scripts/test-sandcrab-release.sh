@@ -27,7 +27,7 @@ cleanup() {
   if (( status != 0 )) && $started; then
     sudo journalctl -u "$unit" --no-pager -n 150 >&2 || true
   fi
-  if $started && ! sudo systemctl stop "$unit" && [[ $(systemctl show "$unit" --property LoadState --value) != not-found ]]; then
+  if $started && [[ $(systemctl show "$unit" --property LoadState --value) != not-found ]] && ! sudo systemctl stop "$unit" && [[ $(systemctl show "$unit" --property LoadState --value) != not-found ]]; then
     echo "Failed to stop disposable Sandcrab unit $unit" >&2
     exit 1
   fi
@@ -105,7 +105,7 @@ fi
 started=true
 sudo systemd-run --quiet --collect --unit "$unit" --slice system.slice \
   --property Delegate=yes --property MemoryMax=448M --property MemorySwapMax=0 \
-  --property CPUQuota=100% --property TasksMax=infinity --property KillMode=control-group \
+  --property CPUQuota=100% --property TasksMax=512 --property KillMode=control-group \
   --property Environment=PATH=/usr/bin:/bin "${apparmor[@]}" \
   "$fixture/sandcrab" serve --config "$fixture/config.toml"
 
