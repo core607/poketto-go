@@ -26,6 +26,7 @@ var (
 
 type Note struct {
 	ID, Title, Body, Revision string
+	Credit                    string
 	UpdatedAt                 time.Time
 	Attachments               []string
 }
@@ -148,7 +149,7 @@ func ValidateDraft(note Note, message string) error {
 		return ErrInvalid
 	}
 	note.Title = strings.TrimSpace(note.Title)
-	if note.Title == "" || len(note.Body) > MaxBodyBytes ||
+	if len(note.Credit) > 256 || !utf8.ValidString(note.Credit) || note.Title == "" || len(note.Body) > MaxBodyBytes ||
 		!utf8.ValidString(note.Title) || !utf8.ValidString(note.Body) || utf8.RuneCountInString(note.Title) > 200 ||
 		strings.ContainsRune(note.Title, 0) || strings.ContainsRune(note.Body, 0) {
 		return ErrInvalid
@@ -331,6 +332,7 @@ func (s *Store) write(ctx context.Context, home string, note Note, message strin
 }
 
 type metadata struct {
+	Credit      string   `json:"credit,omitempty"`
 	Title       string   `json:"title"`
 	Attachments []string `json:"attachments"`
 	// The predecessor makes a new version visible even when restoring identical content.
@@ -342,7 +344,7 @@ func encodeNote(note Note) ([]byte, error) {
 	if attachments == nil {
 		attachments = []string{}
 	}
-	header, err := json.Marshal(metadata{Title: note.Title, Attachments: attachments, Previous: note.Revision})
+	header, err := json.Marshal(metadata{Credit: note.Credit, Title: note.Title, Attachments: attachments, Previous: note.Revision})
 	if err != nil {
 		return nil, err
 	}
@@ -374,7 +376,7 @@ func readMetadata(reader *bufio.Reader) (metadata, error) {
 
 func (fields metadata) note(id string, version Version) Note {
 	return Note{
-		ID: id, Title: fields.Title, Revision: version.Revision,
+		ID: id, Credit: fields.Credit, Title: fields.Title, Revision: version.Revision,
 		UpdatedAt: version.UpdatedAt, Attachments: fields.Attachments,
 	}
 }
