@@ -18,7 +18,7 @@ git status --short --branch
 
 ## Evidence
 
-Use the commands in [CI](../../../.github/workflows/check.yml) for each affected surface. Supply an isolated PostgreSQL database through POKETTO_TEST_DATABASE_URL so integration tests actually run. Check formatting and vet before pushing. Reproduce storage behavior with a real Git executable. Linux CI owns the race detector.
+Use the commands in [CI](../../../.github/workflows/check.yml) for each affected surface. Supply an isolated PostgreSQL database through POKETTO_TEST_DATABASE_URL so integration tests actually run. Check formatting and vet before pushing. Reproduce storage behavior with a real Git executable. Linux CI owns the race detector. The [native release job](../../../.github/workflows/sandcrab.yml) verifies the sandbox and MCP path on a real Linux host. Recovery changes need an isolated backup and restore drill.
 
 For user-visible changes, exercise the actual workflows in a real browser against the candidate. For auth and write changes, verify the persisted outcome and cross-account isolation. Record tests and unverified conditions in the PR. Keep secrets, machine-specific instructions and session data out of the tree.
 
