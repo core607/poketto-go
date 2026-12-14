@@ -126,11 +126,12 @@ func (s *site) saveForAgent(ctx context.Context, k agents.Key, in noteInput) (re
 }
 
 type gameInfo struct {
-	ID       uint32 `json:"app_id"`
-	Name     string `json:"name"`
-	Playtime *int   `json:"playtime_minutes"`
-	Recent   *int   `json:"recent_minutes"`
-	Owned    bool   `json:"in_library"`
+	ID             uint32 `json:"app_id"`
+	Name           string `json:"name"`
+	Playtime       *int   `json:"playtime_minutes"`
+	Recent         *int   `json:"recent_minutes"`
+	Owned          bool   `json:"in_library"`
+	RecentlyPlayed bool   `json:"recently_played"`
 }
 type library struct {
 	Demo     bool         `json:"demo"`
@@ -151,7 +152,7 @@ func (s *site) linkedLibrary(ctx context.Context, k agents.Key) (library, error)
 	}
 	lib := library{c.Demo, c.UpdatedAt, c.Library, c.Recent, make([]gameInfo, 0, len(c.Games)), len(c.Games)}
 	for _, g := range c.Games {
-		lib.Games = append(lib.Games, gameInfo{g.AppID, g.Name, g.PlaytimeMinutes, g.RecentMinutes, g.InLibrary})
+		lib.Games = append(lib.Games, gameInfo{g.AppID, g.Name, g.PlaytimeMinutes, g.RecentMinutes, g.InLibrary, g.RecentlyPlayed})
 	}
 	return lib, nil
 }
