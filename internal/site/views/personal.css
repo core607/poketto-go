@@ -1,0 +1,692 @@
+.personal-album {
+  --album-apricot: var(--apricot, #c9774b);
+  --album-apricot-deep: var(--apricot-deep, #984e29);
+  --album-apricot-wash: var(--apricot-wash, #f7eadf);
+  --album-apricot-line: var(--apricot-line, #e4c5ae);
+  --album-mat: var(--paper-warm, #f3efe2);
+}
+
+.personal-album .personal-heading {
+  align-items: flex-end;
+  margin-block-end: clamp(1.75rem, 3.8vw, 2.75rem);
+}
+
+.personal-album .personal-heading-copy {
+  min-inline-size: 0;
+}
+
+.personal-album .personal-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  margin-block-end: 0.65rem;
+  padding: 0.22rem 0.62rem;
+  color: var(--album-apricot-deep);
+  background: var(--album-apricot-wash);
+  border: 1px solid var(--album-apricot-line);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+.personal-album .personal-kicker svg {
+  inline-size: 0.95rem;
+  block-size: 0.95rem;
+  flex: none;
+}
+
+.personal-album .personal-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.personal-album .personal-stat {
+  display: grid;
+  gap: 0.1rem;
+  min-inline-size: 4.9rem;
+  padding: 0.5rem 0.78rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+}
+
+.personal-album .personal-stat dt {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 550;
+}
+
+.personal-album .personal-stat dd {
+  margin: 0;
+  color: var(--forest-deep);
+  font: 700 1.2rem/1.2 var(--serif);
+  font-variant-numeric: tabular-nums;
+}
+
+.personal-album .personal-stat-apricot {
+  background: var(--album-apricot-wash);
+  border-color: var(--album-apricot-line);
+}
+
+.personal-album .personal-stat-apricot dt,
+.personal-album .personal-stat-apricot dd {
+  color: var(--album-apricot-deep);
+}
+
+.personal-album .personal-composer {
+  margin-block-end: clamp(1.75rem, 3.6vw, 2.5rem);
+  overflow: hidden;
+  border-inline-start: 3px solid var(--album-apricot);
+}
+
+.personal-album .personal-composer-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem 1rem;
+  min-block-size: 4.1rem;
+  padding: 0.9rem clamp(1rem, 2.6vw, 1.5rem);
+  list-style: none;
+}
+
+.personal-album .personal-composer-summary::-webkit-details-marker {
+  display: none;
+}
+
+.personal-album .personal-composer-summary:hover {
+  background: #faf6eb;
+}
+
+.personal-album .personal-composer-lead {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-inline-size: 0;
+}
+
+.personal-album .personal-composer-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  color: var(--album-apricot-deep);
+  background: var(--album-apricot-wash);
+  border: 1px solid var(--album-apricot-line);
+  border-radius: 0.45rem;
+}
+
+.personal-album .personal-composer-icon svg {
+  inline-size: 1.3rem;
+  block-size: 1.3rem;
+}
+
+.personal-album .personal-composer-title {
+  display: grid;
+  gap: 0.14rem;
+  min-inline-size: 0;
+}
+
+.personal-album .personal-composer-title strong {
+  color: var(--ink);
+  font: 700 1.05rem/1.3 var(--serif);
+}
+
+.personal-album .personal-composer-title span {
+  color: var(--muted);
+  font-size: 0.83rem;
+}
+
+.personal-album .personal-composer-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  flex: none;
+  padding: 0.42rem 0.78rem;
+  color: var(--forest-deep);
+  background: var(--forest-wash);
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.personal-album .personal-composer-toggle svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  transition: transform 160ms ease;
+}
+
+.personal-album .personal-composer .personal-toggle-close {
+  display: none;
+}
+
+.personal-album .personal-composer[open] .personal-toggle-open {
+  display: none;
+}
+
+.personal-album .personal-composer[open] .personal-toggle-close {
+  display: inline;
+}
+
+.personal-album .personal-composer[open] .personal-composer-toggle svg {
+  transform: rotate(90deg);
+}
+
+.personal-album .personal-composer-panel {
+  display: grid;
+  gap: 1.25rem;
+  padding: 1.2rem clamp(1rem, 2.6vw, 1.5rem) 1.45rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.personal-album .personal-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.8rem 0.95rem;
+  color: var(--album-apricot-deep);
+  background: var(--album-apricot-wash);
+  border: 1px solid var(--album-apricot-line);
+  border-radius: 0.42rem;
+  font-size: 0.86rem;
+  line-height: 1.65;
+}
+
+.personal-album .personal-callout svg {
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  margin-block-start: 0.18rem;
+  flex: none;
+}
+
+.personal-album .personal-form .field input[type="file"] {
+  max-inline-size: 100%;
+}
+
+.personal-album .personal-form .field textarea {
+  min-block-size: 5.5rem;
+}
+
+.personal-album .personal-optional {
+  margin-inline-start: 0.35rem;
+  padding: 0.08rem 0.42rem;
+  color: var(--muted);
+  background: var(--sidebar);
+  border-radius: 0.25rem;
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+
+.personal-album .personal-form-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding-block-start: 0.4rem;
+}
+
+.personal-album .personal-form-note {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.personal-album .personal-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+  margin-block-end: 0.95rem;
+}
+
+.personal-album .personal-section-head h2 {
+  font-size: 0.92rem;
+  font-weight: 680;
+}
+
+.personal-album .personal-section-note {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.personal-album .personal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16.5rem), 1fr));
+  gap: clamp(1rem, 2.2vw, 1.35rem);
+  padding: 0;
+  list-style: none;
+}
+
+.personal-album .personal-grid-item {
+  min-inline-size: 0;
+  scroll-margin-block-start: 1.5rem;
+}
+
+.personal-album .personal-card {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  block-size: 100%;
+  overflow: hidden;
+  box-shadow: var(--shadow-paper, none);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.personal-album .personal-card:hover {
+  border-color: #c2c4b4;
+  box-shadow: var(--shadow-lift, none);
+}
+
+.personal-album .personal-stage {
+  position: relative;
+  padding: 0.65rem;
+  background: var(--album-mat);
+  border-block-end: 1px solid var(--line);
+}
+
+.personal-album .personal-stage::before,
+.personal-album .personal-stage::after {
+  content: "";
+  position: absolute;
+  inline-size: 0.65rem;
+  block-size: 0.65rem;
+  pointer-events: none;
+}
+
+.personal-album .personal-stage::before {
+  inset-block-start: 0.42rem;
+  inset-inline-start: 0.42rem;
+  border-block-start: 2px solid var(--album-apricot-line);
+  border-inline-start: 2px solid var(--album-apricot-line);
+}
+
+.personal-album .personal-stage::after {
+  inset-block-end: 0.42rem;
+  inset-inline-end: 0.42rem;
+  border-block-end: 2px solid var(--album-apricot-line);
+  border-inline-end: 2px solid var(--album-apricot-line);
+}
+
+.personal-album .personal-frame {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: var(--paper);
+  border: 1px solid #e3dfd0;
+  border-radius: 0.28rem;
+}
+
+.personal-album .personal-frame img {
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  object-fit: contain;
+}
+
+.personal-album .personal-frame:hover {
+  border-color: var(--forest);
+}
+
+.personal-album .personal-badge {
+  position: absolute;
+  inset-block-start: 1rem;
+  inset-inline-end: 1rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.22rem 0.56rem;
+  color: var(--album-apricot-deep);
+  background: var(--album-apricot-wash);
+  border: 1px solid var(--album-apricot-line);
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+
+.personal-album .personal-badge svg {
+  inline-size: 0.9rem;
+  block-size: 0.9rem;
+}
+
+.personal-album .personal-card-body {
+  display: grid;
+  align-content: start;
+  gap: 0.72rem;
+  padding: 0.85rem 0.95rem 0.95rem;
+}
+
+.personal-album .personal-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 0.75rem;
+}
+
+.personal-album .personal-date {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.personal-album .personal-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.personal-album .personal-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.26rem;
+  min-block-size: 2.15rem;
+  padding: 0.22rem 0.55rem;
+  color: var(--forest-deep);
+  background: var(--canvas);
+  border: 1px solid var(--line);
+  border-radius: 0.32rem;
+  text-decoration: none;
+  font-size: 0.78rem;
+  font-weight: 620;
+}
+
+.personal-album .personal-action svg {
+  inline-size: 0.92rem;
+  block-size: 0.92rem;
+}
+
+.personal-album .personal-action:hover {
+  background: var(--forest-wash);
+  border-color: var(--forest);
+}
+
+.personal-album .personal-notes {
+  display: grid;
+  gap: 0.36rem;
+  padding-block-start: 0.65rem;
+  border-block-start: 1px dashed var(--line);
+}
+
+.personal-album .personal-notes-label {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.personal-album .personal-note-links {
+  display: grid;
+  gap: 0.28rem;
+  padding: 0;
+  list-style: none;
+}
+
+.personal-album .personal-note-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.48rem;
+  min-block-size: 2.35rem;
+  padding: 0.34rem 0.46rem;
+  color: var(--ink);
+  background: transparent;
+  border-radius: 0.32rem;
+  text-decoration: none;
+  font-size: 0.86rem;
+}
+
+.personal-album .personal-note-link:hover,
+.personal-album .personal-note-link:focus-visible {
+  background: var(--forest-wash);
+  color: var(--forest-deep);
+}
+
+.personal-album .personal-note-icon {
+  color: var(--forest);
+}
+
+.personal-album .personal-note-icon svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.personal-album .personal-note-title {
+  font-family: var(--serif);
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.personal-album .personal-note-chevron {
+  color: var(--muted);
+}
+
+.personal-album .personal-note-chevron svg {
+  inline-size: 0.92rem;
+  block-size: 0.92rem;
+}
+
+.personal-album .personal-empty {
+  display: grid;
+  grid-template-columns: minmax(9rem, 15.5rem) minmax(0, 22rem);
+  align-items: center;
+  justify-content: center;
+  gap: clamp(1.35rem, 3.2vw, 3.2rem);
+  margin-block-end: 1.5rem;
+  padding: clamp(1.75rem, 4vw, 2.75rem) clamp(1.25rem, 3.6vw, 2.6rem);
+  background: linear-gradient(180deg, var(--paper) 0%, #fbf7ec 100%);
+}
+
+.personal-album .personal-empty-svg {
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.personal-album .personal-empty-copy h2 {
+  font: 700 clamp(1.42rem, 2.5vw, 1.92rem)/1.3 var(--serif);
+}
+
+.personal-album .personal-empty-copy p {
+  margin-block-start: 0.65rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.72;
+}
+
+.personal-album .personal-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-block-start: 1.25rem;
+}
+
+.personal-album .personal-lightbox {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  padding: clamp(0.75rem, 3vw, 2rem);
+}
+
+.personal-album .personal-lightbox:target {
+  display: grid;
+  place-items: center;
+}
+
+.personal-album .personal-lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(24, 42, 33, 0.72);
+}
+
+.personal-album .personal-lightbox-panel {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  inline-size: min(100%, 62rem);
+  max-block-size: calc(100dvh - clamp(1.5rem, 6vw, 4rem));
+  overflow: hidden;
+  border-color: #c8c4b3;
+}
+
+.personal-album .personal-lightbox-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem 1rem;
+  padding: 0.9rem clamp(0.95rem, 2.6vw, 1.45rem);
+  background: var(--paper);
+  border-block-end: 1px solid var(--line);
+}
+
+.personal-album .personal-lightbox-heading h2 {
+  font: 700 1.15rem/1.3 var(--serif);
+}
+
+.personal-album .personal-lightbox-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin-block-start: 0.22rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.personal-album .personal-lightbox-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.personal-album .personal-lightbox-stage {
+  display: grid;
+  place-items: center;
+  min-block-size: 12rem;
+  padding: clamp(0.75rem, 2.4vw, 1.5rem);
+  overflow: auto;
+  background: var(--album-mat);
+}
+
+.personal-album .personal-lightbox-stage img {
+  max-inline-size: 100%;
+  max-block-size: min(62dvh, 42rem);
+  inline-size: auto;
+  block-size: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  object-fit: contain;
+}
+
+.personal-album .personal-lightbox-foot {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.85rem clamp(0.95rem, 2.6vw, 1.45rem);
+  background: var(--paper);
+  border-block-start: 1px solid var(--line);
+  max-block-size: 10.5rem;
+  overflow: auto;
+}
+
+.personal-album .personal-lightbox-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding: 0;
+  list-style: none;
+}
+
+.personal-album .personal-lightbox-note-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  min-block-size: 2.35rem;
+  padding: 0.3rem 0.7rem;
+  color: var(--forest-deep);
+  background: var(--forest-wash);
+  border: 1px solid #c4d1be;
+  border-radius: 999px;
+  text-decoration: none;
+  font-size: 0.84rem;
+  font-weight: 620;
+  overflow-wrap: anywhere;
+}
+
+.personal-album .personal-lightbox-note-pill svg {
+  inline-size: 0.95rem;
+  block-size: 0.95rem;
+  flex: none;
+}
+
+.personal-album .personal-lightbox-note-pill:hover {
+  background: #d3e0cd;
+  border-color: var(--forest);
+}
+
+@media (max-width: 46rem) {
+  .personal-album .personal-heading {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .personal-album .personal-stats {
+    inline-size: 100%;
+  }
+
+  .personal-album .personal-stat {
+    flex: 1 1 5.5rem;
+  }
+
+  .personal-album .personal-composer-summary {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .personal-album .personal-composer-toggle {
+    margin-inline-start: auto;
+  }
+}
+
+@media (max-width: 35rem) {
+  .personal-album .personal-empty {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 0.85rem;
+    text-align: center;
+  }
+
+  .personal-album .personal-empty-art {
+    max-inline-size: 12.5rem;
+  }
+
+  .personal-album .personal-empty-actions {
+    justify-content: center;
+  }
+
+  .personal-album .personal-form-footer .button {
+    inline-size: 100%;
+  }
+
+  .personal-album .personal-lightbox {
+    padding: 0.5rem;
+  }
+
+  .personal-album .personal-lightbox-panel {
+    max-block-size: calc(100dvh - 1rem);
+  }
+
+  .personal-album .personal-lightbox-controls {
+    inline-size: 100%;
+  }
+
+  .personal-album .personal-lightbox-controls .button {
+    flex: 1 1 auto;
+  }
+}

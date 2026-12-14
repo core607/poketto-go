@@ -1,0 +1,258 @@
+{{define "personal"}}
+  <div class="personal-album">
+    {{with .Personal}}
+      <header class="page-heading personal-heading">
+        <div class="personal-heading-copy">
+          <span class="personal-kicker">
+            {{template "personal-icon-seal"}}<span>私人图册 · 仅本人可见</span>
+          </span>
+          <h1>我的相册</h1>
+          <p class="subheading">汇集各篇笔记当前附带的照片，相同原图自动合并展示，点击可放大或回到对应笔记。</p>
+        </div>
+        {{if .PhotoCount}}
+          <dl class="personal-stats" aria-label="相册统计">
+            <div class="personal-stat">
+              <dt>照片</dt>
+              <dd>{{.PhotoCount}}</dd>
+            </div>
+            <div class="personal-stat">
+              <dt>关联笔记</dt>
+              <dd>{{.NoteCount}}</dd>
+            </div>
+            {{if .SharedCount}}
+              <div class="personal-stat personal-stat-apricot">
+                <dt>多篇共用</dt>
+                <dd>{{.SharedCount}}</dd>
+              </div>
+            {{end}}
+          </dl>
+        {{end}}
+      </header>
+
+      {{template "alerts" $}}
+
+      {{if .Photos}}
+        {{template "personal-composer-closed" $}}
+
+        <section id="album-gallery" class="personal-gallery-section" aria-labelledby="personal-gallery-title">
+          <div class="personal-section-head">
+            <h2 id="personal-gallery-title">当前附图</h2>
+            <p class="personal-section-note">
+              按最近更新的笔记排序{{if .SharedCount}} · 已将多篇笔记共用的相同原图归并显示{{end}}
+            </p>
+          </div>
+
+          <ul class="personal-grid">
+            {{range .Photos}}
+              <li id="card-{{.Digest}}" class="personal-grid-item">
+                <article class="personal-card paper">
+                  <div class="personal-stage">
+                    <a class="personal-frame" href="#photo-{{.Digest}}" aria-label="放大查看原图 {{.ShortID}}">
+                      <img src="/media/{{.Digest}}" alt="{{if .Notes}}来自「{{(index .Notes 0).Title}}」的附图{{else}}相册附图{{end}}" loading="lazy" decoding="async">
+                    </a>
+                    {{if gt (len .Notes) 1}}
+                      <span class="personal-badge" aria-label="被 {{len .Notes}} 篇笔记共用">
+                        {{template "personal-icon-layers"}}<span>{{len .Notes}} 篇共用</span>
+                      </span>
+                    {{end}}
+                  </div>
+
+                  <div class="personal-card-body">
+                    <div class="personal-meta-row">
+                      {{if not .UpdatedAt.IsZero}}
+                        <time class="personal-date" datetime="{{.UpdatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{date .UpdatedAt}}</time>
+                      {{else}}
+                        <span class="personal-date">原图 {{.ShortID}}</span>
+                      {{end}}
+                      <div class="personal-actions">
+                        <a class="personal-action" href="#photo-{{.Digest}}" aria-label="在页内放大原图 {{.ShortID}}">
+                          {{template "personal-icon-expand"}}<span>放大</span>
+                        </a>
+                        <a class="personal-action" href="/media/{{.Digest}}" target="_blank" rel="noopener" aria-label="在新标签页打开原图 {{.ShortID}}">
+                          {{template "personal-icon-original"}}<span>原图</span>
+                        </a>
+                      </div>
+                    </div>
+
+                    <div class="personal-notes">
+                      <span class="personal-notes-label">关联笔记</span>
+                      <ul class="personal-note-links" aria-label="引用这张照片的笔记">
+                        {{range .Notes}}
+                          <li>
+                            <a class="personal-note-link" href="/notes/{{.ID}}">
+                              <span class="personal-note-icon">{{template "personal-icon-note"}}</span>
+                              <span class="personal-note-title">{{.Title}}</span>
+                              <span class="personal-note-chevron">{{template "personal-icon-chevron"}}</span>
+                            </a>
+                          </li>
+                        {{end}}
+                      </ul>
+                    </div>
+                  </div>
+                </article>
+              </li>
+            {{end}}
+          </ul>
+        </section>
+
+        {{range .Photos}}
+          <div id="photo-{{.Digest}}" class="personal-lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-title-{{.Digest}}">
+            <a class="personal-lightbox-backdrop" href="#card-{{.Digest}}" aria-label="关闭原图预览"></a>
+            <div class="personal-lightbox-panel paper">
+              <header class="personal-lightbox-head">
+                <div class="personal-lightbox-heading">
+                  <h2 id="lightbox-title-{{.Digest}}">原图预览</h2>
+                  <p class="personal-lightbox-meta">
+                    <span>编号 {{.ShortID}}</span>
+                    {{if not .UpdatedAt.IsZero}}<span>更新于 <time datetime="{{.UpdatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{stamp .UpdatedAt}}</time></span>{{end}}
+                    {{if gt (len .Notes) 1}}<span>{{len .Notes}} 篇笔记共用</span>{{end}}
+                  </p>
+                </div>
+                <div class="personal-lightbox-controls">
+                  <a class="button button-secondary" href="/media/{{.Digest}}" target="_blank" rel="noopener">
+                    {{template "personal-icon-original"}}<span>新标签页原图</span>
+                  </a>
+                  <a class="button button-primary" href="#card-{{.Digest}}">
+                    {{template "personal-icon-close"}}<span>关闭</span>
+                  </a>
+                </div>
+              </header>
+
+              <div class="personal-lightbox-stage">
+                <img src="/media/{{.Digest}}" alt="{{if .Notes}}来自「{{(index .Notes 0).Title}}」的原图{{else}}相册原图{{end}}" loading="lazy" decoding="async">
+              </div>
+
+              <footer class="personal-lightbox-foot">
+                <span class="personal-notes-label">打开对应笔记编辑或移除附图（移除后历史版本与原图仍会保留）：</span>
+                <ul class="personal-lightbox-notes">
+                  {{range .Notes}}
+                    <li>
+                      <a class="personal-lightbox-note-pill" href="/notes/{{.ID}}">
+                        {{template "personal-icon-note"}}<span>{{.Title}}</span>
+                      </a>
+                    </li>
+                  {{end}}
+                </ul>
+              </footer>
+            </div>
+          </div>
+        {{end}}
+      {{else}}
+        <section class="personal-empty paper" aria-labelledby="personal-empty-title">
+          <div class="personal-empty-art">{{template "personal-empty-art"}}</div>
+          <div class="personal-empty-copy">
+            {{if .TotalNotes}}
+              <h2 id="personal-empty-title">当前笔记里还没有附图</h2>
+              <p>你已经写下 {{.TotalNotes}} 篇私人笔记，但当前版本都没有附带图片。可以在下方直接新建一篇照片笔记，或回到任意一篇笔记补上附图。</p>
+              <div class="personal-empty-actions">
+                <a class="button button-secondary" href="/">{{template "personal-icon-note"}}<span>去全部笔记加图</span></a>
+              </div>
+            {{else}}
+              <h2 id="personal-empty-title">把第一张照片夹进册页</h2>
+              <p>相册不会另设独立图库，而是自动整理你各篇私人笔记当前的附图。在下方即可新建第一篇照片笔记，也可以先去写一页文字笔记。</p>
+              <div class="personal-empty-actions">
+                <a class="button button-secondary" href="/new">{{template "personal-icon-note"}}<span>先写一篇笔记</span></a>
+              </div>
+            {{end}}
+          </div>
+        </section>
+
+        {{template "personal-composer-open" $}}
+      {{end}}
+    {{end}}
+  </div>
+{{end}}
+
+{{define "personal-composer-closed"}}
+  <details id="add-photos" class="personal-composer paper">
+    {{template "personal-composer-body" .}}
+  </details>
+{{end}}
+
+{{define "personal-composer-open"}}
+  <details id="add-photos" class="personal-composer paper" open>
+    {{template "personal-composer-body" .}}
+  </details>
+{{end}}
+
+{{define "personal-composer-body"}}
+  <summary class="personal-composer-summary">
+    <span class="personal-composer-lead">
+      <span class="personal-composer-icon">{{template "personal-icon-add"}}</span>
+      <span class="personal-composer-title">
+        <strong>添加照片</strong>
+        <span>将选中的图片保存为一篇新的私人照片笔记</span>
+      </span>
+    </span>
+    <span class="personal-composer-toggle">
+      <span class="personal-toggle-open">展开表单</span>
+      <span class="personal-toggle-close">收起</span>
+      {{template "personal-icon-chevron"}}
+    </span>
+  </summary>
+
+  <div class="personal-composer-panel">
+    <p class="personal-callout">
+      {{template "personal-icon-seal"}}
+      <span>此操作会新建<strong>一篇带标题的私人照片笔记</strong>，直接沿用现有笔记与附图存储。之后如需编辑文字或移除照片，请打开对应笔记操作；从当前版本移除附图时，旧版本中的记录与原图仍会完整保留。</span>
+    </p>
+
+    <form class="fields personal-form" action="/save" method="post" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <div class="field">
+        <label for="personal-title">照片笔记标题</label>
+        <input id="personal-title" name="title" type="text" maxlength="200" placeholder="例如：秋日散步、书桌一角、周末小记" aria-describedby="personal-title-hint" required>
+        <small id="personal-title-hint">必填，最多 200 字。这组照片会归入这篇新的私人笔记。</small>
+      </div>
+      <div class="field">
+        <label for="personal-images">选择照片</label>
+        <input id="personal-images" name="images" type="file" accept="image/png,image/jpeg,image/gif" aria-describedby="personal-images-hint" multiple required>
+        <small id="personal-images-hint">支持 PNG、JPEG 或 GIF，可一次多选（每篇最多 8 张，单张不超过 8 MiB 和 2,000 万像素）。</small>
+      </div>
+      <div class="field">
+        <label for="personal-body">附记 <span class="personal-optional">选填</span></label>
+        <textarea id="personal-body" name="body" rows="3" placeholder="写下拍摄时间、地点，或留下一两句心情……"></textarea>
+      </div>
+      <div class="personal-form-footer">
+        <span class="personal-form-note">保存后会跳转到新建的照片笔记，方便继续补充或查看历史版本。</span>
+        <button class="button button-primary" type="submit">{{template "personal-icon-save"}}<span>保存为照片笔记</span></button>
+      </div>
+    </form>
+  </div>
+{{end}}
+
+{{define "personal-empty-art"}}
+  <svg class="personal-empty-svg" viewBox="0 0 256 208" fill="none" aria-hidden="true">
+    <path d="M40 181c28 0 54-.6 84-1m8 0 84-1m-164 5h26m126-1h24" stroke="#baa989" stroke-opacity=".55" stroke-linecap="round"/>
+    <path d="M58 164c-11-5-18-14-20-25 11 4 19 13 20 25Zm-4 3c-11 0-21-5-26-13 10-1 21 4 26 13Z" fill="#e2e5d8" stroke="#59705c" stroke-width="1.3" stroke-linejoin="round"/>
+    <path d="M64 177c-3-10-10-20-22-31m12 19-16-8" stroke="#59705c" stroke-width="1.3" stroke-linecap="round"/>
+    <circle cx="48" cy="126" r="4.6" fill="#f4dfd0" stroke="#b86c45" stroke-width="1.2"/>
+    <circle cx="55" cy="122" r="4.2" fill="#f4dfd0" stroke="#b86c45" stroke-width="1.2"/>
+    <circle cx="52" cy="130" r="2" fill="#c97f56"/>
+    <path d="m74 74 88-17 18 93-88 17-18-93Z" fill="#ead7b1" stroke="#795f40" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="m82 88 16-54 68 20-16 54" fill="#fffcf1" stroke="#486350" stroke-width="1.75" stroke-linejoin="round"/>
+    <path d="m101 44 55 16-10 34-55-16 10-34Z" fill="#f7e5d7" stroke="#c97f56" stroke-width="1.25" stroke-linejoin="round"/>
+    <circle cx="139" cy="64" r="5.5" fill="#d89066"/>
+    <path d="m94 74 17-12 12 9 11-7 12 14" stroke="#486350" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="m120 100 10-58 64 11-10 58" fill="#fffcf1" stroke="#285340" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="m134 51 50 9-7 37-50-9 7-37Z" fill="#e6ece0" stroke="#7b937e" stroke-width="1.25" stroke-linejoin="round"/>
+    <path d="M167 64a6 6 0 1 1-6 7.5 5 5 0 0 0 6-7.5Z" fill="#c97f56"/>
+    <path d="m131 85 16-11 13 8 10-6 8 10" stroke="#285340" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="m68 97 124 5-6 58c-1.2 12.2-10 21-22.5 21.5l-67.5 2.5c-13.2.5-23.8-8.8-25-21.8L64.8 103c-.3-3.2 1-6.1 3.2-6Z" fill="#dde4d6" stroke="#285340" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M76 109c31 1.6 70 3.2 106 3.7l-5.2 46c-1.1 8.8-7 14.3-15.4 14.7l-62 2.4c-8.8.3-16.4-5.6-17.4-14.2L76 109Z" stroke="#77907a" stroke-width="1.25" stroke-dasharray="3 4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="m171 153 16 1-2 29-7-6-8 5 1-29Z" fill="#e8be9e" stroke="#8c4d2e" stroke-width="1.45" stroke-linejoin="round"/>
+    <path d="M111 134h36m-30 9h24" stroke="#486350" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M206 56h12m-6-6v12m-164 14h8m-4-4v8m153 49h7m-3.5-3.5v7" stroke="#c97f56" stroke-width="1.35" stroke-linecap="round"/>
+    <path d="M201 76h.1M54 102h.1M222 106h.1" stroke="#8c9f8a" stroke-width="3.5" stroke-linecap="round"/>
+  </svg>
+{{end}}
+
+{{define "personal-icon-seal"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3.2"/><path d="M8.5 9.2h7M12 9.2v6.6m-3.2-.2h6.4"/></svg>{{end}}
+{{define "personal-icon-add"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7.5A2.5 2.5 0 0 1 7 5h6.5m6 5.5V17a2.5 2.5 0 0 1-2.5 2.5H7A2.5 2.5 0 0 1 4.5 17V7.5Z"/><path d="m6.5 16.5 3.6-3.7 2.8 2.6 2.5-2.3 2.1 2.1"/><circle cx="9.2" cy="9.6" r="1.2"/><path d="M18 3.5v5M15.5 6h5"/></svg>{{end}}
+{{define "personal-icon-expand"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4.5h5v5m0-5-5.8 5.8M9.5 19.5h-5v-5m0 5 5.8-5.8"/></svg>{{end}}
+{{define "personal-icon-original"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5h5v5m0-5-7.5 7.5M18 13.5V17a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3.5"/></svg>{{end}}
+{{define "personal-icon-note"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.8h7l4.3 4.3v10.5c0 .9-.7 1.6-1.6 1.6H7c-.9 0-1.6-.7-1.6-1.6V5.4c0-.9.7-1.6 1.6-1.6Zm6.7.3v4.4h4.4m-9.2 4.3H15m-6.1 3.4H15"/></svg>{{end}}
+{{define "personal-icon-layers"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 4.8 7.5 4.2-7.5 4.2L4.5 9 12 4.8Zm-7.5 8 7.5 4.2 7.5-4.2m-15 3.8 7.5 4.2 7.5-4.2"/></svg>{{end}}
+{{define "personal-icon-chevron"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>{{end}}
+{{define "personal-icon-close"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>{{end}}
+{{define "personal-icon-save"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.4 4.2 4.2L19 6.8"/></svg>{{end}}

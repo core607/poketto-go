@@ -4,25 +4,101 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>{{if eq .Page "register"}}注册{{else if eq .Page "login"}}登录{{else if eq .Page "home"}}我的笔记{{else if eq .Page "history"}}版本历史{{else if .Note.ID}}编辑笔记{{else}}新建笔记{{end}} · Poketto</title>
+  <title>{{if eq .Page "register"}}注册{{else if eq .Page "login"}}登录{{else if eq .Page "home"}}我的笔记{{else if eq .Page "history"}}版本历史{{else if eq .Page "edit"}}{{if .Note.ID}}编辑笔记{{else}}新建笔记{{end}}{{else if eq .Page "community"}}{{.Title}}{{if .World}}的个人世界{{end}}{{else if eq .Page "steam"}}游戏展柜{{else if eq .Page "agents"}}连接我的 AI{{else if eq .Page "personal"}}我的相册{{else}}Poketto{{end}} · Poketto</title>
   <link rel="stylesheet" href="/static/notebook.css">
+  <link rel="stylesheet" href="/static/community.css">
+  <link rel="stylesheet" href="/static/steam.css">
+  <link rel="stylesheet" href="/static/personal.css">
+  <link rel="stylesheet" href="/static/agents.css">
 </head>
 <body>
   <a class="skip" href="#main">跳到主要内容</a>
   {{if or (eq .Page "login") (eq .Page "register")}}
     {{template "auth" .}}
-  {{else}}
-    <div class="notebook">
-      <aside class="sidebar">
-        {{template "brand" .}}
-        <nav class="navigation" aria-label="笔记本导航">
-          <a class="nav-item" href="/" {{if eq .Page "home"}}aria-current="page"{{end}}>
-            {{template "book-icon"}}<span>全部笔记</span>
+  {{else if eq .Page "community"}}
+    {{if .World}}
+      <div class="world-shell">
+        <header class="world-bar" aria-label="个人世界导航">
+          <a class="world-brand" href="/discover">
+            {{template "brand-mark-small"}}
+            <span>Poketto</span>
           </a>
-        </nav>
+          <nav class="world-bar-links" aria-label="快捷入口">
+            <a href="/discover">发现</a>
+            {{if .Username}}
+              <a href="/">我的笔记</a>
+            {{else}}
+              <a href="/login">登录</a>
+            {{end}}
+          </nav>
+        </header>
+        <main id="main" class="world-main" tabindex="-1">
+          {{template "community" .}}
+        </main>
+      </div>
+    {{else if not .Username}}
+      <div class="guest-shell">
+        {{template "shell-guest-header" .}}
+        <main id="main" class="main main-guest" tabindex="-1">
+          {{template "community" .}}
+        </main>
+      </div>
+    {{else}}
+      {{template "shell-app" .}}
+    {{end}}
+  {{else}}
+    {{template "shell-app" .}}
+  {{end}}
+</body>
+</html>
+
+{{define "shell-app"}}
+  <div class="notebook">
+    <aside class="sidebar">
+      {{template "brand" .}}
+      <nav class="navigation" aria-label="主导航">
+        <div class="nav-group">
+          <span class="nav-group-label">随身手帐</span>
+          <a class="nav-item" href="/" {{if eq .Page "home"}}aria-current="page"{{end}}>
+            {{template "book-icon"}}<span>我的笔记</span>
+          </a>
+          <a class="nav-item" href="/album" {{if eq .Page "personal"}}aria-current="page"{{end}}>
+            {{template "icon-album"}}<span>相册</span>
+          </a>
+          <a class="nav-item" href="/saved" {{if eq .Nav "saved"}}aria-current="page"{{end}}>
+            {{template "icon-saved"}}<span>收藏</span>
+          </a>
+        </div>
+        <div class="nav-group">
+          <span class="nav-group-label">口袋工具</span>
+          <a class="nav-item" href="/steam" {{if eq .Page "steam"}}aria-current="page"{{end}}>
+            {{template "icon-steam"}}<span>游戏展柜</span>
+          </a>
+          <a class="nav-item" href="/agents" {{if eq .Page "agents"}}aria-current="page"{{end}}>
+            {{template "icon-agents"}}<span>连接我的 AI</span>
+          </a>
+        </div>
+        <div class="nav-group">
+          <span class="nav-group-label">发现与分享</span>
+          <a class="nav-item" href="/discover" {{if eq .Nav "discover"}}aria-current="page"{{end}}>
+            {{template "icon-discover"}}<span>发现</span>
+          </a>
+          <a class="nav-item" href="/profile" {{if eq .Nav "profile"}}aria-current="page"{{end}}>
+            {{template "icon-profile"}}<span>我的主页</span>
+          </a>
+          {{if .Username}}
+            <a class="nav-item" href="/world/{{.Username}}">
+              {{template "icon-world"}}<span>个人世界</span>
+            </a>
+          {{end}}
+        </div>
+      </nav>
+      {{if .Username}}
         <div class="account">
           <div class="account-name">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="8.5" r="3.2"/><path d="M5.8 19v-.7a4.7 4.7 0 0 1 4.7-4.7h3a4.7 4.7 0 0 1 4.7 4.7v.7" stroke-linecap="round"/></svg>
+            <span class="account-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8.6" r="3.2"/><path d="M5.8 19v-.7a4.7 4.7 0 0 1 4.7-4.7h3a4.7 4.7 0 0 1 4.7 4.7v.7" stroke-linecap="round"/></svg>
+            </span>
             <span>{{.Username}}</span>
           </div>
           <form action="/logout" method="post">
@@ -30,26 +106,64 @@
             <button class="sign-out" type="submit">退出登录</button>
           </form>
         </div>
-      </aside>
-      <main id="main" class="main" tabindex="-1">
-        {{if eq .Page "home"}}{{template "home" .}}{{end}}
-        {{if eq .Page "edit"}}{{template "edit" .}}{{end}}
-        {{if eq .Page "history"}}{{template "history" .}}{{end}}
-      </main>
+      {{end}}
+    </aside>
+    <main id="main" class="main" tabindex="-1">
+      {{if eq .Page "home"}}{{template "home" .}}{{end}}
+      {{if eq .Page "edit"}}{{template "edit" .}}{{end}}
+      {{if eq .Page "history"}}{{template "history" .}}{{end}}
+      {{if eq .Page "community"}}{{template "community" .}}{{end}}
+      {{if eq .Page "steam"}}{{template "steam" .}}{{end}}
+      {{if eq .Page "agents"}}{{template "agents" .}}{{end}}
+      {{if eq .Page "personal"}}{{template "personal" .}}{{end}}
+    </main>
+  </div>
+{{end}}
+
+{{define "shell-guest-header"}}
+  <header class="guest-header">
+    <div class="guest-header-inner">
+      <a class="brand" href="/discover" aria-label="Poketto 发现首页">
+        {{template "brand-mark"}}
+        <span class="brand-text"><strong>Poketto</strong><span>随身纸口袋</span></span>
+      </a>
+      <nav class="guest-nav" aria-label="访客导航">
+        <a class="guest-nav-link" href="/discover" {{if eq .Nav "discover"}}aria-current="page"{{end}}>
+          {{template "icon-discover"}}<span>发现</span>
+        </a>
+        <a class="guest-nav-link" href="/login" {{if eq .Page "login"}}aria-current="page"{{end}}>登录</a>
+        <a class="button button-primary guest-nav-cta" href="/register" {{if eq .Page "register"}}aria-current="page"{{end}}>创建账号</a>
+      </nav>
     </div>
-  {{end}}
-</body>
-</html>
+  </header>
+{{end}}
 
 {{define "brand"}}
   <a class="brand" href="/" aria-label="Poketto 笔记本首页">
-    <svg class="brand-mark" viewBox="0 0 44 44" fill="none" aria-hidden="true">
-      <rect width="44" height="44" rx="11" fill="currentColor"/>
-      <path d="m11.6 18.4 2 12.2c.2 1.3 1.2 2.3 2.6 2.3h11.6c1.3 0 2.4-1 2.6-2.3l2-12.2H11.6Z" stroke="#fffbef" stroke-width="1.65" stroke-linejoin="round"/>
-      <path d="m16.6 18.3 2.3-7.5 9.6 2.8-1.5 4.7m-8.3 6.1a3.75 3.75 0 0 0 6.6 0" stroke="#fffbef" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-    <span class="brand-text"><strong>Poketto</strong><span>私人笔记本</span></span>
+    {{template "brand-mark"}}
+    <span class="brand-text"><strong>Poketto</strong><span>随身纸口袋</span></span>
   </a>
+{{end}}
+
+{{define "brand-mark"}}
+  <svg class="brand-mark" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+    <rect width="44" height="44" rx="12" fill="#204b39"/>
+    <rect x="3" y="3" width="38" height="38" rx="9.5" stroke="#fff9eb" stroke-opacity=".22" stroke-width="1" stroke-dasharray="2.5 2.5"/>
+    <path d="M27.4 8.5h4.2v9.2l-2.1-1.5-2.1 1.5V8.5Z" fill="#d68456"/>
+    <path d="m14.8 18.6 2.5-8.4 10.6 3.1-1.6 5.3" fill="#fffaf0" stroke="#fffaf0" stroke-width="1.35" stroke-linejoin="round"/>
+    <path d="m10.8 18.5 2.1 12.6c.25 1.45 1.4 2.5 2.85 2.5h12.5c1.45 0 2.6-1.05 2.85-2.5l2.1-12.6H10.8Z" fill="#2b5d47" stroke="#fffaf0" stroke-width="1.65" stroke-linejoin="round"/>
+    <path d="M14.2 21.5h15.6" stroke="#fffaf0" stroke-opacity=".55" stroke-width="1.15" stroke-dasharray="2.2 2.4" stroke-linecap="round"/>
+    <path d="M18.3 25.3a4 4 0 0 0 7.4 0" stroke="#fffaf0" stroke-width="1.65" stroke-linecap="round"/>
+  </svg>
+{{end}}
+
+{{define "brand-mark-small"}}
+  <svg class="world-brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+    <rect width="32" height="32" rx="9" fill="#204b39"/>
+    <path d="M19.8 6.4h3v6.4l-1.5-1.1-1.5 1.1V6.4Z" fill="#d68456"/>
+    <path d="m8 13.6 1.5 9.1c.2 1 1 1.8 2 1.8h9c1 0 1.8-.8 2-1.8l1.5-9.1H8Z" fill="#2b5d47" stroke="#fffaf0" stroke-width="1.4" stroke-linejoin="round"/>
+    <path d="M13.2 18.4a3 3 0 0 0 5.6 0" stroke="#fffaf0" stroke-width="1.4" stroke-linecap="round"/>
+  </svg>
 {{end}}
 
 {{define "alerts"}}
@@ -58,58 +172,101 @@
 {{end}}
 
 {{define "auth"}}
-  <div class="auth-page">
-    <header class="auth-header">{{template "brand" .}}</header>
-    <main id="main" class="auth-layout" tabindex="-1">
-      <div class="auth-paper" aria-hidden="true">{{template "illustration"}}</div>
-      <div class="auth-form">
-        {{if eq .Page "register"}}
-          <h1>创建账号</h1>
-          <p class="subheading">开一本只有你能查看的笔记本。</p>
-        {{else}}
-          <h1>登录</h1>
-          <p class="subheading">登录后就能继续写你的笔记。</p>
-        {{end}}
-        {{template "alerts" .}}
-        <form action="{{if eq .Page "register"}}/register{{else}}/login{{end}}" method="post" class="fields">
-          <input type="hidden" name="csrf" value="{{.CSRF}}">
-          <div class="field">
-            <label for="username">用户名</label>
-            <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" {{if eq .Page "register"}}pattern="[A-Za-z0-9_\-]{3,32}" aria-describedby="username-hint"{{end}} required>
-            {{if eq .Page "register"}}<small id="username-hint">3–32 个英文字母、数字、下划线或短横线。</small>{{end}}
+  <div class="guest-shell">
+    {{template "shell-guest-header" .}}
+    <div class="auth-page">
+      <main id="main" class="auth-layout" tabindex="-1">
+        <div class="auth-paper" aria-hidden="true">
+          <div class="auth-paper-inner">
+            <span class="pocket-stamp">私人手帐 · 创作口袋</span>
+            {{template "illustration"}}
+            <p class="auth-paper-note">把日常片段、照片与灵感收进纸口袋，留给自己细读，或挑选几页与朋友分享。</p>
           </div>
-          <div class="field">
-            <label for="password">密码</label>
-            <input id="password" name="password" type="password" autocomplete="{{if eq .Page "register"}}new-password{{else}}current-password{{end}}" {{if eq .Page "register"}}aria-describedby="password-hint"{{end}} required>
-            {{if eq .Page "register"}}<small id="password-hint">10–128 字节，英文字母和数字各占 1 字节。</small>{{end}}
+        </div>
+        <div class="auth-form">
+          {{if eq .Page "register"}}
+            <span class="pocket-eyebrow">新开一本手帐</span>
+            <h1>创建账号</h1>
+            <p class="subheading">开一本只有你能查看的笔记本，想分享时再挑选发布。</p>
+          {{else}}
+            <span class="pocket-eyebrow">欢迎回来</span>
+            <h1>登录</h1>
+            <p class="subheading">打开你的随身口袋，继续写下今天的记录。</p>
+          {{end}}
+          {{template "alerts" .}}
+          <form action="{{if eq .Page "register"}}/register{{else}}/login{{end}}" method="post" class="fields">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <div class="field">
+              <label for="username">用户名</label>
+              <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" {{if eq .Page "register"}}pattern="[A-Za-z0-9_\-]{3,32}" aria-describedby="username-hint"{{end}} required>
+              {{if eq .Page "register"}}<small id="username-hint">3–32 个英文字母、数字、下划线或短横线。</small>{{end}}
+            </div>
+            <div class="field">
+              <label for="password">密码</label>
+              <input id="password" name="password" type="password" autocomplete="{{if eq .Page "register"}}new-password{{else}}current-password{{end}}" {{if eq .Page "register"}}aria-describedby="password-hint"{{end}} required>
+              {{if eq .Page "register"}}<small id="password-hint">10–128 字节，英文字母和数字各占 1 字节。</small>{{end}}
+            </div>
+            <button class="button button-primary auth-submit" type="submit">{{if eq .Page "register"}}注册并打开笔记本{{else}}登录{{end}}</button>
+          </form>
+          <div class="auth-footer-links">
+            {{if eq .Page "register"}}
+              <p class="auth-switch">已有账号？ <a href="/login">去登录</a></p>
+            {{else}}
+              <p class="auth-switch">还没有账号？ <a href="/register">去注册</a></p>
+            {{end}}
+            <p class="auth-discover">只想先随便逛逛？ <a href="/discover">去发现广场看看</a></p>
           </div>
-          <button class="button button-primary auth-submit" type="submit">{{if eq .Page "register"}}注册{{else}}登录{{end}}</button>
-        </form>
-        {{if eq .Page "register"}}
-          <p class="auth-switch">已有账号？ <a href="/login">去登录</a></p>
-        {{else}}
-          <p class="auth-switch">还没有账号？ <a href="/register">去注册</a></p>
-        {{end}}
-      </div>
-    </main>
+        </div>
+      </main>
+    </div>
   </div>
 {{end}}
 
 {{define "home"}}
   <header class="page-heading">
     <div>
+      <span class="pocket-eyebrow">私人手帐 · 仅自己可见</span>
       <h1>我的笔记</h1>
-      <p class="subheading">写在这里的笔记只有你能查看。</p>
+      <p class="subheading">{{if .Notes}}笔记默认私密。你可以挑选想分享的内容，再单独发布。{{else}}直接动笔，或让自己的 AI 帮你写周记、整理游戏展柜。{{end}}</p>
     </div>
-    {{if .Notes}}<a href="/new" class="button button-primary">{{template "plus-icon"}}新建笔记</a>{{end}}
+    <div class="page-heading-actions">
+      {{if not .Notes}}<a href="/agents" class="button button-primary">{{template "icon-agents"}}连接我的 AI</a>{{end}}
+      <a href="/new" class="button {{if .Notes}}button-primary{{else}}button-secondary{{end}}">{{template "plus-icon"}}新建笔记</a>
+    </div>
   </header>
   {{template "alerts" .}}
-  <section aria-labelledby="notebook-title">
-    <div class="section-heading">
-      <h2 id="notebook-title">笔记目录</h2>
-      <span class="note-count">{{len .Notes}} 篇</span>
-    </div>
-    {{if .Notes}}
+  {{if .Notes}}
+    <nav class="pocket-strip" aria-label="口袋快捷入口">
+      <a class="pocket-strip-item" href="/agents">
+        <span class="pocket-strip-motif">{{template "motif-ai"}}</span>
+        <span class="pocket-strip-body">
+          <strong>连接我的 AI</strong>
+          <span>请常用助手帮忙整理与推荐</span>
+        </span>
+        <span class="pocket-strip-arrow">{{template "chevron"}}</span>
+      </a>
+      <a class="pocket-strip-item" href="/steam">
+        <span class="pocket-strip-motif">{{template "motif-steam"}}</span>
+        <span class="pocket-strip-body">
+          <strong>游戏展柜</strong>
+          <span>整理 Steam 收藏与游玩记录</span>
+        </span>
+        <span class="pocket-strip-arrow">{{template "chevron"}}</span>
+      </a>
+      <a class="pocket-strip-item" href="/album" {{if eq .Page "personal"}}aria-current="page"{{end}}>
+        <span class="pocket-strip-motif">{{template "motif-album"}}</span>
+        <span class="pocket-strip-body">
+          <strong>相册</strong>
+          <span>翻看笔记里珍藏的照片</span>
+        </span>
+        <span class="pocket-strip-arrow">{{template "chevron"}}</span>
+      </a>
+    </nav>
+    <section aria-labelledby="notebook-title">
+      <div class="section-heading">
+        <h2 id="notebook-title">笔记目录</h2>
+        <span class="note-count">共 {{len .Notes}} 篇</span>
+      </div>
       <ul class="note-list">
         {{range .Notes}}
           <li>
@@ -122,27 +279,70 @@
           </li>
         {{end}}
       </ul>
-    {{else}}
+    </section>
+  {{else}}
+    <section class="pocket-onboarding" aria-labelledby="empty-title">
       <div class="empty-paper">
-        {{template "illustration"}}
+        <div class="empty-art">{{template "illustration"}}</div>
         <div class="empty-copy">
-          <h3>从一页空白开始</h3>
-          <p>记一件小事，或者先留下一句话。</p>
-          <a href="/new" class="button button-primary">{{template "plus-icon"}}新建笔记</a>
+          <span class="pocket-stamp">第一页空白</span>
+          <h2 id="empty-title">留住今天的小事</h2>
+          <p>写段日记，贴张照片。每次保存都能找回旧版本。</p>
+          <div class="empty-actions">
+            <a href="/new" class="button button-primary">{{template "plus-icon"}}写下第一篇笔记</a>
+            <a href="/discover" class="button button-secondary">{{template "icon-discover"}}逛逛发现</a>
+          </div>
         </div>
       </div>
-    {{end}}
-  </section>
+      <div class="pocket-shelf-block">
+        <div class="section-heading">
+          <h2>口袋里还可以这样用</h2>
+          <span class="note-count">随时开启</span>
+        </div>
+        <div class="pocket-shelf">
+          <a class="pocket-card" href="/agents">
+            <span class="pocket-card-motif">{{template "motif-ai"}}</span>
+            <div class="pocket-card-copy">
+              <h3>连接我的 AI</h3>
+              <p>试着说「帮我把最近的笔记整理成周记」。</p>
+              <span class="pocket-card-cta">去连接 {{template "chevron"}}</span>
+            </div>
+          </a>
+          <a class="pocket-card" href="/steam">
+            <span class="pocket-card-motif">{{template "motif-steam"}}</span>
+            <div class="pocket-card-copy">
+              <h3>游戏展柜</h3>
+              <p>接入 Steam 游戏库，一览收藏与游玩时长，把心仪的游戏记录收进自己的展柜。</p>
+              <span class="pocket-card-cta">打开展柜 {{template "chevron"}}</span>
+            </div>
+          </a>
+          <a class="pocket-card" href="/album" {{if eq .Page "personal"}}aria-current="page"{{end}}>
+            <span class="pocket-card-motif">{{template "motif-album"}}</span>
+            <div class="pocket-card-copy">
+              <h3>相册</h3>
+              <p>你在笔记里附上的每一张照片都会自动收拢在这里，像翻开一本随身冲印相册。</p>
+              <span class="pocket-card-cta">查看相册 {{template "chevron"}}</span>
+            </div>
+          </a>
+        </div>
+      </div>
+    </section>
+  {{end}}
 {{end}}
 
 {{define "edit"}}
-  <a class="back-link" href="/">{{template "back-icon"}}全部笔记</a>
+  <a class="back-link" href="/">{{template "back-icon"}}返回我的笔记</a>
   <header class="page-heading heading-compact">
     <div>
       <h1>{{if .Note.ID}}编辑笔记{{else}}新建笔记{{end}}</h1>
-      {{if not .Note.UpdatedAt.IsZero}}<p class="subheading">上次保存于 <time datetime="{{.Note.UpdatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{stamp .Note.UpdatedAt}}</time></p>{{end}}
+      {{if not .Note.UpdatedAt.IsZero}}<p class="subheading">上次保存于 <time datetime="{{.Note.UpdatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{stamp .Note.UpdatedAt}}</time></p>{{else}}<p class="subheading">先写下几行字，之后随时可以继续修改或附上照片。</p>{{end}}
     </div>
-    {{if .Note.ID}}<a class="button button-secondary" href="/notes/{{.Note.ID}}/history">{{template "history-icon"}}版本历史</a>{{end}}
+    {{if .Note.ID}}
+      <div class="page-heading-actions">
+        <a class="button button-secondary" href="/publish/{{.Note.ID}}">{{template "icon-publish"}}发布预览</a>
+        <a class="button button-secondary" href="/notes/{{.Note.ID}}/history">{{template "history-icon"}}版本历史</a>
+      </div>
+    {{end}}
   </header>
   {{template "alerts" .}}
   <form class="editor paper" action="/save" method="post" enctype="multipart/form-data">
@@ -158,6 +358,7 @@
         <label for="body">正文</label>
         <textarea id="body" name="body" rows="12" placeholder="写下你想记住的事……">
 {{.Note.Body}}</textarea>
+        {{if .Note.Credit}}<small>发布时保留署名{{.Note.Credit}}</small>{{end}}
       </div>
     </div>
     <div class="editor-extras">
@@ -174,18 +375,19 @@
           </ul>
         {{end}}
         <input id="images" name="images" type="file" accept="image/png,image/jpeg,image/gif" aria-describedby="images-hint" multiple>
-        <small id="images-hint">PNG、JPEG 或 GIF，每张最多 8 MiB，一篇笔记最多 8 张。</small>
+        <small id="images-hint">支持 PNG、JPEG 或 GIF，每张最多 8 MiB，一篇笔记最多 8 张。</small>
       </div>
       <details class="save-details" {{if .Message}}open{{end}}>
-        <summary>添加保存说明</summary>
+        <summary>添加保存说明（选填）</summary>
         <div class="field">
           <label class="visually-hidden" for="message">保存说明（选填）</label>
-          <input id="message" name="message" type="text" value="{{.Message}}" placeholder="简短记录这次写了什么" aria-describedby="message-hint">
-          <small id="message-hint">选填，最多 200 字。说明会显示在版本历史中。</small>
+          <input id="message" name="message" type="text" value="{{.Message}}" placeholder="简短记录这次修改或补充了什么" aria-describedby="message-hint">
+          <small id="message-hint">选填，最多 200 字，会显示在版本历史列表中。</small>
         </div>
       </details>
     </div>
     <footer class="editor-footer">
+      <span class="editor-privacy-note">默认仅自己可见 · 每次保存都会留存历史版本</span>
       <button class="button button-primary" type="submit">{{template "check-icon"}}保存笔记</button>
     </footer>
   </form>
@@ -197,21 +399,22 @@
   <a class="back-link" href="/notes/{{.Note.ID}}">{{template "back-icon"}}返回笔记</a>
   <header class="page-heading heading-compact">
     <div>
+      <span class="pocket-eyebrow">时间折页</span>
       <h1>版本历史</h1>
-      <p class="subheading">查看这篇笔记以前保存的内容。</p>
+      <p class="subheading">翻看这篇笔记以前保存过的每一版，需要时可以安全恢复。</p>
     </div>
   </header>
   {{template "alerts" .}}
   <div class="history-layout">
     <nav class="history-nav" aria-label="已保存的版本">
-      <h2>已保存的版本 <span class="note-count">{{len .Versions}}</span></h2>
+      <h2>已保存的版本 <span class="note-count">{{len .Versions}} 版</span></h2>
       <ol class="version-list">
         {{range $index, $version := .Versions}}
           <li>
             <a href="/notes/{{$.Note.ID}}/history?revision={{.Revision}}" {{if eq $selected .Revision}}aria-current="true"{{end}}>
               <time datetime="{{.UpdatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{stamp .UpdatedAt}}</time>
               {{if .Message}}<span class="version-message">{{.Message}}</span>{{end}}
-              <span class="version-meta"><span>第 {{number (len $.Versions) $index}} 版</span>{{if eq $current .Revision}}<span>当前版本</span>{{end}}</span>
+              <span class="version-meta"><span>第 {{number (len $.Versions) $index}} 版</span>{{if eq $current .Revision}}<span class="version-badge">当前版本</span>{{end}}</span>
             </a>
           </li>
         {{end}}
@@ -223,7 +426,7 @@
           {{if not .Note.UpdatedAt.IsZero}}<time datetime="{{.Note.UpdatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{stamp .Note.UpdatedAt}}</time>{{end}}
           <h2 id="snapshot-title">{{.Note.Title}}</h2>
         </header>
-        {{if .Note.Body}}<div class="snapshot-body">{{.Note.Body}}</div>{{else if not .Note.Attachments}}<p class="snapshot-empty">这版笔记没有正文或附图。</p>{{end}}
+        {{if or .Note.Body .Note.Credit}}<div class="snapshot-body">{{.Note.Body}}{{.Note.Credit}}</div>{{else if not .Note.Attachments}}<p class="snapshot-empty">这版笔记没有正文或附图。</p>{{end}}
         {{if .Note.Attachments}}
           <ul class="attachments snapshot-attachments" aria-label="这版笔记的附图">
             {{range .Note.Attachments}}
@@ -239,7 +442,7 @@
             <input type="hidden" name="expected" value="{{$current}}">
             <button class="button button-secondary" type="submit" {{if eq $selected $current}}disabled{{else}}aria-describedby="restore-hint"{{end}}>恢复到此版本</button>
           </form>
-          {{if ne $selected $current}}<small id="restore-hint">恢复会保存一个新版本，已有记录仍可查看。</small>{{end}}
+          {{if ne $selected $current}}<small id="restore-hint">恢复会保存为一个新版本，原有记录仍会完整保留。</small>{{else}}<small>正在查看最新版本。</small>{{end}}
         </footer>
       </article>
     {{else}}
@@ -249,22 +452,84 @@
 {{end}}
 
 {{define "illustration"}}
-  <svg class="paper-illustration" viewBox="0 0 256 208" fill="none" aria-hidden="true">
-    <path d="M47 180c23 0 45-.6 70-1m6 0 88-1m-173 5h24m131-1h24" stroke="#baa989" stroke-opacity=".55" stroke-linecap="round"/>
-    <path d="M70 166c-12-4-20-13-23-24 12 3 21 12 23 24Zm-4 2c-12 1-23-4-29-12 11-1 23 3 29 12Z" fill="#e2e5d8" stroke="#59705c" stroke-width="1.3" stroke-linejoin="round"/>
-    <path d="M77 178c-2-8-9-17-21-27m12 18-17-9" stroke="#59705c" stroke-width="1.3" stroke-linecap="round"/>
-    <path d="m68 81 17-44 64 24-12 40" fill="#ead7b1" stroke="#795f40" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="m102 101 12-67 64 11 6 14-8 41" fill="#fffcf1" stroke="#486350" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="m177 45-2 12 9 2m-63-6 36 6m-38 6 49 8m-50 4 39 7" stroke="#7b937e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="m72 85 121 6-6 59c-1.2 13.8-10.3 24.5-24.4 25.5l-58.9 3.2c-14.5.8-26.3-9.8-27.9-24L68.8 91c-.4-3.2.7-6.1 3.2-6Z" fill="#dde4d6" stroke="#486350" stroke-width="2" stroke-linejoin="round"/>
-    <path d="M80 98c30 1.8 69 3.6 102 4.1l-5.4 47c-1.3 9.5-7.4 15.6-15.8 16.2l-57.2 3.2c-9.4.4-17.5-6-18.7-15L80 98Z" stroke="#77907a" stroke-width="1.25" stroke-dasharray="3 4" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M118 128c2.1 4.6 5.7 7 10.6 7.1 5 .2 8.6-2 11.1-6.4" stroke="#486350" stroke-width="1.9" stroke-linecap="round"/>
-    <path d="M203 58h12m-6-6v12m-161 7h8m-4-4v8m151 49h7m-3.5-3.5v7" stroke="#b28d56" stroke-width="1.3" stroke-linecap="round"/>
-    <path d="M198 78h.1M56 96h.1M223 105h.1" stroke="#8c9f8a" stroke-width="3.5" stroke-linecap="round"/>
+  <svg class="paper-illustration" viewBox="0 0 280 216" fill="none" aria-hidden="true">
+    <ellipse cx="142" cy="118" rx="98" ry="74" fill="#f3ebd8"/>
+    <path d="M40 186c28 0 54-.6 84-1m8 0 98-1m-198 5.5h28m142-1h26" stroke="#b9a888" stroke-opacity=".58" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M71 170c-13-4.5-22-14-25-26 13 3.2 22.5 12.8 25 26Zm-4 2c-13 1-24.5-4.5-31-13 12-1 24.5 3.5 31 13Z" fill="#dce5d5" stroke="#44654f" stroke-width="1.35" stroke-linejoin="round"/>
+    <path d="M78 183c-2.5-9-10-18.5-23-29m13 19.5-18-9.5" stroke="#44654f" stroke-width="1.35" stroke-linecap="round"/>
+    <circle cx="52" cy="134" r="3" fill="#cf7f53"/>
+    <circle cx="40" cy="146" r="2.3" fill="#cf7f53" fill-opacity=".8"/>
+    <path d="m74 87 19-46 66 25-13 42" fill="#ecd9b7" stroke="#7c6042" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M101 58l34 13m-38 7 29 11" stroke="#9e825f" stroke-width="1.25" stroke-linecap="round"/>
+    <path d="m110 105 12-69 66 11 7 15-9 43" fill="#fffdf6" stroke="#244f3d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M161 38.5h11.5v16.5l-5.75-4.2-5.75 4.2V38.5Z" fill="#d48052" stroke="#8f4a26" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="m187 47-2 13 10 2.2m-67-5.7 36 6m-38 6.5 51 8.5m-52 5.5 40 6.8" stroke="#7c9680" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="rotate(11 206 88)">
+      <rect x="176" y="64" width="44" height="52" rx="3.5" fill="#fffdf7" stroke="#244f3d" stroke-width="1.6"/>
+      <rect x="181" y="69" width="34" height="30" rx="1.8" fill="#dfe8da"/>
+      <circle cx="206" cy="78" r="4.5" fill="#d88659"/>
+      <path d="M181 95.5 193 83l9 9 6-5.5 7 9v3.5h-34v-3.5Z" fill="#5e7f68"/>
+    </g>
+    <path d="m223 48 6 3-17 45-6-3 17-45Z" fill="#cf7f53" stroke="#7b4222" stroke-width="1.35" stroke-linejoin="round"/>
+    <path d="m225 44 5 2.5-2.5 5-5-2.5 2.5-5Z" fill="#204b39"/>
+    <path d="m78 90 128 6.5-6.5 61c-1.3 14.2-10.8 25.2-25.2 26.2l-62 3.3c-15 .8-27.2-10.2-28.8-24.8L74.5 96c-.4-3.3.8-6.1 3.5-6Z" fill="#dce5d6" stroke="#244f3d" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M86.5 103.5c31.5 1.8 72.5 3.6 107.5 4.2l-5.7 48.5c-1.4 9.8-7.7 16-16.5 16.6l-60 3.3c-9.7.5-18.1-6.1-19.3-15.4l-6-57.2Z" stroke="#6f8b74" stroke-width="1.3" stroke-dasharray="3.2 4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M126 135c2.2 4.8 6 7.3 11.2 7.4 5.2.2 9-2.1 11.6-6.7" stroke="#244f3d" stroke-width="1.95" stroke-linecap="round"/>
+    <circle cx="176" cy="154" r="9.5" fill="#f6e4d5" stroke="#c9774b" stroke-width="1.35"/>
+    <path d="M172.5 154h7m-3.5-3.5v7" stroke="#c9774b" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="M212 31h12m-6-6v12M54 64h10m-5-5v10m177 56h8m-4-4v8" stroke="#c9774b" stroke-width="1.4" stroke-linecap="round"/>
+    <circle cx="242" cy="84" r="2.2" fill="#819b85"/>
+    <circle cx="62" cy="100" r="2" fill="#c9774b" fill-opacity=".75"/>
+    <circle cx="96" cy="30" r="1.8" fill="#819b85"/>
+  </svg>
+{{end}}
+
+{{define "motif-ai"}}
+  <svg viewBox="0 0 56 56" fill="none" aria-hidden="true">
+    <rect x="4" y="4" width="48" height="48" rx="14" fill="#f7ebdf"/>
+    <path d="M16 38.5 34.5 20c2.2-2.2 5.4-2.4 7.2-.6 1.8 1.8 1.6 5-.6 7.2L22.6 45l-8.4 1.8 1.8-8.3Z" fill="#fffdf8" stroke="#204b39" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="m29 25.5 6.5 6.5M16 38.5l6.6 6.5" stroke="#204b39" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M21 12.5c.8 4.2 2.3 5.7 6.5 6.5-4.2.8-5.7 2.3-6.5 6.5-.8-4.2-2.3-5.7-6.5-6.5 4.2-.8 5.7-2.3 6.5-6.5Z" fill="#cf7d50"/>
+    <circle cx="38.5" cy="40.5" r="2.4" fill="#6b8b72"/>
+  </svg>
+{{end}}
+
+{{define "motif-steam"}}
+  <svg viewBox="0 0 56 56" fill="none" aria-hidden="true">
+    <rect x="4" y="4" width="48" height="48" rx="14" fill="#e5eee2"/>
+    <rect x="13" y="12" width="30" height="32" rx="6" fill="#fffdf8" stroke="#204b39" stroke-width="1.7"/>
+    <rect x="17.5" y="16.5" width="21" height="12.5" rx="2.5" fill="#dce7d8" stroke="#5b7a63" stroke-width="1.2"/>
+    <path d="M21 33.5v5.5m-2.75-2.75h5.5" stroke="#204b39" stroke-width="1.75" stroke-linecap="round"/>
+    <circle cx="33.5" cy="37.2" r="2" fill="#cf7d50"/>
+    <circle cx="37.5" cy="34.2" r="2" fill="#cf7d50"/>
+    <path d="M24 23l3.2-2.4 2.8 2.1 2.2-1.8" stroke="#204b39" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+{{end}}
+
+{{define "motif-album"}}
+  <svg viewBox="0 0 56 56" fill="none" aria-hidden="true">
+    <rect x="4" y="4" width="48" height="48" rx="14" fill="#f3ecd8"/>
+    <g transform="rotate(-7 25 29)">
+      <rect x="13" y="15" width="24" height="27" rx="3" fill="#f9f5ea" stroke="#7c8f7e" stroke-width="1.4"/>
+    </g>
+    <g transform="rotate(5 31 29)">
+      <rect x="18" y="14" width="25" height="29" rx="3.2" fill="#fffdf8" stroke="#204b39" stroke-width="1.7"/>
+      <rect x="21.5" y="17.5" width="18" height="15.5" rx="1.5" fill="#e0eadc"/>
+      <circle cx="34" cy="22.3" r="2.7" fill="#d48052"/>
+      <path d="M21.5 31.2 27.5 25l4.8 4.8 3.2-3 4 4.4V33h-18v-1.8Z" fill="#3a634c"/>
+    </g>
   </svg>
 {{end}}
 
 {{define "book-icon"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4.8h11.4A1.6 1.6 0 0 1 19 6.4v13H6a1.5 1.5 0 0 1-1.5-1.5V6.3A1.5 1.5 0 0 1 6 4.8Zm2.7 0v14.6m3-9.6h4.1m-4.1 3.6h4.1"/></svg>{{end}}
+{{define "icon-album"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2.2"/><circle cx="9.2" cy="9.7" r="1.4"/><path d="m6.2 17 4.4-4.5 3.1 3.1 2.2-2.2 2.1 2.4"/></svg>{{end}}
+{{define "icon-saved"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.8h10a1.2 1.2 0 0 1 1.2 1.2v13.5l-6.2-3.9-6.2 3.9V6A1.2 1.2 0 0 1 7 4.8Z"/></svg>{{end}}
+{{define "icon-steam"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.4 8.5h11.2a3.4 3.4 0 0 1 3.3 2.8l.8 4.4a2.6 2.6 0 0 1-4.3 2.4l-2.1-1.8H8.7l-2.1 1.8a2.6 2.6 0 0 1-4.3-2.4l.8-4.4a3.4 3.4 0 0 1 3.3-2.8Z"/><path d="M8.5 11.2v3.2M6.9 12.8h3.2"/><circle cx="15.7" cy="11.9" r=".8" fill="currentColor" stroke="none"/><circle cx="17.6" cy="13.6" r=".8" fill="currentColor" stroke="none"/></svg>{{end}}
+{{define "icon-agents"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.2c1 4.4 2.4 5.8 6.8 6.8-4.4 1-5.8 2.4-6.8 6.8-1-4.4-2.4-5.8-6.8-6.8 4.4-1 5.8-2.4 6.8-6.8Z"/><path d="M18.2 16.2v3.2m-1.6-1.6h3.2"/></svg>{{end}}
+{{define "icon-discover"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="m15.4 8.6-2.2 5.4-5.4 2.2 2.2-5.4 5.4-2.2Z"/></svg>{{end}}
+{{define "icon-profile"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2.4"/><circle cx="9.6" cy="10.4" r="2.1"/><path d="M6.8 15.8a3.2 3.2 0 0 1 5.6 0M14.2 10h3.3m-3.3 3.4h3.3"/></svg>{{end}}
+{{define "icon-world"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M4.2 12h15.6M12 3.8a11.5 11.5 0 0 1 0 16.4M12 3.8a11.5 11.5 0 0 0 0 16.4"/></svg>{{end}}
+{{define "icon-publish"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 4.5 10.6 14.1m9.6-9.6-5.8 15.3-3.8-5.7-5.7-3.8L20.2 4.5Z"/></svg>{{end}}
 {{define "page-icon"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.8h7l4.3 4.3v10.5c0 .9-.7 1.6-1.6 1.6H7c-.9 0-1.6-.7-1.6-1.6V5.4c0-.9.7-1.6 1.6-1.6Zm6.7.3v4.4h4.4m-9.2 4.3H15m-6.1 3.4H15"/></svg>{{end}}
 {{define "plus-icon"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>{{end}}
 {{define "chevron"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>{{end}}

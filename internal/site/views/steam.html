@@ -1,0 +1,171 @@
+{{define "steam"}}
+  {{$v := .Steam}}
+  <div class="steam-shell">
+  {{if eq $v.View "preview"}}
+    <a class="back-link" href="/steam">← 返回 Steam 草稿</a>
+    <header class="page-heading heading-compact">
+      <div><h1>发布预览</h1><p class="subheading">这份草稿仍然只有你能看见。</p></div>
+    </header>
+    {{template "alerts" .}}
+    <article class="steam-panel steam-public-preview" aria-labelledby="steam-preview-title">
+      {{if $v.Showcase.Demo}}<span class="steam-chip steam-chip-demo">演示数据</span>{{end}}
+      <h2 id="steam-preview-title">Steam 游戏展柜</h2>
+      {{if $v.PublicDescription}}<p class="steam-muted">{{$v.PublicDescription}}</p>{{end}}
+      {{if $v.Showcase.Games}}
+        {{template "game-shelf" $v.Showcase.Games}}
+      {{else}}
+        <p class="steam-muted">当前没有可展示的游戏。请返回草稿，选择可读取的游戏。</p>
+      {{end}}
+    </article>
+    {{if $v.Showcase.Games}}
+      <form class="steam-panel steam-confirm" action="/steam/publish" method="post">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="preview_version" value="{{$v.Showcase.Version}}">
+        <h2>确认公开这份展柜</h2>
+        <p>公开链接会显示上述游戏以及已选的时长。Steam 身份、未选游戏、近期记录和成就仍保留在私人页面。刷新 Steam 数据不会更新已经发布的展柜。</p>
+        <label class="steam-choice"><input type="checkbox" name="confirm" value="yes" required> 我确认发布上面显示的内容</label>
+        <div class="steam-actions"><button class="button button-primary" type="submit">确认发布</button></div>
+      </form>
+    {{end}}
+  {{else}}
+    <header class="page-heading heading-compact steam-heading">
+      <div><h1>Steam 游戏展柜</h1><p class="subheading">整理你的游戏收藏，挑几款放进一张展柜卡。</p></div>
+    </header>
+    {{template "alerts" .}}
+    {{if not $v.Connection.ID}}
+      <section class="steam-panel steam-connect-card">
+        <div>
+          <span class="steam-chip">未连接</span>
+          <h2>把你的 Steam 游戏带进笔记本</h2>
+          <p>通过 Steam 验证身份后，可以查看其当前可读的游戏库、游玩时间和成就。由你选择哪些内容可以公开。</p>
+        </div>
+        <div class="steam-actions">
+          {{if $v.Configured}}
+            <form action="/steam/link" method="post">
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <button class="button steam-connect-button" type="submit">通过 Steam 连接</button>
+            </form>
+          {{else}}
+            <p class="steam-muted">主机尚未配置 Steam Web API，真实连接暂不可用。</p>
+          {{end}}
+          <form action="/steam/demo" method="post">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <button class="button button-secondary" type="submit">启用本机演示</button>
+          </form>
+        </div>
+        <small class="steam-muted">演示使用虚构游戏，无需 Steam 登录，也不会访问网络。</small>
+      </section>
+    {{else}}
+      <section class="steam-panel steam-connection" aria-labelledby="steam-connection-title">
+        <div>
+          {{if $v.Connection.Demo}}<span class="steam-chip steam-chip-demo">本机演示</span>{{else}}<span class="steam-chip steam-chip-active">Steam 已连接</span>{{end}}
+          <h2 id="steam-connection-title">资料快照</h2>
+          {{if not $v.Connection.UpdatedAt.IsZero}}<p class="steam-muted">更新于 {{stamp $v.Connection.UpdatedAt}}</p>{{else}}<p class="steam-muted">首次连接后需要刷新，游戏资料才会显示在这里。</p>{{end}}
+        </div>
+        <div class="steam-coverage">
+          <div><span>游戏库</span><strong>{{if eq $v.Connection.Library "available"}}{{$v.LibraryCount}} 款{{else}}{{$v.LibraryStatus}}{{end}}</strong></div>
+          <div><span>近期游玩</span><strong>{{$v.RecentStatus}}</strong></div>
+        </div>
+        <div class="steam-actions steam-connection-actions">
+          <form action="/steam/refresh" method="post">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <button class="button button-secondary" type="submit">刷新快照</button>
+          </form>
+          <details class="steam-revoke">
+            <summary>撤销连接</summary>
+            <p>这会删除私人快照和展柜草稿。已发布的展柜可在社区管理。</p>
+            <form action="/steam/revoke" method="post">
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <input type="hidden" name="connection" value="{{$v.Connection.ID}}">
+              <button class="button button-secondary steam-danger" type="submit">确认撤销连接</button>
+            </form>
+          </details>
+        </div>
+      </section>
+      {{if $v.RecentGames}}
+        <section class="steam-panel" aria-labelledby="steam-recent-title">
+          <h2 id="steam-recent-title">最近玩过</h2>
+          <ul class="steam-recent">
+            {{range $v.RecentGames}}<li><span>{{.Name}}</span><small>{{.Recent}}</small></li>{{end}}
+          </ul>
+        </section>
+      {{end}}
+      {{with $v.Achievements}}
+        <section class="steam-panel" id="steam-achievements" aria-labelledby="steam-achievements-title">
+          <h2 id="steam-achievements-title">{{$v.AchievementGame}}的成就</h2>
+          {{if eq .Status "available"}}
+            {{if .Items}}
+              <ul class="steam-achievements">
+                {{range .Items}}
+                  <li><span>{{.Name}}</span><small>{{if .Unlocked}}已解锁{{else}}未解锁{{end}}</small></li>
+                {{end}}
+              </ul>
+            {{else}}
+              <p class="steam-muted">Steam 返回了空的成就列表。</p>
+            {{end}}
+          {{else}}<p class="steam-muted">此游戏没有可读取的成就资料。</p>{{end}}
+        </section>
+      {{end}}
+      <section class="steam-panel steam-draft" aria-labelledby="steam-draft-title">
+        <div class="steam-section-heading">
+          <div>
+            <h2 id="steam-draft-title">展柜草稿</h2>
+            <p class="steam-muted">最多选择 {{$v.MaxGames}} 款。首次按可读的总时长推荐。</p>
+          </div>
+          <a class="button button-secondary" href="/steam/preview">查看已保存草稿的预览</a>
+        </div>
+        <form id="steam-draft-form" action="/steam/showcase" method="post">
+          <input type="hidden" name="csrf" value="{{.CSRF}}">
+          <input type="hidden" name="connection" value="{{$v.Draft.ConnectionID}}">
+          <ul class="steam-selection">
+            {{range $v.Selected}}
+              <li><label class="steam-choice"><input type="checkbox" name="app_id" value="{{.AppID}}" checked> {{.Name}}</label></li>
+            {{else}}
+              <li class="steam-muted">还没有选中的游戏。</li>
+            {{end}}
+          </ul>
+          <div class="steam-draft-actions">
+            <label class="steam-choice"><input type="checkbox" name="playtime" {{if $v.Draft.ShowPlaytime}}checked{{end}}> 在展柜中显示可读的总游玩时长</label>
+            <button class="button button-primary" type="submit">保存私密草稿</button>
+          </div>
+        </form>
+      </section>
+      <section class="steam-panel steam-library" id="steam-library" aria-labelledby="steam-library-title">
+        <div class="steam-section-heading">
+          <div><h2 id="steam-library-title">可选游戏</h2><p class="steam-muted">修改选择后请先保存，再翻页或搜索。</p></div>
+          <form class="steam-search" role="search" action="/steam#steam-library" method="get">
+            <label class="visually-hidden" for="steam-search">搜索游戏</label>
+            <input id="steam-search" type="search" name="q" value="{{$v.Query}}" placeholder="搜索游戏" maxlength="120">
+            <button class="button button-secondary" type="submit">搜索</button>
+          </form>
+        </div>
+        {{if $v.Rows}}
+          <ul class="steam-library-list">
+            {{range $v.Rows}}
+              <li>
+                <div>
+                  {{if .Selected}}<strong>{{.Name}}</strong><small>已选入草稿</small>
+                  {{else}}<label class="steam-choice"><input type="checkbox" name="app_id" value="{{.AppID}}" form="steam-draft-form"> {{.Name}}</label>{{end}}
+                </div>
+                <span class="steam-muted">{{.Total}}</span>
+                <form action="/steam/achievements#steam-achievements" method="post">
+                  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+                  <button class="steam-text-button" name="app_id" value="{{.AppID}}" type="submit">查看成就<span class="visually-hidden"> · {{.Name}}</span></button>
+                </form>
+              </li>
+            {{end}}
+          </ul>
+        {{else}}
+          <p class="steam-muted">{{if $v.Query}}没有匹配的游戏。{{else}}当前没有可读取的游戏。{{end}}</p>
+        {{end}}
+        {{if or $v.Previous $v.Next}}
+          <nav class="steam-pagination" aria-label="游戏列表分页">
+            {{if $v.Previous}}<a href="{{$v.Previous}}">上一页</a>{{end}}
+            {{if $v.Next}}<a href="{{$v.Next}}">下一页</a>{{end}}
+          </nav>
+        {{end}}
+      </section>
+    {{end}}
+  {{end}}
+  </div>
+{{end}}

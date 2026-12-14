@@ -12,27 +12,47 @@ import (
 	"encoding/hex"
 	"errors"
 	"html/template"
+	"io"
 	"net"
 	"net/http"
+	"net/url"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/core607/poketto-go/internal/account"
+	"github.com/core607/poketto-go/internal/agents"
+	"github.com/core607/poketto-go/internal/community"
 	"github.com/core607/poketto-go/internal/media"
 	"github.com/core607/poketto-go/internal/notes"
+	"github.com/core607/poketto-go/internal/sandbox"
+	"github.com/core607/poketto-go/internal/steam"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 //go:embed views/*
 var views embed.FS
 
+//go:embed workspace.py
+var workspaceTools []byte
+
 var pageTemplate = template.Must(template.New("page.html").Funcs(template.FuncMap{
-	"number": func(total, index int) int { return total - index },
-	"date":   func(t time.Time) string { return t.Local().Format("2006年1月2日") },
-	"stamp":  func(t time.Time) string { return t.Local().Format("2006年1月2日 15:04") },
-}).ParseFS(views, "views/page.html"))
+	"minutes": steamMinutes,
+	"number":  func(total, index int) int { return total - index },
+	"date":    func(t time.Time) string { return t.Local().Format("2006年1月2日") },
+	"stamp":   func(t time.Time) string { return t.Local().Format("2006年1月2日 15:04") },
+}).ParseFS(views, "views/*.html"))
 
 type site struct {
+	pool       *pgxpool.Pool
+	community  *community.Store
+	steam      *steam.Store
+	keys       *agents.Store
+	runner     *sandbox.Client
+	publicHost string
+	toolbox    []byte
+	executions chan struct{}
+
 	accounts *account.Store
 	notes    *notes.Store
 	media    *media.Store
@@ -40,6 +60,10 @@ type site struct {
 }
 
 type page struct {
+	Origin, Nav, Title                 string
+	Community, Steam, Agents, Personal any
+	World                              bool
+
 	Page, Username, CSRF, Error, Notice string
 	Notes                               []notes.Note
 	Note                                notes.Note
@@ -60,9 +84,56 @@ func New(ctx context.Context, pool *pgxpool.Pool, root string) (http.Handler, er
 	if err != nil {
 		return nil, err
 	}
-	s := &site{accounts: users, notes: ns, media: images, uploads: make(chan struct{}, 2)}
+	sea, err := steam.New(ctx, pool)
+	if err != nil {
+		return nil, err
+	}
+	public, err := community.New(ctx, pool)
+	if err != nil {
+		return nil, err
+	}
+	keys, err := agents.New(ctx, pool)
+	if err != nil {
+		return nil, err
+	}
+	s := &site{executions: make(chan struct{}, 2), pool: pool, steam: sea, community: public, keys: keys, accounts: users, notes: ns, media: images, uploads: make(chan struct{}, 2)}
+	if tool := os.Getenv("POKETTO_SB_PATH"); tool != "" {
+		info, err := os.Lstat(tool)
+		if err != nil || !info.Mode().IsRegular() {
+			return nil, errors.New("expected a regular Sandcrab toolbox file")
+		}
+		file, err := os.Open(tool)
+		if err != nil {
+			return nil, errors.New("cannot open POKETTO_SB_PATH")
+		}
+		s.toolbox, err = io.ReadAll(io.LimitReader(file, (128<<10)+1))
+		file.Close()
+		digest := sha256.Sum256(s.toolbox)
+		if err != nil || hex.EncodeToString(digest[:]) != "d6c5956395d5e7d130baec0ac360236f011c4308171970a2165d5e937e0365c1" {
+			return nil, errors.New("invalid Sandcrab toolbox entry")
+		}
+	}
+	if socket := os.Getenv("POKETTO_SANDCRAB_SOCKET"); socket != "" {
+		s.runner, err = sandbox.New(socket, os.Getenv("POKETTO_SANDCRAB_PROFILE"))
+		if err != nil {
+			return nil, errors.New("invalid Sandcrab socket or profile")
+		}
+	}
+	if raw := os.Getenv("POKETTO_PUBLIC_URL"); raw != "" {
+		u, e := url.Parse(raw)
+		if e != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || strings.TrimSuffix(raw, "/") != "https://"+u.Host {
+			return nil, errors.New("POKETTO_PUBLIC_URL must be an HTTPS origin")
+		}
+		s.publicHost = u.Host
+	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /static/notebook.css", func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, views, "views/notebook.css") })
+	for _, name := range []string{"notebook", "community", "steam", "personal", "agents"} {
+		mux.HandleFunc("GET /static/"+name+".css", func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, views, "views/"+name+".css") })
+	}
+	s.registerPersonal(mux)
+	s.registerSteam(mux)
+	s.registerCommunity(mux)
+	s.registerAgents(mux)
 	mux.HandleFunc("GET /login", s.auth)
 	mux.HandleFunc("GET /register", s.auth)
 	mux.HandleFunc("POST /login", s.auth)
@@ -75,21 +146,25 @@ func New(ctx context.Context, pool *pgxpool.Pool, root string) (http.Handler, er
 	mux.HandleFunc("POST /save", s.private(s.save))
 	mux.HandleFunc("POST /restore", s.private(s.restore))
 	mux.HandleFunc("GET /media/{digest}", s.private(s.image))
-	return headers(http.NewCrossOriginProtection().Handler(mux)), nil
+	return s.headers(http.NewCrossOriginProtection().Handler(mux)), nil
 }
 
-func headers(next http.Handler) http.Handler {
+func (s *site) headers(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+		forms := "'self'"
+		if r.URL.Path == "/steam" || r.URL.Path == "/steam/link" {
+			forms += " https://steamcommunity.com/openid/login"
+		}
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action "+forms+"; frame-ancestors 'none'")
 		host := r.Host
 		if h, _, err := net.SplitHostPort(host); err == nil {
 			host = h
 		}
-		if host != "localhost" && !net.ParseIP(host).IsLoopback() {
-			http.Error(w, "仅允许本机访问。", http.StatusForbidden)
+		if (s.publicHost != "" && !strings.EqualFold(r.Host, s.publicHost)) || (s.publicHost == "" && host != "localhost" && !net.ParseIP(host).IsLoopback()) {
+			http.Error(w, "访问地址不正确。", http.StatusForbidden)
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
@@ -123,9 +198,9 @@ func session(r *http.Request) string {
 	return c.Value
 }
 
-func setSession(w http.ResponseWriter, r *http.Request, value string, seconds int) {
+func (s *site) setSession(w http.ResponseWriter, r *http.Request, value string, seconds int) {
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: value, Path: "/", MaxAge: seconds,
-		HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteLaxMode})
+		HttpOnly: true, Secure: s.publicHost != "" || r.TLS != nil, SameSite: http.SameSiteLaxMode})
 }
 
 // A random anonymous cookie protects the login form. Signing in replaces
@@ -141,7 +216,11 @@ func parsePost(w http.ResponseWriter, r *http.Request) bool {
 		r.Body = http.MaxBytesReader(w, r.Body, notes.MaxAttachments*media.MaxBytes+(2<<20))
 		err = r.ParseMultipartForm(2 << 20)
 	} else {
-		r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+		limit := int64(8 << 10)
+		if r.URL.Path == "/profile" || strings.HasSuffix(r.URL.Path, "/comment") {
+			limit = 32 << 10
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		err = r.ParseForm()
 	}
 	if err != nil {
@@ -176,7 +255,7 @@ func (s *site) auth(w http.ResponseWriter, r *http.Request) {
 			var guest [16]byte
 			rand.Read(guest[:])
 			token = hex.EncodeToString(guest[:])
-			setSession(w, r, token, 0)
+			s.setSession(w, r, token, 0)
 		}
 		p.CSRF = csrf(token)
 		render(w, http.StatusOK, p)
@@ -193,7 +272,7 @@ func (s *site) auth(w http.ResponseWriter, r *http.Request) {
 	_, token, err := action(r.Context(), r.PostForm.Get("username"), r.PostForm.Get("password"))
 	switch {
 	case err == nil:
-		setSession(w, r, token, int(account.SessionTTL.Seconds()))
+		s.setSession(w, r, token, int(account.SessionTTL.Seconds()))
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	case errors.Is(err, account.ErrInvalid):
@@ -241,7 +320,7 @@ func (s *site) private(next privateHandler) http.HandlerFunc {
 				return
 			}
 		}
-		next(w, r, u, page{Username: u.Username, CSRF: csrf(token)})
+		next(w, r, u, page{Username: u.Username, CSRF: csrf(token), Origin: s.origin(r)})
 	}
 }
 
@@ -250,6 +329,31 @@ func (s *site) logout(w http.ResponseWriter, r *http.Request, _ account.User, _ 
 		internalError(w)
 		return
 	}
-	setSession(w, r, "", -1)
+	s.setSession(w, r, "", -1)
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+// In proxy mode the configured origin is the only permitted public authority.
+// Forwarded host and protocol headers are never trusted.
+func (s *site) origin(r *http.Request) string {
+	if s.publicHost != "" {
+		return "https://" + s.publicHost
+	}
+	return "http://" + r.Host
+}
+
+func (s *site) optional(next privateHandler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		token := session(r)
+		u, err := s.accounts.Session(r.Context(), token)
+		if errors.Is(err, account.ErrSession) {
+			next(w, r, account.User{}, page{})
+			return
+		}
+		if err != nil {
+			internalError(w)
+			return
+		}
+		next(w, r, u, page{Username: u.Username, CSRF: csrf(token), Origin: s.origin(r)})
+	}
 }
