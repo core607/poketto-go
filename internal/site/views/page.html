@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>{{if eq .Page "register"}}注册{{else if eq .Page "login"}}登录{{else if eq .Page "home"}}我的笔记{{else if eq .Page "history"}}版本历史{{else if eq .Page "edit"}}{{if .Note.ID}}编辑笔记{{else}}新建笔记{{end}}{{else if eq .Page "community"}}{{.Title}}{{if .World}}的个人世界{{end}}{{else if eq .Page "steam"}}游戏展柜{{else if eq .Page "agents"}}连接我的 AI{{else if eq .Page "personal"}}我的相册{{else}}Poketto{{end}} · Poketto</title>
+  <title>{{if eq .Page "register"}}注册{{else if eq .Page "login"}}登录{{else if eq .Page "home"}}我的笔记{{else if eq .Page "history"}}版本历史{{else if eq .Page "edit"}}{{if .Note.ID}}编辑笔记{{else}}新建笔记{{end}}{{else if eq .Page "community"}}{{.Title}}{{if .World}}的名片{{end}}{{else if eq .Page "steam"}}游戏展柜{{else if eq .Page "agents"}}连接我的 AI{{else if eq .Page "personal"}}我的相册{{else}}Poketto{{end}} · Poketto</title>
   <link rel="stylesheet" href="/static/notebook.css">
   <link rel="stylesheet" href="/static/community.css">
   <link rel="stylesheet" href="/static/steam.css">
   <link rel="stylesheet" href="/static/personal.css">
   <link rel="stylesheet" href="/static/agents.css">
+  {{if eq .Nav "profile"}}<script defer src="/static/card.js"></script>{{end}}
 </head>
 <body>
   <a class="skip" href="#main">跳到主要内容</a>
@@ -18,7 +19,7 @@
   {{else if eq .Page "community"}}
     {{if .World}}
       <div class="world-shell">
-        <header class="world-bar" aria-label="个人世界导航">
+        <header class="world-bar" aria-label="名片导航">
           <a class="world-brand" href="/discover">
             {{template "brand-mark-small"}}
             <span>Poketto</span>
@@ -83,24 +84,19 @@
           <a class="nav-item" href="/discover" {{if eq .Nav "discover"}}aria-current="page"{{end}}>
             {{template "icon-discover"}}<span>发现</span>
           </a>
-          <a class="nav-item" href="/profile" {{if eq .Nav "profile"}}aria-current="page"{{end}}>
+          <a class="nav-item" href="/u/{{.Username}}" {{if eq .Nav "profile"}}aria-current="page"{{end}}>
             {{template "icon-profile"}}<span>我的主页</span>
           </a>
-          {{if .Username}}
-            <a class="nav-item" href="/world/{{.Username}}">
-              {{template "icon-world"}}<span>个人世界</span>
-            </a>
-          {{end}}
         </div>
       </nav>
       {{if .Username}}
         <div class="account">
-          <div class="account-name">
+          <a class="account-name" href="/u/{{.Username}}" aria-label="{{.Username}} 的主页">
             <span class="account-badge" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8.6" r="3.2"/><path d="M5.8 19v-.7a4.7 4.7 0 0 1 4.7-4.7h3a4.7 4.7 0 0 1 4.7 4.7v.7" stroke-linecap="round"/></svg>
             </span>
             <span>{{.Username}}</span>
-          </div>
+          </a>
           <form action="/logout" method="post">
             <input type="hidden" name="csrf" value="{{.CSRF}}">
             <button class="sign-out" type="submit">退出登录</button>

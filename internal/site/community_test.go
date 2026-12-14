@@ -3,6 +3,7 @@ package site_test
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"html"
 	"image"
@@ -34,7 +35,7 @@ func TestCommunityPublishingWorkflow(t *testing.T) {
 	includes(t, guest.get(t, "/discover?feed=following", http.StatusOK).body, "登录后查看关注动态")
 	guest.get(t, "/u/Alice", http.StatusNotFound)
 	guest.get(t, "/world/Alice", http.StatusNotFound)
-	requireRedirect(t, alice.get(t, "/world/Alice", http.StatusSeeOther), "/profile?setup=world#world-settings")
+	requireRedirect(t, alice.get(t, "/world/Alice", http.StatusSeeOther), "/profile/card")
 	requireRedirect(t, guest.get(t, "/saved", http.StatusSeeOther), "/login")
 
 	var imageData bytes.Buffer
@@ -73,13 +74,17 @@ func TestCommunityPublishingWorkflow(t *testing.T) {
 	includes(t, guest.get(t, "/discover", http.StatusOK).body, html.EscapeString(title))
 	guest.get(t, "/world/Alice", http.StatusNotFound)
 
-	profileFields := formFields(t, alice.get(t, "/profile", http.StatusOK).body, "csrf")
+	profileFields := formFields(t, alice.get(t, "/profile", http.StatusOK).body, "csrf", "revision")
 	profileFields.Set("name", "Alice's Lantern")
-	profileFields.Set("world_enabled", "1")
+	profileFields.Set("selection", "all")
 	profileFields.Set("world_intro", strings.Repeat("松", 1020)+"<a href=\"https://invalid.example/\">safe</a>")
 	profileFields.Set("theme", "night")
 	profileFields.Set("order", "writing")
-	requireRedirect(t, alice.form(t, "/profile", profileFields, http.StatusSeeOther), "/profile?result=saved")
+	requireRedirect(t, alice.form(t, "/profile", profileFields, http.StatusSeeOther), "/u/Alice?result=saved")
+	guest.get(t, "/world/Alice", http.StatusNotFound)
+	enable := formFields(t, alice.get(t, "/profile/card", 200).body, "csrf", "revision")
+	enable.Set("sharing", "share")
+	requireRedirect(t, alice.form(t, "/profile/card", enable, 303), "/profile/card")
 	world := guest.get(t, "/world/Alice", http.StatusOK)
 	includes(t, world.body, "world-shell", "theme-night", html.EscapeString(profileFields.Get("world_intro")), postPath)
 	excludes(t, world.body, "<a href=\"https://invalid.example/\">safe</a>")
@@ -164,4 +169,130 @@ func communityRedirectPath(t *testing.T, r response) string {
 		t.Fatal("expected a local redirect")
 	}
 	return location.Path
+}
+
+func TestProfileCardPrivacyAndSharing(t *testing.T) {
+	owner, guest := agentBrowser(t)
+	mine := owner.get(t, "/u/Writer", 200)
+	includes(t, mine.body, "编辑主页", "分享名片", `href="/profile/card"`, `href="/u/Writer"`)
+	excludes(t, mine.body, "个人世界", "/world/Writer", "world_intro")
+	guest.get(t, "/u/Writer", 404)
+	guest.get(t, "/world/Writer", 404)
+	requireRedirect(t, guest.get(t, "/profile/card", 303), "/login")
+	preview := owner.get(t, "/profile/card", 200)
+	includes(t, preview.body, "theme-fern", "让 AI 设计", "公开名片")
+	guest.get(t, "/world/Writer", 404)
+	share := formFields(t, preview.body, "csrf", "revision")
+	share.Set("sharing", "share")
+	owner.form(t, "/profile/card", url.Values{"sharing": {"share"}}, 403)
+	guest.form(t, "/profile/card", share, 401)
+	share.Set("username", "AnotherOwner")
+	requireRedirect(t, owner.form(t, "/profile/card", share, 303), "/profile/card")
+	includes(t, owner.get(t, "/profile/card", 200).body, owner.base+"/world/Writer")
+	public := guest.get(t, "/world/Writer", 200)
+	includes(t, public.body, "world-shell", "theme-fern", "Writer")
+	excludes(t, public.body, "停止分享", "/profile/card", "card.js")
+	standard := guest.get(t, "/u/Writer", 200)
+	includes(t, standard.body, "位关注者")
+	excludes(t, standard.body, "world-shell", "theme-fern", "编辑主页", "分享名片", "card.js")
+	owner.form(t, "/profile/card", share, 409)
+	oldStop := formFields(t, owner.get(t, "/profile/card", 200).body, "csrf", "revision")
+	oldStop.Set("sharing", "stop")
+	edit := formFields(t, owner.get(t, "/profile", 200).body, "csrf", "revision")
+	edit.Set("selection", "all")
+	edit.Set("name", "Public name")
+	edit.Set("world_intro", "A custom intro")
+	edit.Set("theme", "peach")
+	owner.form(t, "/profile", edit, 303)
+	owner.form(t, "/profile", edit, 409)
+	owner.form(t, "/profile/card", oldStop, 409)
+	includes(t, guest.get(t, "/world/Writer", 200).body, "theme-peach", "A custom intro")
+	excludes(t, guest.get(t, "/u/Writer", 200).body, "A custom intro", "theme-peach")
+	stop := formFields(t, owner.get(t, "/profile/card", 200).body, "csrf", "revision")
+	stop.Set("sharing", "stop")
+	requireRedirect(t, owner.form(t, "/profile/card", stop, 303), "/u/Writer?result=stopped")
+	guest.get(t, "/world/Writer", 404)
+	includes(t, guest.get(t, "/u/Writer", 200).body, "Public name")
+	owner.form(t, "/profile/card", share, 409)
+	guest.get(t, "/world/Writer", 404)
+}
+
+func TestCardShareFromPreviewDialog(t *testing.T) {
+	owner, guest := agentBrowser(t)
+	preview := owner.get(t, "/profile/card", 200)
+	includes(t, preview.body, `action="/profile/card"`, `src="/static/card.js"`)
+	includes(t, preview.header.Get("Content-Security-Policy"), "script-src 'self'", "connect-src 'self'")
+	owner.get(t, "/static/card.js", 200)
+	form := formFields(t, preview.body, "csrf", "revision", "sharing")
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, owner.base+"/profile/card", strings.NewReader(form.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", owner.base)
+	req.Header.Set("Accept", "application/json")
+	res, err := owner.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var card struct{ URL, Revision string }
+	if res.StatusCode != 200 || json.NewDecoder(res.Body).Decode(&card) != nil ||
+		card.URL != owner.base+"/world/Writer" || card.Revision != "1" {
+		t.Fatalf("unexpected sharing response: %d, %+v", res.StatusCode, card)
+	}
+	public := guest.get(t, "/world/Writer", 200)
+	excludes(t, public.header.Get("Content-Security-Policy"), "script-src", "connect-src")
+	form.Set("revision", card.Revision)
+	form.Set("sharing", "stop")
+	owner.form(t, "/profile/card", form, 303)
+	guest.get(t, "/world/Writer", 404)
+}
+
+func TestCardOnlyFeaturesSelectedOriginals(t *testing.T) {
+	owner, guest := agentBrowser(t)
+	publish := func(who *browser, title string) string {
+		form := formFields(t, who.get(t, "/new", 200).body, "csrf")
+		form.Set("title", title)
+		path := communityRedirectPath(t, who.save(t, form, nil, 303))
+		preview := "/publish/" + strings.TrimPrefix(path, "/notes/")
+		confirm := formFields(t, who.get(t, preview, 200).body, "csrf", "revision", "version")
+		return strings.TrimPrefix(communityRedirectPath(t, who.form(t, preview, confirm, 303)), "/p/")
+	}
+	first, second := publish(owner, "Ferns"), publish(owner, "Willows")
+	other := newBrowser(t, owner.base)
+	other.authenticate(t, "/register", "Another")
+	foreign := publish(other, "Different author")
+	form := formFields(t, owner.get(t, "/profile", 200).body, "csrf", "revision")
+	form.Set("selection", "selected")
+	form.Set("pick", foreign)
+	owner.form(t, "/profile", form, 422)
+	form["pick"] = []string{first, first}
+	owner.form(t, "/profile", form, 422)
+	form["pick"] = []string{first, second}
+	owner.form(t, "/profile", form, 303)
+	share := formFields(t, owner.get(t, "/profile/card", 200).body, "csrf", "revision")
+	share.Set("sharing", "share")
+	owner.form(t, "/profile/card", share, 303)
+	publish(owner, "Later work")
+	standard := guest.get(t, "/u/Writer", 200).body
+	includes(t, standard, "Later work", "Ferns", "Willows")
+	for _, card := range []string{owner.get(t, "/profile/card", 200).body, guest.get(t, "/world/Writer", 200).body} {
+		includes(t, card, "Ferns", "Willows")
+		excludes(t, card, "Different author", "Later work")
+		if strings.Index(card, "Ferns") > strings.Index(card, "Willows") {
+			t.Fatal("selection order was lost")
+		}
+	}
+	withdraw := formFields(t, owner.get(t, "/p/"+first, 200).body, "csrf", "version")
+	owner.form(t, "/p/"+first+"/unpublish", withdraw, 303)
+	excludes(t, guest.get(t, "/world/Writer", 200).body, "Ferns")
+	empty := formFields(t, owner.get(t, "/profile", 200).body, "csrf", "revision")
+	empty.Set("selection", "selected")
+	owner.form(t, "/profile", empty, 303)
+	excludes(t, guest.get(t, "/world/Writer", 200).body, "Willows", "Later work")
+	auto := formFields(t, owner.get(t, "/profile", 200).body, "csrf", "revision")
+	auto.Set("selection", "all")
+	owner.form(t, "/profile", auto, 303)
+	includes(t, guest.get(t, "/world/Writer", 200).body, "Willows", "Later work")
 }

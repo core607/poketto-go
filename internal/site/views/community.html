@@ -4,6 +4,7 @@
     {{template "alerts" .}}
     {{if eq $c.Surface "feed"}}{{template "community-feed" .}}{{end}}
     {{if eq $c.Surface "profile"}}{{template "community-profile" .}}{{end}}
+    {{if eq $c.Surface "share"}}{{template "card-share" .}}{{end}}
     {{if eq $c.Surface "world"}}{{template "community-world" .}}{{end}}
     {{if eq $c.Surface "profile-editor"}}{{template "community-profile-editor" .}}{{end}}
     {{if eq $c.Surface "post"}}{{template "community-post" .}}{{end}}
@@ -63,7 +64,8 @@
     </div>
     <div class="community-actions">
       {{if $c.Own}}
-        <a class="button button-secondary" href="/profile">编辑公开资料</a>
+        <a class="button button-secondary" href="/profile">编辑主页</a>
+        <a class="button button-primary" href="/profile/card" data-card-open>{{template "icon-world"}}分享名片</a>
       {{else if $c.Viewer}}
         <form method="post" action="/u/{{$c.Profile.Username}}/follow">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -71,7 +73,6 @@
           <button type="submit" class="button {{if $c.Profile.Followed}}button-secondary{{else}}button-primary{{end}}">{{if $c.Profile.Followed}}取消关注{{else}}关注{{end}}</button>
         </form>
       {{end}}
-      {{if $c.Profile.WorldEnabled}}<a class="button button-secondary" href="/world/{{$c.Profile.Username}}">访问个人世界</a>{{end}}
     </div>
   </header>
   <h2 class="community-section-title">公开作品与转发</h2>
@@ -86,7 +87,7 @@
     <header class="community-world-hero">
       <div>
         <p class="community-handle">@{{$c.Profile.Username}}</p>
-        <h1>{{$c.Profile.DisplayName}}的个人世界</h1>
+        <h1>{{$c.Profile.DisplayName}}</h1>
         {{if $c.Profile.WorldIntro}}<p class="community-text">{{$c.Profile.WorldIntro}}</p>{{else if $c.Profile.Bio}}<p class="community-text">{{$c.Profile.Bio}}</p>{{end}}
       </div>
       <svg viewBox="0 0 360 220" class="world-landscape" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -97,62 +98,126 @@
       </svg>
       <a class="button button-secondary" href="/u/{{$c.Profile.Username}}">社区主页</a>
     </header>
-    <h2 class="community-section-title">公开作品</h2>
-    {{if $c.Posts}}{{template "community-cards" .}}{{else}}<div class="community-empty"><p>这里暂无可展示的作品。</p></div>{{end}}
+    {{if $c.Posts}}
+      <h2 class="community-section-title">{{if $c.Profile.Manual}}精选作品{{else}}公开作品{{end}}</h2>
+      {{template "community-cards" .}}
+    {{end}}
     {{template "community-pagination" $c}}
   </div>
+{{end}}
+
+{{define "card-share"}}
+  {{$c := .Community}}
+  <section id="card-share" aria-labelledby="card-heading">
+    <header class="card-heading">
+      <h2 id="card-heading">分享名片</h2>
+      <a class="card-close" href="/u/{{.Username}}" aria-label="关闭预览">×</a>
+    </header>
+    <div class="card-preview">
+      {{template "community-world" .}}
+      {{if $c.More}}<p class="community-meta">这里预览第一页，打开名片可翻页。</p>{{end}}
+    </div>
+    <div class="card-controls">
+      <div class="card-tools">
+        <a href="/profile?card=1#card-design">调整名片</a>
+        {{if $c.HasDraft}}<a href="/profile?draft=1">查看 AI 草稿</a>{{end}}
+        <details>
+          <summary>让 AI 设计</summary>
+          <p>把这句话发给你连接的 AI，收到草稿后再决定是否使用。</p>
+          <blockquote>帮我设计一张以游戏展柜为主的名片，写一段简短的介绍，先保存为草稿。</blockquote>
+          <a href="/agents#card-help">连接 AI 或调整权限</a>
+        </details>
+      </div>
+      <p class="community-meta">{{if $c.Profile.Manual}}名片只展示手动选择的作品。{{else}}名片自动展示你现在和以后发布的作品。{{end}}社区主页仍可查看全部公开动态。</p>
+      {{if $c.Local}}<p class="card-local">当前为本机预览，链接只能在这台电脑上打开。</p>{{end}}
+      <form action="/profile/card" method="post" class="card-start" {{if $c.Profile.WorldEnabled}}hidden{{end}}>
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="revision" value="{{$c.Profile.Revision}}">
+        <input type="hidden" name="sharing" value="share">
+        <p>确认后，能访问本站的人可通过链接查看名片和社区主页。</p>
+        <button class="button button-primary" type="submit">公开名片，获取链接</button>
+      </form>
+      <div class="card-ready" {{if not $c.Profile.WorldEnabled}}hidden{{end}}>
+        <div class="card-link">
+          <input aria-label="名片链接" type="text" readonly value="{{if $c.Profile.WorldEnabled}}{{.Origin}}/world/{{.Username}}{{end}}">
+          <button type="button" class="button button-primary" data-card-copy hidden>复制链接</button>
+        </div>
+        <div class="card-tools">
+          <a href="/world/{{.Username}}" target="_blank" rel="noopener">打开名片 ↗</a>
+          <form action="/profile/card" method="post" class="card-stop">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="revision" value="{{$c.Profile.Revision}}">
+            <input type="hidden" name="sharing" value="stop">
+            <button type="submit" class="community-inline-action">停止分享</button>
+          </form>
+        </div>
+      </div>
+      <p class="card-feedback" role="status"></p>
+    </div>
+  </section>
 {{end}}
 
 {{define "community-profile-editor"}}
   {{$c := .Community}}
   <header class="community-heading">
-    <div><h1>编辑公开资料</h1><p>公开资料、个人世界和私人笔记分别管理。</p></div>
-    <a class="button button-secondary" href="/u/{{$c.Profile.Username}}">查看社区主页</a>
+    <div><h1>编辑主页</h1><p>名称和简介会显示在社区主页上。名片可以有自己的样子。</p></div>
+    <a class="button button-secondary" href="/u/{{.Username}}">返回我的主页</a>
   </header>
-  {{if and $c.Profile.WorldEnabled (not $c.ViewingDraft) (not .Error)}}
-    <div class="community-share field"><label for="world-url">分享我的个人世界</label>
-      <input readonly id="world-url" type="text" value="{{.Origin}}/world/{{.Username}}">
-      <a href="/world/{{.Username}}">打开分享页 →</a>
-    </div>
-  {{end}}
   {{if $c.HasDraft}}
     {{if $c.ViewingDraft}}
-      <p class="community-draft">正在预览私人资料草稿。只有提交下面的表单才会更新公开页面。 <a href="/profile">查看线上版本</a></p>
+      <p class="community-draft">正在查看 AI 草稿。请确认下方内容，保存后才会更新。 <a href="/profile">返回当前设置</a></p>
     {{else}}
-      <p class="community-draft">有一份仅你可见的资料草稿。 <a href="/profile?draft=1">载入草稿</a></p>
+      <p class="community-draft">AI 为你准备了一份草稿。 <a href="/profile?draft=1">查看并编辑</a></p>
     {{end}}
   {{end}}
   <form class="paper community-form fields" action="/profile" method="post">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <div class="field"><label for="community-name">显示名称</label><input id="community-name" name="name" maxlength="120" value="{{$c.Profile.DisplayName}}"></div>
-    <div class="field"><label for="community-bio">公开简介</label><textarea id="community-bio" name="bio" rows="4" maxlength="800">
-{{$c.Profile.Bio}}</textarea><small>最长 400 字，显示在你的社区主页。</small></div>
-    <fieldset class="community-fieldset">
-      <legend id="world-settings">个人世界</legend>
-      <label class="community-check"><input type="checkbox" name="world_enabled" value="1" {{if $c.Profile.WorldEnabled}}checked{{end}}>开放独立的个人世界页面</label>
-      <p class="community-meta">开放后，访客会看到下方介绍和你的公开作品。请仅填写愿意公开的信息。</p>
-      <div class="field"><label for="community-intro">世界介绍</label><textarea id="community-intro" name="world_intro" rows="5" maxlength="2400">
-{{$c.Profile.WorldIntro}}</textarea><small>最长 1200 字。</small></div>
-      <div class="community-field-row">
-        <div class="field">
-          <label for="community-theme">配色</label>
-          <select id="community-theme" name="theme">
-            <option value="fern" {{if eq $c.Profile.WorldTheme "fern"}}selected{{end}}>松绿</option>
-            <option value="peach" {{if eq $c.Profile.WorldTheme "peach"}}selected{{end}}>暖杏</option>
-            <option value="night" {{if eq $c.Profile.WorldTheme "night"}}selected{{end}}>夜蓝</option>
-          </select>
+    <input type="hidden" name="revision" value="{{$c.Profile.Revision}}">
+    <div class="field"><label for="community-name">显示名称</label><input id="community-name" name="name" maxlength="60" value="{{$c.Profile.DisplayName}}"></div>
+    <div class="field"><label for="community-bio">公开简介</label><textarea id="community-bio" name="bio" rows="3" maxlength="400">
+{{$c.Profile.Bio}}</textarea></div>
+    <details class="card-design" id="card-design" {{if or $c.ViewingDraft $c.Design}}open{{end}}>
+      <summary>自定义名片</summary>
+      <div class="fields">
+        <p class="community-meta">不设置也能分享。{{if $c.Profile.WorldEnabled}}这张名片已公开，保存会同步更新分享页。{{else}}保存后，回到主页点「分享名片」就能预览并决定是否公开。{{end}}</p>
+        <div class="field"><label for="card-intro">名片介绍</label><textarea id="card-intro" name="world_intro" rows="4" maxlength="1200" placeholder="留空时使用公开简介">
+{{$c.Profile.WorldIntro}}</textarea></div>
+        <div class="community-field-row">
+          <div class="field">
+            <label for="card-theme">配色</label>
+            <select id="card-theme" name="theme">
+              <option value="fern" {{if eq $c.Profile.WorldTheme "fern"}}selected{{end}}>松绿</option>
+              <option value="peach" {{if eq $c.Profile.WorldTheme "peach"}}selected{{end}}>暖杏</option>
+              <option value="night" {{if eq $c.Profile.WorldTheme "night"}}selected{{end}}>夜蓝</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="card-order">自动排列</label>
+            <select id="card-order" name="order">
+              <option value="recent" {{if eq $c.Profile.WorldOrder "recent"}}selected{{end}}>最新优先</option>
+              <option value="writing" {{if eq $c.Profile.WorldOrder "writing"}}selected{{end}}>笔记优先</option>
+              <option value="games" {{if eq $c.Profile.WorldOrder "games"}}selected{{end}}>游戏展柜优先</option>
+            </select>
+          </div>
         </div>
-        <div class="field">
-          <label for="community-order">作品顺序</label>
-          <select id="community-order" name="order">
-            <option value="recent" {{if eq $c.Profile.WorldOrder "recent"}}selected{{end}}>最新优先</option>
-            <option value="writing" {{if eq $c.Profile.WorldOrder "writing"}}selected{{end}}>笔记优先</option>
-            <option value="games" {{if eq $c.Profile.WorldOrder "games"}}selected{{end}}>游戏展柜优先</option>
-          </select>
-        </div>
+        <fieldset class="community-fieldset">
+          <legend>名片上的作品</legend>
+          <label class="community-check"><input type="radio" name="selection" value="all" {{if not $c.Profile.Manual}}checked{{end}}>自动展示我发布的全部作品</label>
+          <label class="community-check"><input type="radio" name="selection" value="selected" {{if $c.Profile.Manual}}checked{{end}}>自己挑选和排序</label>
+          <div class="card-picks">
+            <small>只展示勾选的作品。不选作品时，名片只显示个人介绍。</small>
+            <ul>
+              {{range $c.Choices}}
+                <li><label><input type="checkbox" name="pick" value="{{.ID}}" {{if .Selected}}checked{{end}}> {{.Title}}</label>
+                  <span><button type="button" data-move="up" aria-label="上移《{{.Title}}》" hidden>↑</button><button type="button" data-move="down" aria-label="下移《{{.Title}}》" hidden>↓</button></span>
+                </li>
+              {{end}}
+            </ul>
+          </div>
+        </fieldset>
       </div>
-    </fieldset>
-    <div><button class="button button-primary" type="submit">更新公开资料</button></div>
+    </details>
+    <div><button class="button button-primary" type="submit">{{if $c.ViewingDraft}}采用草稿并保存{{else}}保存主页{{end}}</button></div>
   </form>
 {{end}}
 
@@ -166,7 +231,7 @@
           <div class="community-card-kind">{{if eq .Kind "showcase"}}游戏展柜{{else}}公开笔记{{end}}</div>
           <h2><a href="/p/{{.ID}}">{{.Title}}</a></h2>
           {{if .Body}}<p class="community-excerpt">{{.Body}}</p>{{end}}
-          {{if and .Games $.World}}{{template "game-shelf" .Games}}{{else if .Games}}<p class="community-excerpt">{{range $i, $game := .Games}}{{if lt $i 3}}{{if $i}} · {{end}}{{$game.Name}}{{end}}{{end}}</p>{{end}}
+          {{if and .Games (or $.World (eq $c.Surface "share"))}}{{template "game-shelf" .Games}}{{else if .Games}}<p class="community-excerpt">{{range $i, $game := .Games}}{{if lt $i 3}}{{if $i}} · {{end}}{{$game.Name}}{{end}}{{end}}</p>{{end}}
           <div class="community-card-footer">
             <p class="community-meta"><a href="/u/{{.Username}}">{{.DisplayName}}</a><span aria-hidden="true"> · </span><time datetime="{{.PublishedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{date .PublishedAt}}</time>{{if .Attachments}}<span aria-hidden="true"> · </span>{{len .Attachments}} 张附图{{end}}</p>
             {{if eq $c.Feed "saved"}}

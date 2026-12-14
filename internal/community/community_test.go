@@ -13,6 +13,42 @@ import (
 	"github.com/core607/poketto-go/internal/testdb"
 )
 
+func TestExistingProfileSharingSurvivesUpgrade(t *testing.T) {
+	ctx, pool := testdb.Open(t)
+	users, err := account.New(ctx, pool, nil)
+	require(t, err)
+	_, err = pool.Exec(ctx, `CREATE TABLE poketto_profiles (
+		owner_id text PRIMARY KEY REFERENCES poketto_users(id), display_name text NOT NULL,
+		bio text NOT NULL, world_enabled boolean NOT NULL, world_intro text NOT NULL,
+		world_theme text NOT NULL, world_order text NOT NULL)`)
+	require(t, err)
+	for _, name := range []string{"Shared", "Hidden"} {
+		u, _, err := users.Register(ctx, name, "long-test-password")
+		require(t, err)
+		_, err = pool.Exec(ctx, `INSERT INTO poketto_profiles
+			VALUES($1,$2,'about',$3,'existing intro','night','games')`, u.ID, name, name == "Shared")
+		require(t, err)
+	}
+	store, err := community.New(ctx, pool)
+	require(t, err)
+	shared, err := store.Profile(ctx, "", "Shared")
+	require(t, err)
+	if !shared.WorldEnabled || shared.WorldIntro != "existing intro" || shared.WorldTheme != "night" ||
+		shared.WorldOrder != "games" || shared.Manual || shared.Revision != 1 {
+		t.Fatalf("previously shared profile changed: %+v", shared)
+	}
+	hidden, err := store.Profile(ctx, "", "Hidden")
+	require(t, err)
+	if hidden.WorldEnabled || hidden.WorldIntro != "" || hidden.WorldTheme != "" || hidden.WorldOrder != "" {
+		t.Fatal("previously disabled settings became visible to visitors")
+	}
+	owner, err := store.Profile(ctx, hidden.ID, hidden.Username)
+	require(t, err)
+	if owner.WorldIntro != "existing intro" || owner.Manual {
+		t.Fatal("owner lost the previous design")
+	}
+}
+
 func TestPublicationAndInteractions(t *testing.T) {
 	ctx, pool := testdb.Open(t)
 	users, err := account.New(ctx, pool, nil)
@@ -27,7 +63,7 @@ func TestPublicationAndInteractions(t *testing.T) {
 	store, err := community.New(ctx, pool)
 	require(t, err)
 
-	settings := community.ProfileSettings{WorldEnabled: true, WorldTheme: "night", WorldOrder: "games", WorldIntro: "Unpublished personal world"}
+	settings := community.ProfileSettings{WorldTheme: "night", WorldOrder: "games", WorldIntro: "Unpublished personal world"}
 	require(t, store.SaveProfileDraft(ctx, alice.ID, settings))
 	if _, err := store.Profile(ctx, "", alice.Username); !errors.Is(err, community.ErrNotFound) {
 		t.Fatalf("draft profile is publicly visible: %v", err)
@@ -57,10 +93,14 @@ func TestPublicationAndInteractions(t *testing.T) {
 	if profile.WorldEnabled || profile.WorldIntro != "" {
 		t.Fatalf("publication made owner draft public: %+v", profile)
 	}
-	if err := store.UpdateProfile(ctx, alice.ID, community.ProfileSettings{WorldTheme: "<script>"}); !errors.Is(err, community.ErrInvalid) {
+	if err := store.UpdateProfile(ctx, alice.ID, community.ProfileSettings{WorldTheme: "<script>"}, 0, nil); !errors.Is(err, community.ErrInvalid) {
 		t.Fatalf("UpdateProfile allowed arbitrary theme: %v", err)
 	}
-	require(t, store.UpdateProfile(ctx, alice.ID, settings))
+	if err := store.UpdateProfile(ctx, alice.ID, settings, 1, nil); !errors.Is(err, community.ErrConflict) {
+		t.Fatalf("a stale edit must not create a profile: %v", err)
+	}
+	require(t, store.UpdateProfile(ctx, alice.ID, settings, 0, nil))
+	require(t, store.SetCardSharing(ctx, alice.ID, 1, true))
 	profile, err = store.Profile(ctx, "", alice.Username)
 	require(t, err)
 	if !profile.WorldEnabled || profile.WorldIntro != settings.WorldIntro {

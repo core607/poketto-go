@@ -130,6 +130,10 @@ func New(ctx context.Context, pool *pgxpool.Pool, root string) (http.Handler, er
 	for _, name := range []string{"notebook", "community", "steam", "personal", "agents"} {
 		mux.HandleFunc("GET /static/"+name+".css", func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, views, "views/"+name+".css") })
 	}
+	mux.HandleFunc("GET /static/card.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		http.ServeFileFS(w, r, views, "views/card.js")
+	})
 	s.registerPersonal(mux)
 	s.registerSteam(mux)
 	s.registerCommunity(mux)
@@ -178,6 +182,10 @@ func render(w http.ResponseWriter, status int, p page) {
 	if err := pageTemplate.Execute(&buf, p); err != nil {
 		internalError(w)
 		return
+	}
+	if p.Nav == "profile" {
+		const header = "Content-Security-Policy"
+		w.Header().Set(header, w.Header().Get(header)+"; script-src 'self'; connect-src 'self'")
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)

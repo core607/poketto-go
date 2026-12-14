@@ -23,7 +23,7 @@
    <fieldset><legend>它能帮我做什么</legend>
     <label><input type="checkbox" name="read" checked>阅读我的私密笔记</label>
     <label><input type="checkbox" name="write">新建和修改笔记</label>
-    <label><input type="checkbox" name="profile">设计个人主页草稿</label>
+    <label><input type="checkbox" name="profile">设计主页和名片草稿</label>
     {{if $a.Link}}
     <input type="hidden" name="link" value="{{$a.Link}}">
     <label><input type="checkbox" name="steam">读取 Steam 游戏库、时长与成就{{if $a.Demo}}（示例）{{end}}</label>
@@ -47,7 +47,8 @@
    <label for="mcp-address">连接地址</label>
    <input id="mcp-address" type="text" value="{{$a.Origin}}/mcp" readonly>
    <p>本机地址仅适用于同一台电脑上的客户端。</p>
-   <h3>接好以后，试着说</h3>
+   <h3 id="card-help">接好以后，试着说</h3>
+   <blockquote>帮我写一张个人名片，选个适合的配色，先发草稿给我看看。</blockquote>
    <blockquote>根据我最近玩的游戏，挑三款布置展柜，先让我看看。</blockquote>
    <blockquote>把最近的笔记整理成周记，另存一篇。</blockquote>
    <p>需要新权限时，在下面的钥匙中勾选并保存即可。</p>
@@ -63,7 +64,7 @@
      <fieldset><legend>调整权限</legend>
       <label><input type="checkbox" name="read" {{if .Read}}checked{{end}}>阅读我的私密笔记</label>
       <label><input type="checkbox" name="write" {{if .Write}}checked{{end}}>新建和修改笔记</label>
-      <label><input type="checkbox" name="profile" {{if .Profile}}checked{{end}}>设计个人主页草稿</label>
+      <label><input type="checkbox" name="profile" {{if .Profile}}checked{{end}}>设计主页和名片草稿</label>
       {{if $a.Link}}
       <input type="hidden" name="link" value="{{$a.Link}}">
       <label><input type="checkbox" name="steam" {{if eq .SteamID $a.Link}}checked{{end}}>读取 Steam 游戏库、时长与成就{{if $a.Demo}}（示例）{{end}}</label>

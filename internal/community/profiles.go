@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type ProfileSettings struct {
 	DisplayName, Bio string
-	WorldEnabled     bool
 	WorldIntro       string
 	WorldTheme       string
 	WorldOrder       string
@@ -17,6 +18,9 @@ type ProfileSettings struct {
 type Profile struct {
 	ID, Username string
 	ProfileSettings
+	WorldEnabled         bool
+	Revision             int64
+	Manual               bool
 	Followers, Following int
 	Followed             bool
 }
@@ -45,7 +49,7 @@ func (s *Store) Profile(ctx context.Context, viewerID, username string) (Profile
 	var p Profile
 	err := s.pool.QueryRow(ctx, `
 		SELECT u.id,u.username,COALESCE(NULLIF(pr.display_name,''),u.username),COALESCE(pr.bio,''),
-		       COALESCE(pr.world_enabled,false),COALESCE(pr.world_intro,''),
+		       COALESCE(pr.revision,0), pr.card_picks IS NOT NULL, COALESCE(pr.world_enabled,false),COALESCE(pr.world_intro,''),
 		       COALESCE(pr.world_theme,'fern'),COALESCE(pr.world_order,'recent'),
 		       (SELECT count(*) FROM poketto_follows f WHERE f.target_id=u.id),
 		       (SELECT count(*) FROM poketto_follows f WHERE f.follower_id=u.id),
@@ -59,32 +63,105 @@ func (s *Store) Profile(ctx context.Context, viewerID, username string) (Profile
 			OR EXISTS(SELECT 1 FROM poketto_comments c JOIN poketto_public_posts p ON p.id=c.post_id
 			          WHERE c.author_id=u.id AND p.active)
 		)`, viewerID, username).Scan(&p.ID, &p.Username, &p.DisplayName, &p.Bio,
-		&p.WorldEnabled, &p.WorldIntro, &p.WorldTheme, &p.WorldOrder, &p.Followers, &p.Following, &p.Followed)
+		&p.Revision, &p.Manual, &p.WorldEnabled, &p.WorldIntro, &p.WorldTheme, &p.WorldOrder, &p.Followers, &p.Following, &p.Followed)
 	if !p.WorldEnabled && p.ID != viewerID {
 		p.WorldIntro, p.WorldTheme, p.WorldOrder = "", "", ""
 	}
 	return p, rowError(err)
 }
 
-// UpdateProfile publishes these settings for the authenticated owner.
-func (s *Store) UpdateProfile(ctx context.Context, ownerID string, settings ProfileSettings) error {
-	if !isHex(ownerID, 32) {
+// CardChoice is an active original publication. The source note ID never
+// enters a card selection. Previously selected items come first, in order.
+type CardChoice struct {
+	ID, Title string
+	Selected  bool
+}
+
+func (s *Store) CardChoices(ctx context.Context, ownerID string) ([]CardChoice, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT p.id,p.title,array_position(pr.card_picks,p.id) IS NOT NULL
+		FROM poketto_public_posts p LEFT JOIN poketto_profiles pr ON pr.owner_id=p.owner_id
+		WHERE p.active AND p.owner_id=$1
+		ORDER BY array_position(pr.card_picks,p.id) NULLS LAST, p.published_at DESC, p.id`, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var choices []CardChoice
+	for rows.Next() {
+		var c CardChoice
+		if err := rows.Scan(&c.ID, &c.Title, &c.Selected); err != nil {
+			return nil, err
+		}
+		choices = append(choices, c)
+	}
+	return choices, rows.Err()
+}
+
+// UpdateProfile never enables a link. A nil selection follows public posts.
+// An explicit empty selection keeps even future public posts off the card.
+func (s *Store) UpdateProfile(ctx context.Context, ownerID string, settings ProfileSettings, expected int64, picks []string) error {
+	if !isHex(ownerID, 32) || expected < 0 {
 		return ErrInvalid
 	}
 	settings, err := normalizeProfile(settings)
 	if err != nil {
 		return err
 	}
-	_, err = s.pool.Exec(ctx, `
-		INSERT INTO poketto_profiles
-			(owner_id,display_name,bio,world_enabled,world_intro,world_theme,world_order)
-		VALUES($1,$2,$3,$4,$5,$6,$7)
-		ON CONFLICT(owner_id) DO UPDATE SET display_name=excluded.display_name,bio=excluded.bio,
-			world_enabled=excluded.world_enabled,world_intro=excluded.world_intro,
-			world_theme=excluded.world_theme,world_order=excluded.world_order`,
-		ownerID, settings.DisplayName, settings.Bio, settings.WorldEnabled, settings.WorldIntro,
-		settings.WorldTheme, settings.WorldOrder)
-	return err
+	if picks != nil {
+		var n int
+		err := s.pool.QueryRow(ctx, `
+			SELECT count(*) FROM poketto_public_posts
+			WHERE owner_id=$1 AND active AND id=ANY($2::text[])`, ownerID, picks).Scan(&n)
+		if err != nil {
+			return err
+		}
+		if n != len(picks) {
+			return ErrInvalid
+		}
+	}
+	if expected == 0 {
+		return profileChange(s.pool.Exec(ctx, `
+			INSERT INTO poketto_profiles
+				(owner_id,display_name,bio,world_enabled,world_intro,world_theme,world_order,card_picks)
+			VALUES($1,$2,$3,false,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,
+			ownerID, settings.DisplayName, settings.Bio, settings.WorldIntro, settings.WorldTheme, settings.WorldOrder, picks))
+	}
+	return profileChange(s.pool.Exec(ctx, `
+		UPDATE poketto_profiles SET display_name=$2,bio=$3,world_intro=$4,world_theme=$5,
+		       world_order=$6,card_picks=$7,revision=revision+1
+		WHERE owner_id=$1 AND revision=$8`,
+		ownerID, settings.DisplayName, settings.Bio, settings.WorldIntro, settings.WorldTheme, settings.WorldOrder, picks, expected))
+}
+
+// SetCardSharing binds the decision to the profile shown in the preview.
+// Sharing before the first edit uses the standard theme and public identity.
+func (s *Store) SetCardSharing(ctx context.Context, ownerID string, expected int64, share bool) error {
+	if !isHex(ownerID, 32) || expected < 0 {
+		return ErrInvalid
+	}
+	if expected == 0 {
+		if !share {
+			return ErrConflict
+		}
+		return profileChange(s.pool.Exec(ctx, `
+			INSERT INTO poketto_profiles
+				(owner_id,display_name,bio,world_enabled,world_intro,world_theme,world_order)
+			VALUES($1,'','',true,'','fern','recent') ON CONFLICT DO NOTHING`, ownerID))
+	}
+	return profileChange(s.pool.Exec(ctx, `
+		UPDATE poketto_profiles SET world_enabled=$3,revision=revision+1
+		WHERE owner_id=$1 AND revision=$2 AND world_enabled<>$3`, ownerID, expected, share))
+}
+
+func profileChange(tag pgconn.CommandTag, err error) error {
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrConflict
+	}
+	return nil
 }
 
 // SaveProfileDraft stores owner-only presentation settings. Publishing requires
