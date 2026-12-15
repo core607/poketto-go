@@ -125,6 +125,9 @@ export POKETTO_TEST_SANDCRAB_PROFILE=poketto
 export POKETTO_TEST_SANDCRAB_SENTINEL=$fixture/host-sentinel
 go test -count=1 -run '^TestNativeRelease$' -v ./internal/sandbox | tee "$staging/native.log"
 grep -q '^--- PASS: TestNativeRelease ' "$staging/native.log"
+if [[ -n ${POKETTO_TEST_SB_PATH:-} ]]; then
+  grep -q -- '--- PASS: TestNativeRelease/toolbox ' "$staging/native.log"
+fi
 if [[ -n ${POKETTO_TEST_DATABASE_URL:-} ]]; then
   go test -count=1 -run '^TestNativeAgentExecution$' -v ./internal/site | tee "$staging/site.log"
   grep -q '^--- PASS: TestNativeAgentExecution ' "$staging/site.log"

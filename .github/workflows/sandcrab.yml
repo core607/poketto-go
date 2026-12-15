@@ -1,9 +1,7 @@
 name: Sandcrab release integration
 
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -38,6 +36,7 @@ jobs:
           SHA256: ae875ccfeca301a9a8941bb1f1e24a717d54567a4eb1902735f5222b7899b981
         run: |
           set -euo pipefail
+          : "${POKETTO_TEST_DATABASE_URL:?Native MCP tests require PostgreSQL}"
           export POKETTO_TEST_SB_PATH="$RUNNER_TEMP/sb.py"
           curl --fail --silent --show-error --location --retry 3 --proto '=https' --proto-redir '=https' \
             --output "$POKETTO_TEST_SB_PATH" https://raw.githubusercontent.com/core607/sandcrab/5bd0aa9e76a224197451bdc16d679b961916e9c7/toolbox/sb.py
