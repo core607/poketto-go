@@ -1,6 +1,6 @@
 # Run a private development instance with its own PostgreSQL cluster.
 [CmdletBinding()]
-param([switch] $UseBuild)
+param([switch] $UseBuild, [switch] $GoOnly)
 
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
@@ -10,7 +10,28 @@ $cluster = Join-Path $dev 'pg'
 $passwordFile = Join-Path $dev 'pg.pw'
 $log = Join-Path $dev 'postgres.log'
 $started = $false
-$previous = $env:DATABASE_URL, $env:POKETTO_DATA_DIR, $env:POKETTO_ADDR
+$previous = $env:DATABASE_URL, $env:POKETTO_DATA_DIR, $env:POKETTO_ADDR, $env:POKETTO_WEB_URL
+$web = Join-Path $project 'web'
+$bundle = Join-Path $web '.next\standalone'
+$node = $null
+
+function Start-PokettoWeb {
+    $info = [Diagnostics.ProcessStartInfo]::new()
+    $info.FileName = (Get-Command node -CommandType Application | Select-Object -First 1).Source
+    $info.WorkingDirectory = $bundle
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.ArgumentList.Add('server.js')
+    $info.Environment.Clear()
+    foreach ($name in 'PATH', 'SYSTEMROOT', 'TEMP', 'TMP', 'USERPROFILE', 'LOCALAPPDATA') {
+        $info.Environment[$name] = [Environment]::GetEnvironmentVariable($name)
+    }
+    $info.Environment['HOSTNAME'] = '127.0.0.1'
+    $info.Environment['PORT'] = '3188'
+    $info.Environment['NODE_ENV'] = 'production'
+    $info.Environment['NEXT_TELEMETRY_DISABLED'] = '1'
+    return [Diagnostics.Process]::Start($info)
+}
 
 Push-Location -LiteralPath $project
 try {
@@ -20,6 +41,38 @@ try {
         if ($LASTEXITCODE) { throw 'Could not build Poketto.' }
     }
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Run without -UseBuild to build Poketto first.' }
+
+    $env:POKETTO_WEB_URL = $null
+    if (-not $GoOnly) {
+        if (-not $UseBuild) {
+            Push-Location -LiteralPath $web
+            try {
+                npm ci
+                if ($LASTEXITCODE) { throw 'Could not install the web dependencies.' }
+                npm run build
+                if ($LASTEXITCODE) { throw 'Could not build the community frontend.' }
+                Copy-Item -LiteralPath 'public' -Destination $bundle -Recurse -Force
+                Copy-Item -LiteralPath '.next\static' -Destination (Join-Path $bundle '.next') -Recurse -Force
+            } finally {
+                Pop-Location
+            }
+        }
+        if (-not (Test-Path -LiteralPath (Join-Path $bundle 'server.js') -PathType Leaf)) {
+            throw 'Missing web server. Run without -UseBuild to build the frontend.'
+        }
+        $node = Start-PokettoWeb
+        $env:POKETTO_WEB_URL = 'http://127.0.0.1:3188'
+        $ready = $false
+        for ($attempt = 0; $attempt -lt 40; $attempt++) {
+            Start-Sleep -Milliseconds 250
+            if ($node.HasExited) { throw 'Web server exited. Check port 3188.' }
+            try {
+                $response = Invoke-WebRequest "$env:POKETTO_WEB_URL/welcome" -NoProxy -TimeoutSec 2
+                if ($response.StatusCode -eq 200 -and -not $node.HasExited) { $ready = $true; break }
+            } catch { continue }
+        }
+        if (-not $ready) { throw 'Web server did not become ready.' }
+    }
 
     if (-not (Test-Path -LiteralPath $dev)) {
         New-Item -ItemType Directory -Path $dev | Out-Null
@@ -43,7 +96,11 @@ try {
     & $exe
     if ($LASTEXITCODE) { throw 'Poketto exited with an error.' }
 } finally {
-    $env:DATABASE_URL, $env:POKETTO_DATA_DIR, $env:POKETTO_ADDR = $previous
+    $env:DATABASE_URL, $env:POKETTO_DATA_DIR, $env:POKETTO_ADDR, $env:POKETTO_WEB_URL = $previous
+    if ($node -and -not $node.HasExited) {
+        $node.Kill()
+        $node.WaitForExit()
+    }
     Pop-Location
     if ($started) {
         pg_ctl -D $cluster -m fast -w stop

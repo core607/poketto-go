@@ -23,10 +23,11 @@ class QualityChecks(unittest.TestCase):
         self.assertEqual(ci["on"]["pull_request"], "")
         self.assertEqual(ci["on"]["push"], {"branches": ["main"]})
         jobs = ci["jobs"]
-        self.assertEqual(set(jobs), {"check", "native", "quality"})
+        self.assertEqual(set(jobs), {"check", "native", "web", "quality"})
         self.assertCountEqual(jobs["quality"]["needs"], set(jobs) - {"quality"})
         self.assertEqual(jobs["quality"]["if"], "always()")
         self.assertEqual(jobs["native"]["uses"], "./.github/workflows/sandcrab.yml")
+        self.assertEqual(jobs["web"]["uses"], "./.github/workflows/web.yml")
         native = workflow("sandcrab.yml")
         self.assertIn("workflow_call", native["on"])
         for job in [*jobs.values(), native["jobs"]["native-release"]]:
@@ -37,7 +38,7 @@ class QualityChecks(unittest.TestCase):
         for job in (jobs["check"], native["jobs"]["native-release"]):
             self.assertTrue(job["env"]["POKETTO_TEST_DATABASE_URL"])
         commands = "\n".join(step.get("run", "") for step in jobs["check"]["steps"])
-        for command in ("go run ./cmd/repocheck", "go vet ./...", "scripts/test_ci.py",
+        for command in ("go run ./cmd/repocheck", "go vet ./...", "scripts/test_ci.py", "scripts/test_web_ci.py", "scripts/deepseek_eval.py",
                         "go test -race", "python3 scripts/check_go_tests.py"):
             self.assertIn(command, commands)
 
