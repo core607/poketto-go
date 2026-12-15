@@ -14,7 +14,6 @@ import (
 	"regexp"
 	"slices"
 	"time"
-	"unicode/utf8"
 )
 
 const (
@@ -287,9 +286,8 @@ func (s session) capture(ctx context.Context, name string, limit int) ([]byte, e
 	if int64(len(content)) != res.ContentLength || res.Header.Get("ETag") != fmt.Sprintf(`"%x"`, sha256.Sum256(content)) {
 		return nil, errors.New("Sandcrab snapshot integrity check failed")
 	}
-	if !utf8.Valid(content) || bytes.Contains(content, []byte{0}) {
-		return nil, errors.New("captured file is not UTF-8 text")
-	}
+	// Integrity and limits apply equally to binary and text. The consumer
+	// validates image decoding or the Markdown/text encoding before use.
 	return content, nil
 }
 

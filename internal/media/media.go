@@ -148,7 +148,7 @@ func stage(tmp *os.File, r io.Reader) (string, error) {
 	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
 		return "", err
 	}
-	if _, err := validateImage(tmp); err != nil {
+	if _, err := ValidateImage(tmp); err != nil {
 		return "", err
 	}
 	if err := tmp.Sync(); err != nil {
@@ -298,7 +298,9 @@ func publishFile(dir *os.Root, tmpName, digest string) error {
 	return nil
 }
 
-func validateImage(rs io.ReadSeeker) (string, error) {
+// ValidateImage decodes a size-bounded input and checks pixel limits. Callers
+// limit bytes before validation. For GIFs only the first frame is decoded.
+func ValidateImage(rs io.ReadSeeker) (string, error) {
 	mime, err := sniffImageMIME(rs)
 	if err != nil {
 		return "", err

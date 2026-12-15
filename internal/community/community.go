@@ -39,10 +39,14 @@ CREATE TABLE IF NOT EXISTS poketto_profiles (
 	owner_id text PRIMARY KEY REFERENCES poketto_users(id) ON DELETE CASCADE,
 	display_name text NOT NULL, bio text NOT NULL,
 	world_enabled boolean NOT NULL, world_intro text NOT NULL,
-	world_theme text NOT NULL CHECK(world_theme IN ('fern','peach','night')),
+	world_theme text NOT NULL,
 	world_order text NOT NULL CHECK(world_order IN ('recent','writing','games'))
 );
+ALTER TABLE poketto_profiles DROP CONSTRAINT IF EXISTS poketto_profiles_world_theme_check;
+ALTER TABLE poketto_profiles ADD CONSTRAINT poketto_profiles_world_theme_check
+    CHECK(world_theme IN ('fern','peach','night','sea','tools','print'));
 ALTER TABLE poketto_profiles ADD COLUMN IF NOT EXISTS revision bigint NOT NULL DEFAULT 1;
+ALTER TABLE poketto_profiles ADD COLUMN IF NOT EXISTS public_theme text;
 ALTER TABLE poketto_profiles ADD COLUMN IF NOT EXISTS card_picks text[];
 CREATE TABLE IF NOT EXISTS poketto_profile_drafts (
 	owner_id text PRIMARY KEY REFERENCES poketto_users(id) ON DELETE CASCADE,
@@ -65,6 +69,13 @@ CREATE TABLE IF NOT EXISTS poketto_public_posts (
 	published_at timestamptz NOT NULL,
 	UNIQUE(owner_id, kind, source_id)
 );
+ALTER TABLE poketto_public_posts
+    ADD COLUMN IF NOT EXISTS format text NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS topic boolean NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS credit text NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS remix_of text NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS poketto_remixes ON poketto_public_posts(remix_of) WHERE active AND remix_of<>'';
 CREATE INDEX IF NOT EXISTS poketto_public_posts_feed ON poketto_public_posts(published_at DESC, id) WHERE active;
 CREATE INDEX IF NOT EXISTS poketto_public_posts_profile ON poketto_public_posts(owner_id, published_at DESC, id) WHERE active;
 CREATE TABLE IF NOT EXISTS poketto_follows (
@@ -72,6 +83,7 @@ CREATE TABLE IF NOT EXISTS poketto_follows (
 	target_id text NOT NULL REFERENCES poketto_users(id) ON DELETE CASCADE,
 	PRIMARY KEY(follower_id,target_id), CHECK(follower_id <> target_id)
 );
+ALTER TABLE poketto_follows ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT statement_timestamp();
 CREATE INDEX IF NOT EXISTS poketto_follows_target ON poketto_follows(target_id);
 CREATE TABLE IF NOT EXISTS poketto_comments (
 	id text PRIMARY KEY,
@@ -88,6 +100,18 @@ CREATE TABLE IF NOT EXISTS poketto_reposts (
 	PRIMARY KEY(user_id,post_id)
 );
 CREATE INDEX IF NOT EXISTS poketto_reposts_post ON poketto_reposts(post_id);
+CREATE TABLE IF NOT EXISTS poketto_likes (
+    user_id text NOT NULL REFERENCES poketto_users(id) ON DELETE CASCADE,
+    post_id text NOT NULL REFERENCES poketto_public_posts(id) ON DELETE CASCADE,
+    created_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    PRIMARY KEY (user_id,post_id)
+);
+CREATE INDEX IF NOT EXISTS poketto_likes_post ON poketto_likes(post_id);
+CREATE TABLE IF NOT EXISTS poketto_read_notices (
+    owner_id text NOT NULL REFERENCES poketto_users(id) ON DELETE CASCADE,
+    notice_id text NOT NULL,
+    PRIMARY KEY (owner_id,notice_id)
+);
 CREATE TABLE IF NOT EXISTS poketto_bookmarks (
 	user_id text NOT NULL REFERENCES poketto_users(id) ON DELETE CASCADE,
 	post_id text NOT NULL REFERENCES poketto_public_posts(id) ON DELETE CASCADE,

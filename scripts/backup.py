@@ -24,7 +24,7 @@ EXCLUDED_TABLES = ("poketto_sessions", "poketto_agent_keys", "poketto_steam_atte
 POKETTO_TABLES = frozenset({
     "poketto_users", *EXCLUDED_TABLES, "poketto_profiles", "poketto_profile_drafts",
     "poketto_public_posts", "poketto_follows", "poketto_comments", "poketto_reposts",
-    "poketto_bookmarks", "poketto_steam_links",
+    "poketto_bookmarks", "poketto_steam_links", "poketto_likes", "poketto_read_notices",
 })
 NS_FILTER = "n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%' AND n.nspname NOT LIKE 'pg_temp%'"
 O_BIN, O_NOFOLLOW = getattr(os, "O_BINARY", 0), getattr(os, "O_NOFOLLOW", 0)

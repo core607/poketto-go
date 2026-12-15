@@ -169,7 +169,7 @@ func TestRunLifecycle(t *testing.T) {
 		{name: "success", state: "succeeded", capture: true},
 		{name: "exit code", state: "failed"},
 		{name: "snapshot error discards the entire capture", state: "succeeded", snapshotFail: "notes/b.md", wantError: "invalid or oversized"},
-		{name: "binary snapshot discards the entire capture", state: "succeeded", invalidFile: []byte{0xff}, wantError: "not UTF-8 text"},
+		{name: "integrity checked snapshot preserves binary bytes", state: "succeeded", invalidFile: []byte{0xff, 0, 0x42}, capture: true},
 		{name: "oversized snapshot discards the entire capture", state: "succeeded", invalidFile: make([]byte, MaxFileBytes+1), wantError: "invalid or oversized"},
 		{name: "unconfirmed teardown discards capture", state: "succeeded", cleanupFails: true, wantError: "workspace teardown"},
 	} {
