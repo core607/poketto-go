@@ -18,10 +18,10 @@ git status --short --branch
 
 ## Evidence
 
-Use the commands in [CI](../../../.github/workflows/check.yml) for each affected surface. Supply an isolated PostgreSQL database through POKETTO_TEST_DATABASE_URL so integration tests actually run. Check formatting and vet before pushing. Reproduce storage behavior with a real Git executable. Linux CI owns the race detector. The [native release job](../../../.github/workflows/sandcrab.yml) verifies the sandbox and MCP path on a real Linux host. Recovery changes need an isolated backup and restore drill.
+Use the commands in [CI](../../../.github/workflows/check.yml) for each affected surface. Supply an isolated PostgreSQL database through POKETTO_TEST_DATABASE_URL so integration tests actually run. Check formatting and vet before pushing. Reproduce storage behavior with a real Git executable. Linux CI owns the race detector. The [native release job](../../../.github/workflows/sandcrab.yml) verifies the sandbox and MCP path on a real Linux host. For recovery changes run the [isolated restore drill](../../../README.md#verify) on the candidate.
 
-For user-visible changes, exercise the actual workflows in a real browser against the candidate. For auth and write changes, verify the persisted outcome and cross-account isolation. Record tests and unverified conditions in the PR. Keep secrets, machine-specific instructions and session data out of the tree.
+Follow [acceptance](../acceptance/SKILL.md) for changed behavior. For workflow changes, run `python3 scripts/test_ci.py` with PyYAML and inspect the actual job graph. Keep secrets, machine-specific instructions and session data out of the tree.
 
 ## Delivery
 
-Use the [repository rules](../../../AGENTS.md) for commits, reviews and merges. Diagnose and correct failing checks before pushing. Check CI and reviews on the actual PR head before merging. A pass on a previous revision is stale. Verify the final default branch commit and attribution. This repository has no production deployment.
+Use the [repository rules](../../../AGENTS.md) for commits, reviews and merges. Diagnose and correct failing checks before pushing. Check reviews and the `quality` result on the actual PR head before merging. A failed, cancelled, missing or skipped dependency blocks delivery. Separate scheduled drills and advisory reports never substitute for required evidence. A pass on a previous revision is stale. Verify the final default branch commit and attribution. This repository has no production deployment.
