@@ -2,13 +2,17 @@
 
 [English](architecture.md) · [产品原则](product.zh.md)
 
-[应用入口](../cmd/poketto/main.go)启动单个 HTTP 服务。[站点层](../internal/site/site.go)组装各存储模块和路由。浏览器通过[账号会话](../internal/account)访问，[MCP 入口](../internal/site/agents.go)使用[个人钥匙](../internal/agents)。两条路径都会先确定账号，再访问该账号的文件。
+浏览器统一访问 [Go 服务](../cmd/poketto/main.go)。配置 `POKETTO_WEB_URL` 后，[HTTP 网关](../internal/site/api.go)将页面和静态资源的读取请求转交给回环地址上的 [Next.js 渲染服务](../web/app)，转发时移除 Cookie、授权头和请求正文。未配置时使用旧版 [Go 模板](../internal/site/views)。
+
+[浏览器客户端](../web/lib/client.ts)调用同源 JSON API。Go 在写入时核验[会话](../internal/account)、请求来源和 CSRF 令牌，并直接处理媒体、Steam 回调和 [MCP 请求](../internal/site/agents.go)。MCP 通过可撤销的[个人钥匙](../internal/agents)逐项授权。两种接口都根据已认证的账号确定存储目录。
 
 | 用户操作 | 相关代码 | 持久化位置 |
 | --- | --- | --- |
-| 保存或恢复笔记 | [笔记界面](../internal/site/notebook.go)、[版本管理](../internal/notes)、[媒体](../internal/media) | 每个账号的本地 Git 历史引用磁盘上不可变的原图。 |
-| 发布、阅读或互动 | [发布流程](../internal/site/community_publish.go)、[社区](../internal/community) | PostgreSQL 存储作品快照、个人资料和互动记录。读取公开图片前要确认作品仍在发布且版本匹配。 |
-| 连接 Steam 或准备展柜 | [Steam](../internal/steam)、[展柜路由](../internal/site/steam.go) | PostgreSQL 存储当前连接、私有快照和选中的游戏。 |
-| 离线运行命令 | [MCP 工具](../internal/site/mcp.go)、[Sandcrab](../internal/sandbox) | 临时运行环境用完即销毁。明确选中的结果可通过笔记模块保存为私稿。 |
+| 保存或恢复笔记 | [笔记 API](../internal/site/api_notes.go)、[版本管理](../internal/notes)、[媒体](../internal/media) | 每个账号的本地 Git 历史引用磁盘上不可变的原图。 |
+| 发布、阅读或互动 | [社区 API](../internal/site/api_community.go)、[社区](../internal/community) | PostgreSQL 存储作品快照、个人资料和互动记录。读取公开图片前要确认作品仍在发布且版本匹配。 |
+| 连接 Steam 或准备展柜 | [Steam](../internal/steam)、[展柜路由](../internal/site/api_steam.go) | PostgreSQL 存储当前连接、私有快照和选中的游戏。 |
+| 离线运行命令 | [MCP 执行](../internal/site/mcp_exec.go)、[Sandcrab](../internal/sandbox) | 临时运行环境用完即销毁。明确选中的结果可通过笔记模块保存为私稿。 |
+
+[编辑器](../web/components/Editor.tsx)可以在当前标签页暂存未保存的文字，服务端保存成功后才产生私稿版本。[内置抽签器](../web/components/public/Reader.tsx)在读者浏览器中抽取结果。读者确认使用自己的游戏库后，页面仅获取本次使用的游戏编号和名称。
 
 PostgreSQL 还保存账号、会话和钥匙摘要。恢复时须按照[试点指南](deployment.zh.md)使用配套的数据库与数据目录。[设计决策](../notes/README.md)记录了各模块的信任边界和取舍。

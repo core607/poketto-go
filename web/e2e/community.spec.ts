@@ -1,0 +1,469 @@
+import { randomBytes } from "node:crypto";
+import {
+  test,
+  expect,
+  type APIRequestContext,
+  type Page,
+} from "@playwright/test";
+
+test.beforeEach(async ({ context, baseURL }) => {
+  await context.route("**/*", (route) => {
+    const target = new URL(route.request().url());
+    return target.origin === baseURL ? route.continue() : route.abort();
+  });
+});
+
+async function register(api: APIRequestContext, origin: string) {
+  const username = "writer_" + randomBytes(10).toString("hex");
+  const session = await api.get("/api/session");
+  expect(session.status()).toBe(200);
+  const result = await api.post("/api/register", {
+    headers: { Origin: origin, "X-CSRF-Token": (await session.json()).csrf },
+    data: { username, password: randomBytes(18).toString("hex") },
+    maxRedirects: 0,
+  });
+  expect(result.status()).toBe(200);
+  return {
+    username,
+    headers: { Origin: origin, "X-CSRF-Token": (await result.json()).csrf },
+  };
+}
+
+async function layout(page: Page) {
+  await page.evaluate(() => document.fonts.ready.then(() => {}));
+  const overflow = await page.evaluate(() => {
+    const root = document.documentElement;
+    const bad: string[] = [];
+    if (root.scrollWidth > root.clientWidth + 1) bad.push("document");
+    const controls = document.querySelectorAll(
+      "main h1, .entryGame, .itemMeta h2, .itemMeta span, .library-row, dialog[open], dialog[open] button, .saveFooter button, .ownerBar a, .versionGrid button, .draftPhotos button, .publishPage > button",
+    );
+    for (const el of controls) {
+      const box = el.getBoundingClientRect();
+      if (box.width && (box.left < -1 || box.right > innerWidth + 1))
+        bad.push(el.tagName + "." + el.className);
+    }
+    for (const meta of document.querySelectorAll(".itemMeta")) {
+      const title = meta.querySelector("h2")?.getBoundingClientRect();
+      const time = meta.querySelector("span")?.getBoundingClientRect();
+      if (
+        title &&
+        time &&
+        title.right > time.left + 1 &&
+        title.bottom > time.top + 1
+      )
+        bad.push("overlapping game title and time");
+    }
+    return bad;
+  });
+  expect(overflow).toEqual([]);
+}
+
+test("a reader finds and follows a writer while later edits remain private", async ({
+  request,
+  page,
+  baseURL,
+}) => {
+  const { username, headers } = await register(request, baseURL!);
+  await register(page.request, baseURL!);
+  const title = "去海边的无名列车 · " + username;
+  const publicText = "带着旧相机坐到终点站。";
+  const later = "只写给自己的另一个结尾";
+  const saved = await request.post("/api/notes/save", {
+    headers,
+    multipart: { title, body: publicText, kind: "note" },
+  });
+  expect(saved.status()).toBe(200);
+  const { id, revision } = await saved.json();
+  const privatePath = "/api/notes/" + id;
+  expect((await page.request.get(privatePath)).status()).toBe(404);
+  const published = await request.post(privatePath + "/publish", {
+    headers,
+    data: { revision, version: 0, confirm: true },
+  });
+  expect(published.status()).toBe(200);
+  const post = await published.json();
+  const path = "/p/" + post.id;
+  const update = await request.post("/api/notes/save", {
+    headers,
+    multipart: { id, revision, title, kind: "note", body: later },
+  });
+  expect(update.status()).toBe(200);
+  expect((await (await request.get(privatePath)).json()).body).toBe(later);
+
+  await page.goto("/discover");
+  await page.getByRole("heading", { name: title, exact: true }).click();
+  await expect(page).toHaveURL(path);
+  await expect(page.locator("main")).toContainText(publicText);
+  await expect(page.locator("main")).not.toContainText(later);
+  await layout(page);
+  await page
+    .locator('article.article a.byline[href="/u/' + username + '"]')
+    .click();
+  await expect(page).toHaveURL("/u/" + username);
+  await page.getByRole("button", { name: "关注", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "已关注", exact: true }),
+  ).toBeVisible();
+  await layout(page);
+  await page.getByRole("link", { name: "全部作品", exact: true }).click();
+  await expect(page).toHaveURL("/u/" + username + "/all#works");
+  await expect(page.locator("main")).toContainText(title);
+  await page.goto("/following");
+  await page.getByRole("heading", { name: title, exact: true }).click();
+  await expect(page).toHaveURL(path);
+  await expect(
+    page.getByRole("button", { name: "已关注", exact: true }),
+  ).toBeVisible();
+  const withdrawn = await request.post("/api/posts/" + post.id + "/unpublish", {
+    headers,
+    data: { version: post.version },
+  });
+  expect(withdrawn.status()).toBe(200);
+  await page.reload();
+  await expect(page.locator("main")).toContainText("内容不存在或已撤回");
+  expect((await page.request.get("/api/posts/" + post.id)).status()).toBe(404);
+  expect((await (await request.get(privatePath)).json()).body).toBe(later);
+});
+
+test("long Steam names and playtime fit from the private library through public withdrawal", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  await register(page.request, baseURL!);
+  await page.goto("/steam");
+  await page.getByRole("button", { name: "使用示例游戏库" }).click();
+  const game =
+    "海岬观测站 Observation Deck at the Edge of the Sea · 北回归线以南的最后一班列车";
+  const longRow = page.locator(".library-row").filter({ hasText: game });
+  await expect(longRow).toContainText("1234.5 小时");
+  await expect(
+    page.getByText(/NorthWindExpressUntilTheVeryLastLight/),
+  ).toBeVisible();
+  await layout(page);
+  await page.getByRole("link", { name: "制作我的展柜" }).click();
+  const title = "春天的铁路时刻表 · " + "AcrossTheSea".repeat(8) + " 小站特辑";
+  await page.getByLabel("展柜标题").fill(title);
+  await expect(page.getByRole("checkbox", { name: game })).toBeChecked();
+  const search = page.getByRole("searchbox").first();
+  await page.getByRole("checkbox", { name: game }).uncheck();
+  await search.fill("北回归线");
+  await expect(page.getByRole("checkbox", { name: game })).not.toBeChecked();
+  await page.getByRole("checkbox", { name: game }).check();
+  await search.fill("苔藓");
+  await search.clear();
+  await expect(page.getByRole("checkbox", { name: game })).toBeChecked();
+  await page.getByLabel("在展柜上公开游玩时长").check();
+  await layout(page);
+  await page.getByRole("button", { name: "预览发布" }).click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.getByRole("heading", { name: game })).toBeVisible();
+  await expect(
+    page.locator(".entryGame").filter({ hasText: game }),
+  ).toContainText("1234.5 小时");
+  await layout(page);
+  await page.getByRole("button", { name: "确认发布" }).click();
+  await expect(page).toHaveURL(/\/p\/[a-f0-9]+$/);
+  const path = "/api/posts/" + new URL(page.url()).pathname.split("/").pop();
+  const guest = await request.get(path);
+  expect(guest.status()).toBe(200);
+  expect((await guest.json()).post.title).toBe(title);
+  await expect(page.getByRole("heading", { name: game })).toBeVisible();
+  await layout(page);
+  await page.getByRole("button", { name: "管理作品" }).click();
+  await page.getByRole("button", { name: "确认撤回作品" }).click();
+  await expect(page).toHaveURL("/mine");
+  expect((await request.get(path)).status()).toBe(404);
+});
+
+test("saving a profile leaves its separate share card closed until the owner confirms", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const { username } = await register(page.request, baseURL!);
+  const card = "/api/world/" + username;
+  const profile = "/api/users/" + username;
+  const intro = "仅在名片出现的海边时刻表";
+  await page.goto("/profile");
+  await page.getByLabel("显示名称").fill("沿海的小站");
+  await page.getByLabel("名片介绍").fill(intro);
+  await page.getByRole("button", { name: "保存主页" }).click();
+  await page.getByRole("button", { name: "确认保存" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect((await request.get(card)).status()).toBe(404);
+  const community = await request.get(profile);
+  expect(community.status()).toBe(200);
+  expect(await community.text()).not.toContain(intro);
+  await page.reload();
+  await page.getByRole("button", { name: "管理分享" }).click();
+  await page.getByRole("button", { name: "确认分享名片" }).click();
+  const stop = page.getByRole("button", { name: "停止分享", exact: true });
+  await expect(stop).toBeVisible();
+  await layout(page);
+  expect((await (await request.get(card)).json()).worldIntro).toBe(intro);
+  await stop.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect((await request.get(card)).status()).toBe(404);
+  expect((await (await request.get(profile)).json()).displayName).toBe(
+    "沿海的小站",
+  );
+});
+
+test("interrupted draft is recoverable and a stale edit cannot overwrite newer work", async ({
+  page,
+  baseURL,
+}) => {
+  const { headers } = await register(page.request, baseURL!);
+  await page.goto("/create");
+  const create = page.getByRole("link", { name: /写一篇笔记/ });
+  await create.click();
+  const title = page.getByLabel("标题", { exact: true });
+  const body = page.getByRole("textbox", { name: "正文", exact: true });
+  await title.fill("海风里没写完的信");
+  await body.fill("窗边落了一只灰色的小鸟。");
+  const back = page
+    .locator("form")
+    .getByRole("link", { name: "返回", exact: true });
+  let warning = "";
+  page.once("dialog", async (d) => {
+    warning = d.message();
+    await d.dismiss();
+  });
+  await back.click();
+  expect(warning).toContain("还没保存");
+  await expect(body).toHaveValue("窗边落了一只灰色的小鸟。");
+  page.once("dialog", (d) => d.accept());
+  await back.click();
+  await create.click();
+  await page.getByRole("button", { name: "恢复文字" }).click();
+  await expect(title).toHaveValue("海风里没写完的信");
+  await expect(body).toHaveValue("窗边落了一只灰色的小鸟。");
+  await page.getByRole("button", { name: "保存私稿" }).click();
+  await expect(page).toHaveURL(/\/notes\/[a-f0-9]{32}$/);
+  const notePath = new URL(page.url()).pathname;
+  await page.getByRole("link", { name: "编辑", exact: true }).click();
+  await expect(page.getByRole("button", { name: "恢复文字" })).toHaveCount(0);
+  await body.fill("我还想说，记得带伞。");
+  const current = await (await page.request.get("/api" + notePath)).json();
+  const competing = await page.request.post("/api/notes/save", {
+    headers,
+    multipart: {
+      id: current.id,
+      revision: current.revision,
+      title: current.title,
+      kind: "note",
+      body: "另一处已保存的结尾。",
+    },
+  });
+  expect(competing.status()).toBe(200);
+  await page.getByRole("button", { name: "保存私稿" }).click();
+  await expect(page.locator("form").getByRole("alert")).toContainText(
+    "没有覆盖",
+  );
+  await expect(body).toHaveValue("我还想说，记得带伞。");
+  page.once("dialog", (d) => d.accept());
+  await page.reload();
+  await expect(page.locator("form")).toContainText("原稿已有新版本");
+  await page.getByRole("button", { name: "恢复文字" }).click();
+  await expect(body).toHaveValue("我还想说，记得带伞。");
+  await page.getByRole("button", { name: "保存私稿" }).click();
+  await expect(page.locator("form").getByRole("alert")).toContainText(
+    "没有覆盖",
+  );
+  await layout(page);
+  await page.getByRole("button", { name: /文字另存为新稿/ }).click();
+  await expect(page.locator("article .prose")).toHaveText(
+    "我还想说，记得带伞。",
+  );
+  expect(new URL(page.url()).pathname).not.toBe(notePath);
+  expect((await (await page.request.get("/api" + notePath)).json()).body).toBe(
+    "另一处已保存的结尾。",
+  );
+});
+
+test("the owner reads before editing, restores a version and selects a single public photo", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  await register(page.request, baseURL!);
+  await page.goto("/create");
+  await page.getByRole("link", { name: /写一篇笔记/ }).click();
+  await page.getByLabel("标题", { exact: true }).fill("沿海公路上的两种蓝");
+  const body = page.getByRole("textbox", { name: "正文", exact: true });
+  await body.fill("天刚亮，海面像一块**蓝玻璃**。");
+  await page.getByLabel(/版本说明/).fill("清晨初稿");
+  const photos = (
+    await page.evaluate(() =>
+      ["#8bbbee", "#0055aa"].map((color) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 4;
+        const ctx = canvas.getContext("2d")!;
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 4, 4);
+        return canvas.toDataURL("image/png").split(",")[1];
+      }),
+    )
+  ).map((data, i) => ({
+    name: "sea" + i + ".png",
+    mimeType: "image/png",
+    buffer: Buffer.from(data, "base64"),
+  }));
+  await page.getByLabel(/添加照片/).setInputFiles(photos);
+  await expect(page.locator(".draftPhotos img")).toHaveCount(2);
+  await layout(page);
+  await page.getByRole("button", { name: "保存私稿" }).click();
+  await expect(page).toHaveURL(/\/notes\/[a-f0-9]{32}$/);
+  const notePath = new URL(page.url()).pathname;
+  await page.goto("/mine");
+  await page.locator('a.item-link[href="' + notePath + '"]').click();
+  await expect(page).toHaveURL(notePath);
+  const reader = page.locator("article.ownerView");
+  await expect(reader.locator("strong")).toHaveText("蓝玻璃");
+  await expect(page.locator("main textarea")).toHaveCount(0);
+  await expect(reader.locator("img")).toHaveCount(2);
+  await layout(page);
+  await reader.getByRole("link", { name: "编辑", exact: true }).click();
+  await body.fill("傍晚已经看不到海了。");
+  await page.getByLabel(/版本说明/).fill("傍晚修订");
+  await page.getByRole("button", { name: "移除照片 2" }).click();
+  await page.getByRole("button", { name: "保存私稿" }).click();
+  await expect(reader).toContainText("傍晚已经看不到海了。");
+  await expect(reader.locator("img")).toHaveCount(1);
+  await reader.getByRole("link", { name: "版本历史" }).click();
+  await expect(page.getByRole("button", { name: /傍晚修订/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const restore = page.getByRole("button", { name: "恢复到此版本" });
+  await expect(restore).toHaveCount(0);
+  await page.getByRole("button", { name: /清晨初稿/ }).click();
+  await expect(page.locator("article strong")).toHaveText("蓝玻璃");
+  await layout(page);
+  await restore.click();
+  const before = await (await page.request.get("/api" + notePath)).json();
+  expect(before.body).toBe("傍晚已经看不到海了。");
+  await page.getByRole("button", { name: "确认恢复" }).click();
+  await expect(reader.locator("img")).toHaveCount(2);
+  const history = await (
+    await page.request.get("/api" + notePath + "/history")
+  ).json();
+  expect(history.items).toHaveLength(3);
+  expect(history.items[1].revision).toBe(before.revision);
+  await reader.getByRole("link", { name: "预览发布" }).click();
+  const second = page.getByRole("button", { name: "公开第 2 张照片" });
+  await expect(second).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("article.proof img")).toHaveCount(0);
+  await second.click();
+  await expect(page.locator("article.proof img")).toHaveCount(1);
+  await layout(page);
+  await page.getByRole("button", { name: "确认发布" }).click();
+  await expect(page).toHaveURL(/\/p\/[a-f0-9]+$/);
+  const id = new URL(page.url()).pathname.split("/").pop();
+  const { post } = await (await request.get("/api/posts/" + id)).json();
+  expect(post.media).toHaveLength(1);
+  const published = await request.get(post.media[0]);
+  expect(published.status()).toBe(200);
+  expect(await published.body()).toEqual(photos[1].buffer);
+  await expect(page.locator("article.article .prose strong")).toHaveText(
+    "蓝玻璃",
+  );
+  await layout(page);
+  await page.getByRole("button", { name: "管理作品" }).click();
+  await page.getByRole("button", { name: "确认撤回作品" }).click();
+  await expect(page).toHaveURL("/mine");
+  expect((await request.get(post.media[0])).status()).toBe(404);
+  await page.goto(notePath);
+  await expect(reader.locator("img")).toHaveCount(2);
+});
+
+test("appearance persists and AI keys stay scoped, editable and revocable", async ({
+  page,
+  baseURL,
+}) => {
+  await register(page.request, baseURL!);
+  await page.goto("/options");
+  await page.getByRole("switch", { name: "深色模式" }).click();
+  await page.getByRole("button", { name: "松针绿" }).click();
+  await page.reload();
+  await expect(page.getByRole("switch", { name: "深色模式" })).toBeChecked();
+  await expect(page.getByRole("button", { name: "松针绿" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await layout(page);
+  await page.locator('main a[href="/agents"]').click();
+  await page.getByRole("button", { name: "创建钥匙" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("switch", { checked: true })).toHaveCount(0);
+  await dialog.getByLabel("钥匙名称").fill("书桌");
+  const read = dialog.getByRole("switch", { name: "读取我的笔记" });
+  const media = dialog.getByRole("switch", { name: "读取笔记图片" });
+  await expect(media).toBeDisabled();
+  await read.click();
+  await media.click();
+  await read.click();
+  await expect(media).not.toBeChecked();
+  await read.click();
+  await layout(page);
+  await dialog.getByRole("button", { name: "创建钥匙" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "保存这把钥匙" }),
+  ).toBeVisible();
+  // Never pass the secret to an assertion, trace or test report.
+  expect(
+    await dialog
+      .locator(".agent-secret code")
+      .evaluate((el) => /^pkt_[0-9a-f]{64}$/.test(el.textContent ?? "")),
+  ).toBe(true);
+  await dialog.getByRole("button", { name: "我已保存，隐藏钥匙" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "管理权限 书桌" }).click();
+  await expect(read).toBeChecked();
+  await expect(dialog.getByRole("switch", { checked: true })).toHaveCount(1);
+  await media.click();
+  await dialog.getByRole("button", { name: "保存权限" }).click();
+  await expect(page.locator(".scopeInfo")).toContainText("读取笔记图片");
+  await page.getByRole("button", { name: "撤销 书桌" }).click();
+  await dialog.getByRole("button", { name: "确认撤销" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".agent-key")).toHaveCount(0);
+  const data = await page.request.get("/api/agents");
+  expect(data.status()).toBe(200);
+  expect((await data.json()).keys.length).toBe(0);
+});
+
+test("the owner sees hidden Markdown before choosing to publish", async ({
+  page,
+  baseURL,
+  request,
+}) => {
+  await register(page.request, baseURL!);
+  await page.goto("/create?type=note");
+  await page.getByLabel("标题", { exact: true }).fill("旅途");
+  await page
+    .getByLabel("正文", { exact: true })
+    .fill(
+      "港口\n\n<!-- 仅作为示例的注释 -->\n\n![图片](https://example.org/private)",
+    );
+  await page.getByRole("button", { name: "保存并预览发布" }).click();
+  const publish = page.getByRole("button", { name: "确认发布" });
+  await expect(publish).toBeDisabled();
+  await expect(page.getByText(/仅作为示例的注释/)).toBeVisible();
+  await page.getByRole("checkbox", { name: /我已检查原文/ }).check();
+  await publish.click();
+  await expect(page).toHaveURL(/\/p\/[a-f0-9]+$/);
+  const url = "/api/posts/" + new URL(page.url()).pathname.split("/").pop();
+  const result = await (await request.get(url)).json();
+  expect(result.post.body).toContain("仅作为示例的注释");
+  await page.goto("/discover");
+  const article = page.locator("article").filter({
+    has: page.locator(
+      '[href="' + new URL(baseURL!).pathname + "p/" + result.post.id + '"]',
+    ),
+  });
+  await expect(article).toContainText("港口");
+  await expect(article).not.toContainText("仅作为示例的注释");
+});

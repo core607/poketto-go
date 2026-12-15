@@ -104,6 +104,7 @@ func (s *site) save(w http.ResponseWriter, r *http.Request, u account.User, p pa
 		p.Note.UpdatedAt = prior.UpdatedAt
 		p.Note.Attachments = prior.Attachments
 		p.Note.Credit = prior.Credit
+		p.Note.Description, p.Note.Format = prior.Description, prior.Format
 	}
 	next := p.Note
 	next.Attachments = nil

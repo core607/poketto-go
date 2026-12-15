@@ -1,0 +1,208 @@
+a {
+  color: inherit;
+  text-decoration: none;
+}
+a:is(
+  .pill,
+  .logo,
+  .icon,
+  .toMine,
+  .nav,
+  .tlink,
+  .quiet,
+  .searchPill,
+  .createBig,
+  .loginNav,
+  .act,
+  .chip
+) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+a.searchPill {
+  justify-content: flex-start;
+}
+a.createBig {
+  background: var(--mandarin);
+  color: var(--sunInk);
+  border-radius: 50%;
+  height: 44px;
+  width: 44px;
+}
+a.icon:hover,
+button.icon:hover {
+  background: var(--soft);
+}
+body:has(.visit) :is(#top, .mobileDock) {
+  display: none !important;
+}
+main.standalone,
+body[data-page="welcome"] main {
+  padding-bottom: 0;
+}
+.enter.dayAuth {
+  color-scheme: light;
+  --faint: #f3f7fc;
+}
+.enter .coverNav {
+  width: 100%;
+}
+.enter .credentials {
+  box-shadow: 0 28px 85px -32px #14275370;
+}
+.credentials .pan {
+  background-position: 65% 55%;
+}
+.credentials label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  margin-top: 12px;
+}
+.credentials input {
+  display: block;
+  width: 100%;
+  background: var(--faint);
+  border-radius: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  font-weight: 400;
+  margin-top: 5px;
+}
+.credentials .quiet {
+  width: 100%;
+}
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+[role="alert"],
+.credentials [role="alert"] {
+  color: var(--red);
+  margin: 12px 0;
+  font-weight: 500;
+  font-size: 14px;
+}
+.noteMarkdown {
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+.noteMarkdown :is(ul, ol) {
+  padding-left: 1.5em;
+  list-style: revert;
+}
+.noteMarkdown :is(p, pre, blockquote, ol, ul, h1, h2, h3) {
+  margin: 1em 0;
+}
+.noteMarkdown blockquote,
+.source {
+  border-left: 3px solid var(--line);
+  padding-left: 14px;
+}
+.noteMarkdown pre {
+  padding: 16px;
+  background: var(--faint);
+  overflow: auto;
+  border-radius: 12px;
+  white-space: pre-wrap;
+}
+.noteMarkdown p {
+  white-space: pre-line;
+}
+.noteMarkdown a {
+  color: var(--blue);
+  text-decoration: underline;
+}
+.noteMarkdown h1 {
+  font-size: 1.5em;
+}
+.soundDeck .song input {
+  display: block;
+  width: 100%;
+  appearance: auto;
+  accent-color: #c8542b;
+  margin: 10px 0;
+}
+.guideRoutes {
+  display: grid;
+  gap: 14px;
+  margin: 36px 0;
+}
+.guideRoutes a {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  background: var(--faint);
+  border-radius: 16px;
+  padding: 18px;
+}
+.guideRoutes svg {
+  color: var(--blue);
+}
+.guideRoutes a:hover {
+  background: var(--soft);
+}
+dialog .dialogNotice {
+  position: sticky;
+  bottom: 6px;
+  border-radius: 1em;
+  padding: 10px 14px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 14px;
+}
+@media (max-width: 880px) {
+  .mobileDock a.nav {
+    display: flex;
+  }
+  a.icon,
+  button.icon,
+  .sheethead .icon {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 400px) {
+  #top .brandrow {
+    gap: 3px;
+  }
+  #top .brandrow > .icon {
+    min-width: 30px;
+  }
+  #top .horiz {
+    gap: 3px;
+  }
+  #top .topActions > .pill {
+    padding-inline: 10px;
+  }
+  #top .topActions {
+    gap: 3px;
+  }
+}
+@media (max-width: 355px) {
+  #top .logo b {
+    font-size: 18px;
+  }
+  #top .logo {
+    gap: 2px;
+  }
+  #top .loginNav {
+    padding-inline: 5px;
+  }
+  #top .logo .mark {
+    width: 22px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *:before,
+  *:after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+    animation-iteration-count: 1 !important;
+  }
+}

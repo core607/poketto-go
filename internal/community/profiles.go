@@ -16,13 +16,13 @@ type ProfileSettings struct {
 }
 
 type Profile struct {
-	ID, Username string
+	ID, Username, PublicTheme string
 	ProfileSettings
-	WorldEnabled         bool
-	Revision             int64
-	Manual               bool
-	Followers, Following int
-	Followed             bool
+	WorldEnabled                bool
+	Revision                    int64
+	Manual                      bool
+	Followers, Following, Works int
+	Followed                    bool
 }
 
 func normalizeProfile(settings ProfileSettings) (ProfileSettings, error) {
@@ -36,11 +36,16 @@ func normalizeProfile(settings ProfileSettings) (ProfileSettings, error) {
 		settings.WorldOrder = "recent"
 	}
 	if !shortText(settings.DisplayName, 60) || !textOK(settings.Bio, 400) || !textOK(settings.WorldIntro, 1200) ||
-		!in(settings.WorldTheme, "fern", "peach", "night") || !in(settings.WorldOrder, "recent", "writing", "games") {
+		!in(settings.WorldTheme, "fern", "peach", "night", "sea", "tools", "print") || !in(settings.WorldOrder, "recent", "writing", "games") {
 		return ProfileSettings{}, ErrInvalid
 	}
 	return settings, nil
 }
+
+const authorCounts = `(SELECT count(*) FROM poketto_follows f WHERE f.target_id=u.id) AS followers,
+		       (SELECT count(*) FROM poketto_follows f WHERE f.follower_id=u.id),
+		       EXISTS(SELECT 1 FROM poketto_follows f WHERE f.follower_id=$1 AND f.target_id=u.id),
+		       (SELECT count(*) FROM poketto_public_posts w WHERE w.owner_id=u.id AND w.active) AS works`
 
 func (s *Store) Profile(ctx context.Context, viewerID, username string) (Profile, error) {
 	if !usernamePattern.MatchString(username) {
@@ -49,21 +54,21 @@ func (s *Store) Profile(ctx context.Context, viewerID, username string) (Profile
 	var p Profile
 	err := s.pool.QueryRow(ctx, `
 		SELECT u.id,u.username,COALESCE(NULLIF(pr.display_name,''),u.username),COALESCE(pr.bio,''),
-		       COALESCE(pr.revision,0), pr.card_picks IS NOT NULL, COALESCE(pr.world_enabled,false),COALESCE(pr.world_intro,''),
+		       COALESCE(pr.public_theme,'sea'),COALESCE(pr.revision,0), pr.card_picks IS NOT NULL, COALESCE(pr.world_enabled,false),COALESCE(pr.world_intro,''),
 		       COALESCE(pr.world_theme,'fern'),COALESCE(pr.world_order,'recent'),
-		       (SELECT count(*) FROM poketto_follows f WHERE f.target_id=u.id),
-		       (SELECT count(*) FROM poketto_follows f WHERE f.follower_id=u.id),
-		       EXISTS(SELECT 1 FROM poketto_follows f WHERE f.follower_id=$1 AND f.target_id=u.id)
+		       `+authorCounts+`
 		FROM poketto_users u LEFT JOIN poketto_profiles pr ON pr.owner_id=u.id
 		WHERE u.username_key=lower($2::text COLLATE "C") AND (
 			u.id=$1 OR pr.owner_id IS NOT NULL
+			OR EXISTS(SELECT FROM poketto_follows f WHERE f.follower_id=$1 AND f.target_id=u.id)
+			OR EXISTS(SELECT FROM poketto_follows f WHERE f.follower_id=u.id AND f.target_id=$1)
 			OR EXISTS(SELECT 1 FROM poketto_public_posts p WHERE p.owner_id=u.id AND p.active)
 			OR EXISTS(SELECT 1 FROM poketto_reposts r JOIN poketto_public_posts p ON p.id=r.post_id
 			          WHERE r.user_id=u.id AND p.active AND p.allow_repost)
 			OR EXISTS(SELECT 1 FROM poketto_comments c JOIN poketto_public_posts p ON p.id=c.post_id
 			          WHERE c.author_id=u.id AND p.active)
 		)`, viewerID, username).Scan(&p.ID, &p.Username, &p.DisplayName, &p.Bio,
-		&p.Revision, &p.Manual, &p.WorldEnabled, &p.WorldIntro, &p.WorldTheme, &p.WorldOrder, &p.Followers, &p.Following, &p.Followed)
+		&p.PublicTheme, &p.Revision, &p.Manual, &p.WorldEnabled, &p.WorldIntro, &p.WorldTheme, &p.WorldOrder, &p.Followers, &p.Following, &p.Followed, &p.Works)
 	if !p.WorldEnabled && p.ID != viewerID {
 		p.WorldIntro, p.WorldTheme, p.WorldOrder = "", "", ""
 	}
@@ -101,6 +106,16 @@ func (s *Store) CardChoices(ctx context.Context, ownerID string) ([]CardChoice, 
 // UpdateProfile never enables a link. A nil selection follows public posts.
 // An explicit empty selection keeps even future public posts off the card.
 func (s *Store) UpdateProfile(ctx context.Context, ownerID string, settings ProfileSettings, expected int64, picks []string) error {
+	return s.updateProfile(ctx, ownerID, settings, expected, picks, false)
+}
+
+// UpdatePublicProfile applies the confirmed theme to both public presentations.
+// Older clients edit only the card theme.
+func (s *Store) UpdatePublicProfile(ctx context.Context, ownerID string, settings ProfileSettings, expected int64, picks []string) error {
+	return s.updateProfile(ctx, ownerID, settings, expected, picks, true)
+}
+
+func (s *Store) updateProfile(ctx context.Context, ownerID string, settings ProfileSettings, expected int64, picks []string, applyTheme bool) error {
 	if !isHex(ownerID, 32) || expected < 0 {
 		return ErrInvalid
 	}
@@ -123,15 +138,15 @@ func (s *Store) UpdateProfile(ctx context.Context, ownerID string, settings Prof
 	if expected == 0 {
 		return profileChange(s.pool.Exec(ctx, `
 			INSERT INTO poketto_profiles
-				(owner_id,display_name,bio,world_enabled,world_intro,world_theme,world_order,card_picks)
-			VALUES($1,$2,$3,false,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,
-			ownerID, settings.DisplayName, settings.Bio, settings.WorldIntro, settings.WorldTheme, settings.WorldOrder, picks))
+				(owner_id,display_name,bio,world_enabled,world_intro,world_theme,world_order,card_picks,public_theme)
+			VALUES($1,$2,$3,false,$4,$5,$6,$7,CASE WHEN $8 THEN $5 END) ON CONFLICT DO NOTHING`,
+			ownerID, settings.DisplayName, settings.Bio, settings.WorldIntro, settings.WorldTheme, settings.WorldOrder, picks, applyTheme))
 	}
 	return profileChange(s.pool.Exec(ctx, `
 		UPDATE poketto_profiles SET display_name=$2,bio=$3,world_intro=$4,world_theme=$5,
-		       world_order=$6,card_picks=$7,revision=revision+1
+		       world_order=$6,card_picks=$7,public_theme=CASE WHEN $9 THEN $5 ELSE public_theme END,revision=revision+1
 		WHERE owner_id=$1 AND revision=$8`,
-		ownerID, settings.DisplayName, settings.Bio, settings.WorldIntro, settings.WorldTheme, settings.WorldOrder, picks, expected))
+		ownerID, settings.DisplayName, settings.Bio, settings.WorldIntro, settings.WorldTheme, settings.WorldOrder, picks, expected, applyTheme))
 }
 
 // SetCardSharing binds the decision to the profile shown in the preview.

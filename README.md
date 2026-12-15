@@ -8,35 +8,50 @@ This independent development build uses a fresh database and data directory. Kee
 
 ## First visit
 
-- Write a note or add photos from the album. Open the note to restore a version or preview a publication. Select each image you want to include in public.
-- Open the built-in game showcase. Start with a fictional offline demo, or configure `POKETTO_STEAM_API_KEY` on the host and link your own account through Steam sign-in. Manually refresh the visible library and recent activity. Look up achievements per game. Missing data stays unknown. The library cannot establish purchase dates.
-- Open the personal AI settings. Issue a 90-day key for a Streamable HTTP client. Use the displayed `/mcp` address and bearer token. The token appears once. Keep it out of chat. The client must be able to reach the host. You can adjust or revoke each key later.
-- Grant access to the current Steam connection and showcase drafts. Try “Pick three games I played recently and prepare a showcase without my hours.” Review the selection and explicitly confirm publication. A new connection requires a new grant. Disconnecting leaves existing publications intact.
-- Open My Profile for your standard community page (`/u/<username>`). Select Share Card to preview the default design. Confirm once to make it public and copy its `/world/<username>` link. Stop sharing to turn off the card while keeping the community page and published works available.
-- Edit your profile to customize the card’s introduction, theme and layout. Include all current and future original publications automatically or handpick and order them. Reposts stay on the community page. A curated card does not hide other publications from the community.
-- Discover supports latest and following feeds, comments and private bookmarks. Note authors can independently disable attributed reposts or adaptations. A remix creates a private copy with source credit. Withdrawal cannot erase existing copies.
+- Browse Discover or finish a daily selection of up to eight works. Search by work, creator or game. Open an author's page to see more or follow them. Signed-in readers can like, comment, bookmark privately and check their inbox.
+- Choose Create to write a Markdown note, arrange an album, turn text into a melody or build a game picker from a list. Save privately, then preview the publication. Select the images to share and decide whether to join the community topic.
+- Note authors can allow attributed reposts and adaptations independently. A repost links to the original. An adaptation creates a private copy with source credit. Withdrawal hides the original and reposts but cannot erase existing copies.
+- Try a game showcase with the fictional demo. With `POKETTO_STEAM_API_KEY` configured on the host, sign in through Steam to link your own account. Refresh the visible library and recent activity manually and look up achievements per game. Unknown playtime stays unknown. Library data cannot establish purchase dates. Arrange games, add reviews and choose whether to show playtime. Review before publishing. Disconnecting leaves published showcases intact.
+- Your community page (`/u/<username>`) shows public works and reposts. Preview your share card, edit its introduction and choose a theme for both pages. The card can follow all current and future original publications or a handpicked sequence. Confirm sharing to enable `/world/<username>`. Removing works from the card or disabling its link leaves the community page intact.
 
 ## Personal AI tools
 
-The client can inspect `access`, read and explicitly save Markdown with `notebook`, inspect playtime and achievements or arrange games with `showcase` and propose a profile and card design using `profile_draft`. Publication requires browser confirmation. Only an authorized client on a host configured with Linux Sandcrab can use `repo_exec`. Offline commands discard changes unless an explicit output is selected and the run succeeds. All other tools work on Windows.
+[Connect your AI](docs/agents.md) with a revocable key for a Streamable HTTP MCP client. Authorize the current Steam connection and showcase drafts, then try “Pick three games I played recently and prepare a showcase without my hours.” A new connection requires a new grant. Only the owner can publish in the browser.
+
+Windows supports the notebook, Steam and profile tools. Offline `repo_exec` requires separate permission and a Linux Sandcrab service. Original images require explicit read permission.
 
 ## Start on Windows
 
-Install Go 1.27, Git and PostgreSQL 17 or 18 with `initdb` and `pg_ctl` on PATH. From the repository root, run in PowerShell 7.2 or later.
+Install Go 1.27, Git, Node.js 24.19.0, npm 12.0.2 and PostgreSQL 17 or 18 with `initdb` and `pg_ctl` on PATH. From the repository root, run in PowerShell 7.2 or later.
 
 ```powershell
 pwsh -NoProfile -File .\scripts\dev.ps1
 ```
 
-Open [Poketto](http://127.0.0.1:8787/register). Press Ctrl+C to stop. The [launcher](scripts/dev.ps1) builds `bin/poketto.exe`, runs a separate loopback PostgreSQL cluster on port 55468 and keeps its files, database and generated database password in `%LOCALAPPDATA%\PokettoGo\dev`. Keep that directory private. Use `-UseBuild` to run an existing binary without compiling. Rebuild after changing code, templates or CSS.
+Open [Poketto](http://127.0.0.1:8787/welcome). Press Ctrl+C to stop. The [launcher](scripts/dev.ps1) builds `bin/poketto.exe` and the standalone Next.js site, then runs Go, Node on port 3188 and a dedicated PostgreSQL cluster on port 55468. Keep `%LOCALAPPDATA%\PokettoGo\dev` private. It holds the data, database and generated database password.
+
+Use `-UseBuild` to reuse existing builds. Rebuild after changing source or assets. `-GoOnly` serves the older Go templates without Node. Start at [registration](http://127.0.0.1:8787/register) in that mode. The community features described here use Next.js.
 
 ## Start with your own development database
 
-Use an empty, dedicated local PostgreSQL database and a role that can create tables. The example assumes local authentication is configured. Supply credentials through your local PostgreSQL password file if needed.
+Build and start Next.js from the repository root in a clean shell without credentials or web environment files. Leave this terminal running.
+
+```sh
+cd web
+npm ci
+npm run build
+mkdir -p .next/standalone/.next/static .next/standalone/public
+cp -R .next/static/. .next/standalone/.next/static/
+cp -R public/. .next/standalone/public/
+HOSTNAME=127.0.0.1 PORT=3188 NODE_ENV=production node .next/standalone/server.js
+```
+
+In a second terminal at the repository root, create an empty local database under a role that can create tables. The example assumes local authentication. Supply credentials through your PostgreSQL password file if needed.
 
 ```sh
 createdb -h 127.0.0.1 poketto_go
 export DATABASE_URL='postgres://127.0.0.1/poketto_go?sslmode=disable'
+export POKETTO_WEB_URL=http://127.0.0.1:3188
 go run ./cmd/poketto
 ```
 
@@ -47,17 +62,17 @@ Use a trusted development machine and browser profile. The server uses local HTT
 ## Try it
 
 1. Register a username of 3–32 ASCII letters, digits, underscores or hyphens, and a password of 10–128 UTF-8 bytes. Usernames ignore case. Sessions expire after seven days. Signing out revokes the current session.
-2. Create a note, add an image and save. Enter an optional one-line version message. Title and message each allow 200 characters. The body allows 1 MiB and displays as plain text.
+2. Create a note, add an image and save. Enter an optional one-line version message. Title and message each allow 200 characters. The body allows 1 MiB and supports Markdown. The editor can recover unsaved text in the same tab. Save to retain selected photos.
 3. Edit the text, remove the image and save again. Open version history, select the first version and restore. The third version brings back both text and image. A stale edit returns a conflict. Copy the draft before opening the latest version.
 4. Sign out and register another account. Its notebook starts empty. A private link from the first account cannot open the note or image.
 
-A note can include eight PNG, JPEG or GIF originals, each up to 8 MiB and 20 million pixels. The server checks image dimensions and decoding, including the first frame of a GIF. Original bytes and metadata are retained.
+A note can include eight PNG, JPEG or GIF originals, each up to 8 MiB and 20 million pixels. The server checks image dimensions and decoding, including the first frame of a GIF. Original bytes and embedded metadata are retained, including on images selected for publication.
 
 ## Data and recovery
 
 PostgreSQL holds account IDs, salted Argon2id password hashes, session and key digests, Steam snapshots, profile data, public works and community interactions. Under `users/<account-id>/` in the data directory, `home.git` stores Markdown with JSON front matter and `media/<sha256>` stores the original images. Removing an attachment preserves earlier versions. A failed write can leave an unused directory or original. No automatic pruning runs.
 
-For a consistent backup, stop writes, back up PostgreSQL and copy the entire data directory together. Restore the matching pair to an isolated instance before relying on it. A Git copy alone omits images and accounts. No scheduled backup is included.
+Follow the [offline backup and restore procedure](docs/deployment.md#backup-and-restore). A Git copy alone omits images and accounts. No scheduled backup is included.
 
 ## Verify
 
@@ -71,9 +86,25 @@ go run ./cmd/repocheck
 gofmt -l cmd internal
 go vet ./...
 go test -count=1 -v ./...
-python3 -m unittest discover -s scripts -p test_backup.py
+python3 scripts/test_ci.py
+python3 scripts/test_web_ci.py
 ```
 
-Formatting should print no paths. Without the test URL the database and [HTTP workflow](internal/site/site_test.go) tests skip. [Linux CI](.github/workflows/check.yml) also runs the race detector. The `quality` check requires both the Go and backup checks and the separate [native Sandcrab integration](.github/workflows/sandcrab.yml). Ordinary tests skip live Sandcrab. Backup checks require Python 3.10 or later. With PyYAML installed, `python3 scripts/test_ci.py` checks the workflow and backup tests together.
+Formatting should print no paths. Python checks need Python 3.10+ and PyYAML. Without the test URL, database and [HTTP integration tests](internal/site/site_test.go) skip. Ordinary tests skip live Sandcrab. The [Linux quality check](.github/workflows/check.yml) requires Go race tests, backup and CI checks, [native Sandcrab](.github/workflows/sandcrab.yml) and the [web release job](.github/workflows/web.yml). [Optional AI reports](docs/agent-evaluation.md) are separate.
+
+### Browser checks
+
+Run these commands from `web/`. Point `POKETTO_E2E_URL` at a disposable Go instance serving the production Next.js build with registration open. Tests create users, posts and AI keys. Keep recordings and traces off. Use a separate database and data directory from your personal development instance.
+
+```sh
+npm run check
+npm test
+npx playwright install chromium
+POKETTO_E2E_URL=http://127.0.0.1:8787 npm run e2e
+```
+
+The [browser suite](web/playwright.config.ts) uses Chromium at 320, 390 and 1440 pixels. To use installed Chrome, set `POKETTO_E2E_CHANNEL=chrome`. In PowerShell set variables with `$env:POKETTO_E2E_URL = 'http://127.0.0.1:8787'` before `npm run e2e`. CI [tests the extracted package](scripts/test-web-release.sh) through Go on port 18796 and rejects skipped or flaky results.
+
+### Recovery drill
 
 The [weekly recovery drill](.github/workflows/recovery.yml) runs independently with synthetic data. To repeat it, set `PGHOST`, `PGPORT` and `PGUSER` for a disposable cluster with database creation rights. With Python, Git and matching PostgreSQL tools on PATH, run `go test -tags recovery -count=1 -run '^TestOfflineRecovery$' -v ./internal/site`.

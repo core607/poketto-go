@@ -1,6 +1,7 @@
 package site
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -80,8 +81,9 @@ func (s *site) publishNote(w http.ResponseWriter, r *http.Request, u account.Use
 		return
 	}
 	note.Body += note.Credit
-	snapshot := community.NoteSnapshot{ID: note.ID, Revision: note.Revision, Title: note.Title, Body: note.Body, Attachments: attachments}
+	snapshot := community.NoteSnapshot{ID: note.ID, Revision: note.Revision, Title: note.Title, Body: note.Body, Credit: note.Credit, Attachments: attachments}
 	opts := community.PublishOptions{
+		Format: note.Format, Description: note.Description, Topic: r.PostForm.Get("topic") == "on",
 		AllowRepost: r.PostForm.Get("no_repost") != "1",
 		AllowRemix:  r.PostForm.Get("no_remix") != "1",
 	}
@@ -103,10 +105,18 @@ func (s *site) unpublishCommunity(w http.ResponseWriter, r *http.Request, u acco
 }
 
 func (s *site) remixCommunity(w http.ResponseWriter, r *http.Request, u account.User, _ page) {
-	ctx := r.Context()
+	copied, err := s.copyPost(r.Context(), u, r.PathValue("id"), publicVersion(r))
+	if err != nil {
+		communityError(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/notes/"+copied.ID, http.StatusSeeOther)
+}
+
+func (s *site) copyPost(ctx context.Context, u account.User, id string, version int64) (notes.Note, error) {
 	var copied notes.Note
-	err := s.community.WithRemix(ctx, u.ID, r.PathValue("id"), publicVersion(r), func(source community.Post) error {
-		note := notes.Note{Title: source.Title, Body: source.Body}
+	err := s.community.WithRemix(ctx, u.ID, id, version, func(source community.Post) error {
+		note := notes.Note{Title: source.Title, Body: source.Body, Format: source.Format, Description: source.Description}
 		// Keep attribution outside the editable body, including at the body byte limit.
 		note.Credit = fmt.Sprintf("\n\n---\n来源：[@%s · 公开版本 %d](/p/%s)\n", source.Username, source.Version, source.ID)
 		for _, digest := range source.Attachments {
@@ -131,9 +141,5 @@ func (s *site) remixCommunity(w http.ResponseWriter, r *http.Request, u account.
 		copied, err = s.notes.Save(ctx, u.ID, note, fmt.Sprintf("Remix from @%s public version %d /p/%s", source.Username, source.Version, source.ID))
 		return err
 	})
-	if err != nil {
-		communityError(w, r, err)
-		return
-	}
-	http.Redirect(w, r, "/notes/"+copied.ID, http.StatusSeeOther)
+	return copied, err
 }

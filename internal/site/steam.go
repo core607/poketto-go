@@ -14,9 +14,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const steamShowcaseTitle = "Steam 游戏展柜"
-const steamDemoDescription = "本展柜使用虚构的本机演示数据。"
-
 type steamGameRow struct {
 	steam.Game
 	Selected bool
@@ -25,6 +22,7 @@ type steamGameRow struct {
 }
 
 type steamPage struct {
+	PublicationVersion          int64
 	View, Query, Previous, Next string
 	Configured                  bool
 	Connection                  steam.Connection
@@ -33,7 +31,6 @@ type steamPage struct {
 	RecentGames, Selected, Rows []steamGameRow
 	Draft                       steam.ShowcaseDraft
 	Showcase                    steam.Showcase
-	PublicDescription           string
 	Achievements                *steam.Achievements
 	AchievementGame             string
 	MaxGames                    int
@@ -70,22 +67,10 @@ func (s *site) steamDashboard(w http.ResponseWriter, r *http.Request, u account.
 
 func (s *site) renderSteam(w http.ResponseWriter, r *http.Request, u account.User, p page, code int, achievements *steam.Achievements) {
 	view := steamPage{View: "dashboard", Configured: s.steam.Configured(), MaxGames: steam.MaxShowcaseGames}
-	connection, err := s.steam.Connection(r.Context(), u.ID)
+	connection, draft, _, err := s.steam.Editor(r.Context(), u.ID)
 	if err == nil {
 		view.Connection = connection
-		view.Draft, err = s.steam.Draft(r.Context(), u.ID)
-		if errors.Is(err, steam.ErrNotConnected) {
-			http.Redirect(w, r, "/steam", http.StatusSeeOther)
-			return
-		}
-		if err != nil {
-			internalError(w)
-			return
-		}
-		if view.Draft.ConnectionID != connection.ID {
-			http.Redirect(w, r, "/steam", http.StatusSeeOther)
-			return
-		}
+		view.Draft = draft
 		view.LibraryStatus = steamStatus(connection.Library)
 		view.RecentStatus = steamStatus(connection.Recent)
 		view.Achievements = achievements
@@ -243,10 +228,27 @@ func (s *site) steamAchievements(w http.ResponseWriter, r *http.Request, u accou
 }
 
 func (s *site) steamDraft(w http.ResponseWriter, r *http.Request, u account.User, p page) {
-	draft := steam.ShowcaseDraft{
-		ConnectionID: r.PostForm.Get("connection"),
-		ShowPlaytime: r.PostForm.Get("playtime") == "on",
+	draft, err := s.steam.Draft(r.Context(), u.ID)
+	if err != nil {
+		s.steamFailure(w, r, u, p, err)
+		return
 	}
+	if draft.ConnectionID != r.PostForm.Get("connection") || draft.Revision != r.PostForm.Get("draft_revision") {
+		s.steamFailure(w, r, u, p, steam.ErrChanged)
+		return
+	}
+	if r.PostForm.Has("title") {
+		draft.Title = r.PostForm.Get("title")
+	}
+	if r.PostForm.Has("description") {
+		draft.Description = r.PostForm.Get("description")
+	}
+	if r.PostForm.Has("topic") {
+		draft.Topic = r.PostForm.Get("topic") == "on"
+	}
+	draft.ShowPlaytime = r.PostForm.Get("playtime") == "on"
+	draft.AppIDs = []uint32{}
+	reviews := map[uint32]string{}
 	for _, app := range r.PostForm["app_id"] {
 		id, err := strconv.ParseUint(app, 10, 32)
 		if err != nil {
@@ -254,7 +256,15 @@ func (s *site) steamDraft(w http.ResponseWriter, r *http.Request, u account.User
 			return
 		}
 		draft.AppIDs = append(draft.AppIDs, uint32(id))
+		review := draft.Reviews[uint32(id)]
+		if r.PostForm.Has("review_" + app) {
+			review = r.PostForm.Get("review_" + app)
+		}
+		if review != "" {
+			reviews[uint32(id)] = review
+		}
 	}
+	draft.Reviews = reviews
 	if _, err := s.steam.SaveDraft(r.Context(), u.ID, draft); err != nil {
 		s.steamFailure(w, r, u, p, err)
 		return
@@ -268,10 +278,12 @@ func (s *site) steamPreview(w http.ResponseWriter, r *http.Request, u account.Us
 		s.steamFailure(w, r, u, p, err)
 		return
 	}
-	view := steamPage{View: "preview", Showcase: showcase}
-	if showcase.Demo {
-		view.PublicDescription = steamDemoDescription
+	published, err := s.community.Publication(r.Context(), u.ID, community.KindShowcase, "steam")
+	if err != nil && !errors.Is(err, community.ErrNotFound) {
+		s.steamFailure(w, r, u, p, err)
+		return
 	}
+	view := steamPage{View: "preview", Showcase: showcase, PublicationVersion: published.Version}
 	p.Page, p.Steam = "steam", view
 	render(w, http.StatusOK, p)
 }
@@ -283,17 +295,16 @@ func (s *site) steamPublish(w http.ResponseWriter, r *http.Request, u account.Us
 	}
 	var post community.Post
 	err := s.steam.CommitPreview(r.Context(), u.ID, r.PostForm.Get("preview_version"), func(tx pgx.Tx, confirmed steam.Showcase) error {
-		showcase := community.Showcase{ID: "steam", Title: steamShowcaseTitle, Demo: confirmed.Demo}
-		if confirmed.Demo {
-			showcase.Description = steamDemoDescription
-		}
-		for _, game := range confirmed.Games {
-			showcase.Games = append(showcase.Games, community.Game{
-				AppID: game.AppID, Name: game.Name, PlaytimeMinutes: game.PlaytimeMinutes,
-			})
+		showcase := publicShowcase(confirmed)
+		if raw := r.PostForm.Get("publication_version"); raw != "" {
+			expected, e := strconv.ParseInt(raw, 10, 64)
+			if e != nil {
+				return steam.ErrInvalid
+			}
+			showcase.ExpectedVersion = expected
 		}
 		var err error
-		post, err = s.community.PublishShowcaseTx(r.Context(), tx, u.ID, showcase, community.PublishOptions{})
+		post, err = s.community.PublishShowcaseTx(r.Context(), tx, u.ID, showcase, community.PublishOptions{Topic: confirmed.Topic})
 		return err
 	})
 	if err != nil {
@@ -310,7 +321,7 @@ func (s *site) steamFailure(w http.ResponseWriter, r *http.Request, u account.Us
 		status, p.Error = http.StatusConflict, "请先连接 Steam 或启用本机演示。"
 	case errors.Is(err, steam.ErrAlreadyLinked):
 		status, p.Error = http.StatusConflict, "该 Steam 账号或当前连接已绑定。请核对后重新发起连接。"
-	case errors.Is(err, steam.ErrChanged):
+	case errors.Is(err, steam.ErrChanged), errors.Is(err, community.ErrConflict):
 		status, p.Error = http.StatusConflict, "连接、快照或草稿有更新，请重新打开并确认。"
 	case errors.Is(err, steam.ErrInvalid):
 		status, p.Error = http.StatusUnprocessableEntity, "请选择有效的游戏或完成发布确认。"

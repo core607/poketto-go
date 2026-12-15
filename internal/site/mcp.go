@@ -1,17 +1,16 @@
 package site
 
 import (
+	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/core607/poketto-go/internal/agents"
 	"github.com/core607/poketto-go/internal/community"
 	"github.com/core607/poketto-go/internal/notes"
-	"github.com/core607/poketto-go/internal/sandbox"
 	"github.com/core607/poketto-go/internal/steam"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -36,20 +35,22 @@ func (s *site) access(ctx context.Context, _ *mcp.CallToolRequest, _ noArgs) (*m
 	}
 	_, err := s.linkedLibrary(ctx, k)
 	return nil, responseMap{
-		"profile_draft": k.Profile, "read_notes": k.Read, "write_notes": k.Write, "execute": k.Execute && s.runner != nil, "sb": k.Execute && s.runner != nil && len(s.toolbox) > 0,
+		"profile_draft": k.Profile, "read_notes": k.Read, "read_images": k.Media && k.Read, "write_notes": k.Write, "execute": k.Execute && s.runner != nil, "sb": k.Execute && s.runner != nil && len(s.toolbox) > 0,
 		"steam": err == nil, "prepare_showcase": err == nil && k.Draft,
 		"settings": "/agents", "link_steam": "/steam", "expires": k.Expires.UTC(),
 	}, nil
 }
 
 type noteInput struct {
-	Action   string  `json:"action" jsonschema:"list, read or save"`
-	ID       string  `json:"id,omitempty" jsonschema:"Existing note ID. Omit for new notes."`
-	Revision string  `json:"revision,omitempty" jsonschema:"Exact current revision required when editing a note."`
-	Title    string  `json:"title,omitempty"`
-	Body     *string `json:"body,omitempty" jsonschema:"Full Markdown text. Required on save."`
-	Message  string  `json:"message,omitempty" jsonschema:"Optional one-line reason for saving."`
-	Offset   int     `json:"offset,omitempty"`
+	Action     string  `json:"action" jsonschema:"list, read, image or save"`
+	ID         string  `json:"id,omitempty" jsonschema:"Existing note ID. Omit for new notes."`
+	Revision   string  `json:"revision,omitempty" jsonschema:"Exact current revision required when editing a note."`
+	Title      string  `json:"title,omitempty"`
+	Body       *string `json:"body,omitempty" jsonschema:"Full Markdown text. Required on save."`
+	Message    string  `json:"message,omitempty" jsonschema:"Optional one-line reason for saving."`
+	Query      string  `json:"q,omitempty" jsonschema:"Title substring for list"`
+	ImageIndex *int    `json:"image_index,omitempty" jsonschema:"For image, supply current revision and zero-based attachment index (up to 1 MiB)"`
+	Offset     int     `json:"offset,omitempty"`
 }
 
 func window(n, offset int) (int, error) {
@@ -59,6 +60,37 @@ func window(n, offset int) (int, error) {
 	return min(n, offset+50), nil
 }
 
+func noteMetadata(n notes.Note) responseMap {
+	format := n.Format
+	if format == "" {
+		format = "note"
+	}
+	return responseMap{"id": n.ID, "title": n.Title, "revision": n.Revision, "updated": n.UpdatedAt,
+		"images": len(n.Attachments), "format": format, "description": n.Description}
+}
+
+func (s *site) noteIndex(ctx context.Context, k agents.Key, q string, offset int) (responseMap, error) {
+	if !k.Read {
+		return nil, agents.ErrDenied
+	}
+	list, err := s.notes.List(ctx, k.Owner)
+	if err != nil {
+		return nil, errors.New("could not read notebook")
+	}
+	if q = strings.ToLower(strings.TrimSpace(q)); q != "" {
+		list = slices.DeleteFunc(list, func(n notes.Note) bool { return !strings.Contains(strings.ToLower(n.Title), q) })
+	}
+	end, err := window(len(list), offset)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]responseMap, 0, end-offset)
+	for _, n := range list[offset:end] {
+		items = append(items, noteMetadata(n))
+	}
+	return responseMap{"notes": items, "total": len(list), "offset": offset, "more": end < len(list)}, nil
+}
+
 func (s *site) agentNotes(ctx context.Context, _ *mcp.CallToolRequest, in noteInput) (*mcp.CallToolResult, responseMap, error) {
 	k := s.agentKey(ctx)
 	if !k.Read {
@@ -66,37 +98,34 @@ func (s *site) agentNotes(ctx context.Context, _ *mcp.CallToolRequest, in noteIn
 	}
 	switch in.Action {
 	case "list":
-		list, err := s.notes.List(ctx, k.Owner)
-		if err != nil {
-			return nil, nil, errors.New("could not read notebook")
-		}
-		end, err := window(len(list), in.Offset)
+		out, err := s.noteIndex(ctx, k, in.Query, in.Offset)
+		return nil, out, err
+	case "image":
+		image, err := s.selectedImage(ctx, k, imageSelection{ID: in.ID, Revision: in.Revision, Index: in.ImageIndex})
 		if err != nil {
 			return nil, nil, err
 		}
-		items := make([]responseMap, 0, end-in.Offset)
-		for _, n := range list[in.Offset:end] {
-			items = append(items, responseMap{"id": n.ID, "title": n.Title, "revision": n.Revision, "updated": n.UpdatedAt})
-		}
-		return nil, responseMap{"notes": items, "total": len(list)}, nil
+		return imageResult(responseMap{"id": in.ID, "revision": in.Revision, "image_index": *in.ImageIndex, "bytes": len(image.Data), "mime_type": image.MIMEType}, image)
 	case "read":
 		n, err := s.notes.Get(ctx, k.Owner, in.ID, in.Revision)
 		if err != nil {
 			return nil, nil, errors.New("note or version unavailable")
 		}
-		return nil, responseMap{"id": n.ID, "title": n.Title, "revision": n.Revision, "body": n.Body, "credit": n.Credit, "images": len(n.Attachments)}, nil
+		out := noteMetadata(n)
+		out["body"], out["credit"] = n.Body, n.Credit
+		return nil, out, nil
 	case "save":
 		if in.Body == nil {
 			return nil, nil, errors.New("a full body is required")
 		}
-		out, err := s.saveForAgent(ctx, k, in)
+		out, err := s.saveForAgent(ctx, k, in, nil)
 		return nil, out, err
 	default:
-		return nil, nil, errors.New("expected list, read or save")
+		return nil, nil, errors.New("expected list, read, image or save")
 	}
 }
 
-func (s *site) saveForAgent(ctx context.Context, k agents.Key, in noteInput) (responseMap, error) {
+func (s *site) saveForAgent(ctx context.Context, k agents.Key, in noteInput, image []byte) (responseMap, error) {
 	if !k.Read || !k.Write || s.keys.Current(ctx, k) != nil {
 		return nil, agents.ErrDenied
 	}
@@ -111,6 +140,31 @@ func (s *site) saveForAgent(ctx context.Context, k agents.Key, in noteInput) (re
 		}
 		n.Attachments = current.Attachments
 		n.Credit = current.Credit
+		n.Format, n.Description = current.Format, current.Description
+	}
+	if image != nil {
+		if !k.Execute {
+			return nil, agents.ErrDenied
+		}
+		if len(image) == 0 || len(image) > maxTransfer || len(n.Attachments) >= notes.MaxAttachments || notes.ValidateDraft(n, in.Message) != nil {
+			return nil, errors.New("check the draft, image (up to 1 MiB) and maximum of eight attachments")
+		}
+		select {
+		case s.uploads <- struct{}{}:
+			defer func() { <-s.uploads }()
+		default:
+			return nil, errors.New("image processing busy")
+		}
+		digest, err := s.media.Put(k.Owner, bytes.NewReader(image))
+		if err != nil {
+			return nil, errors.New("image unavailable or invalid; use PNG, JPEG or GIF")
+		}
+		if !slices.Contains(n.Attachments, digest) {
+			n.Attachments = append(n.Attachments, digest)
+		}
+	}
+	if s.keys.Current(ctx, k) != nil {
+		return nil, agents.ErrDenied
 	}
 	saved, err := s.notes.Save(ctx, k.Owner, n, in.Message)
 	if errors.Is(err, notes.ErrConflict) {
@@ -157,12 +211,21 @@ func (s *site) linkedLibrary(ctx context.Context, k agents.Key) (library, error)
 	return lib, nil
 }
 
+type reviewInput struct {
+	AppID  uint32 `json:"app_id"`
+	Review string `json:"review" jsonschema:"Up to 180 characters"`
+}
+
 type showcaseInput struct {
-	AppID    uint32   `json:"app_id,omitempty" jsonschema:"One linked game for achievements"`
-	Action   string   `json:"action" jsonschema:"library, achievements or prepare"`
-	Offset   int      `json:"offset,omitempty" jsonschema:"Zero-based position in the library, 50 per page"`
-	AppIDs   []uint32 `json:"app_ids,omitempty" jsonschema:"Ordered game IDs chosen from the linked library for prepare"`
-	Playtime bool     `json:"show_playtime,omitempty" jsonschema:"Include playtime in the proposed showcase only on request"`
+	DraftRevision string        `json:"draft_revision,omitempty" jsonschema:"For prepare, pass the draft_revision from library to replace a previous draft"`
+	Title         string        `json:"title,omitempty" jsonschema:"Optional draft title, up to 200 characters"`
+	Description   string        `json:"description,omitempty" jsonschema:"Private draft introduction, up to 1000 characters"`
+	Reviews       []reviewInput `json:"reviews,omitempty" jsonschema:"Short reviews of selected games for prepare"`
+	AppID         uint32        `json:"app_id,omitempty" jsonschema:"One linked game for achievements"`
+	Action        string        `json:"action" jsonschema:"library, achievements or prepare"`
+	Offset        int           `json:"offset,omitempty" jsonschema:"Zero-based position in the library, 50 per page"`
+	AppIDs        []uint32      `json:"app_ids,omitempty" jsonschema:"Ordered game IDs chosen from the linked library for prepare"`
+	Playtime      bool          `json:"show_playtime,omitempty" jsonschema:"Include playtime in the proposed showcase only on request"`
 }
 
 func (s *site) agentShowcase(ctx context.Context, _ *mcp.CallToolRequest, in showcaseInput) (*mcp.CallToolResult, responseMap, error) {
@@ -178,7 +241,15 @@ func (s *site) agentShowcase(ctx context.Context, _ *mcp.CallToolRequest, in sho
 			return nil, nil, err
 		}
 		lib.Games = lib.Games[in.Offset:end]
-		return nil, responseMap{"library": lib, "hint": "Null playtime is unknown. Membership does not establish purchase."}, nil
+		data := responseMap{"library": lib, "hint": "Null playtime is unknown. Membership does not establish purchase."}
+		if k.Draft {
+			d, e := s.steam.Draft(ctx, k.Owner)
+			if e != nil || d.ConnectionID != k.SteamID || s.keys.Current(ctx, k) != nil {
+				return nil, nil, agents.ErrDenied
+			}
+			data["draft_revision"] = d.Revision
+		}
+		return nil, data, nil
 	case "achievements":
 		report, err := s.steam.Achievements(ctx, k.Owner, k.SteamID, in.AppID)
 		if err != nil {
@@ -199,133 +270,29 @@ func (s *site) agentShowcase(ctx context.Context, _ *mcp.CallToolRequest, in sho
 		if len(in.AppIDs) == 0 {
 			return nil, nil, errors.New("select at least one game")
 		}
-		d, err := s.steam.SaveDraft(ctx, k.Owner, steam.ShowcaseDraft{ConnectionID: k.SteamID, AppIDs: in.AppIDs, ShowPlaytime: in.Playtime})
-		if err != nil {
-			return nil, nil, errors.New("check the connection and selected games")
+		reviews := map[uint32]string{}
+		for _, review := range in.Reviews {
+			if _, exists := reviews[review.AppID]; exists {
+				return nil, nil, errors.New("supply only one review per game")
+			}
+			reviews[review.AppID] = review.Review
 		}
-		return nil, responseMap{"app_ids": d.AppIDs, "published": false, "review": "/steam/preview", "demo": lib.Demo}, nil
+		d, err := s.steam.SaveDraft(ctx, k.Owner, steam.ShowcaseDraft{Revision: in.DraftRevision, ConnectionID: k.SteamID, AppIDs: in.AppIDs, ShowPlaytime: in.Playtime,
+			Title: in.Title, Description: in.Description, Reviews: reviews})
+		if err != nil {
+			return nil, nil, errors.New("check the connection and selected games, refresh library and check draft_revision before replacing a draft")
+		}
+		return nil, responseMap{"app_ids": d.AppIDs, "show_playtime": d.ShowPlaytime, "title": d.Title, "description": d.Description, "reviews": d.Reviews, "draft_revision": d.Revision, "published": false, "review": "/steam/preview", "demo": lib.Demo}, nil
 	default:
 		return nil, nil, errors.New("expected library, achievements or prepare")
 	}
 }
 
-type captureNote struct {
-	File     string `json:"file" jsonschema:"Relative UTF-8 Markdown file inside the guest to save only after success"`
-	Title    string `json:"title"`
-	ID       string `json:"id,omitempty"`
-	Revision string `json:"revision,omitempty"`
-	Message  string `json:"message,omitempty"`
-}
-type execInput struct {
-	Command string       `json:"command" jsonschema:"Bash in /workspace. Read README.md for guest paths."`
-	NoteIDs []string     `json:"note_ids,omitempty" jsonschema:"Up to 16 authorized notes to preload at notes/ID.md"`
-	Steam   bool         `json:"steam,omitempty" jsonschema:"Preload connections/steam/library.json"`
-	Save    *captureNote `json:"save,omitempty" jsonschema:"Explicitly save one named output to private history, otherwise discard all changes"`
-}
-
-func (s *site) agentExec(ctx context.Context, _ *mcp.CallToolRequest, in execInput) (*mcp.CallToolResult, responseMap, error) {
-	k := s.agentKey(ctx)
-	if !k.Execute || (in.Steam && k.SteamID == "") || (len(in.NoteIDs) > 0 && !k.Read) || (in.Save != nil && !k.Write) {
-		return nil, nil, agents.ErrDenied
-	}
-	if s.runner == nil {
-		return nil, nil, errors.New("Sandcrab is not configured on this host")
-	}
-	if len(in.NoteIDs) > 16 {
-		return nil, nil, errors.New("select at most 16 notes")
-	}
-	select {
-	case s.executions <- struct{}{}:
-		defer func() { <-s.executions }()
-	default:
-		return nil, nil, sandbox.ErrBusy
-	}
-	remaining := sandbox.MaxPreloadBytes - len(s.toolbox) - len(workspaceTools)
-	files := map[string][]byte{}
-	guide := "Offline private scratch workspace. Command exit discards all changes. Use the explicit save argument of repo_exec to persist a named Markdown file. No network or host credentials.\n"
-	for i, id := range in.NoteIDs {
-		if slices.Contains(in.NoteIDs[:i], id) {
-			return nil, nil, errors.New("duplicate note ID")
-		}
-		n, err := s.notes.Get(ctx, k.Owner, id, "")
-		if err != nil {
-			return nil, nil, errors.New("selected note unavailable")
-		}
-		remaining -= len(n.Body)
-		if remaining < 0 {
-			return nil, nil, errors.New("selected notes exceed sandbox limit")
-		}
-		files["notes/"+id+".md"] = []byte(n.Body)
-		guide += fmt.Sprintf("notes/%s.md revision %s title %q\n", id, n.Revision, n.Title)
-	}
-	if in.Steam {
-		lib, err := s.linkedLibrary(ctx, k)
-		if err != nil {
-			return nil, nil, err
-		}
-		files["connections/steam/library.json"], err = json.Marshal(lib)
-		if err != nil {
-			return nil, nil, errors.New("library unavailable")
-		}
-		remaining -= len(files["connections/steam/library.json"])
-		guide += "connections/steam/library.json is a private, dated snapshot. Null minutes are unknown. Source changes are never sent upstream.\n"
-	}
-	if len(s.toolbox) != 0 {
-		files["toolbox/sb.py"] = s.toolbox
-		files["toolbox/tools/workspace.py"] = workspaceTools
-		guide += "Run sb --help for local tools. Try sb notes or sb games.\n"
-		in.Command = "sb() { SANDCRAB_TOOLBOX_GUEST=1 python3 /workspace/toolbox/sb.py \"$@\"; }\n" + in.Command
-	}
-	if remaining < len(guide) {
-		return nil, nil, errors.New("input exceeds sandbox limit")
-	}
-	files["README.md"] = []byte(guide)
-	req := sandbox.Request{Command: in.Command, Files: files}
-	if in.Save != nil {
-		req.Capture = []string{in.Save.File}
-	}
-	if s.keys.Current(ctx, k) != nil {
-		return nil, nil, agents.ErrDenied
-	}
-	if in.Steam {
-		if _, err := s.linkedLibrary(ctx, k); err != nil {
-			return nil, nil, agents.ErrDenied
-		}
-	}
-	result, err := s.runner.Run(ctx, req)
-	if err != nil {
-		return nil, nil, errors.New("sandbox unavailable or execution limits exceeded; nothing saved")
-	}
-	if s.keys.Current(ctx, k) != nil {
-		return nil, nil, agents.ErrDenied
-	}
-	if in.Steam {
-		if _, err := s.linkedLibrary(ctx, k); err != nil {
-			return nil, nil, agents.ErrDenied
-		}
-	}
-	out := responseMap{"state": result.State, "exit_code": result.ExitCode, "stdout": result.Stdout, "stderr": result.Stderr, "truncated": result.Truncated}
-	if in.Save != nil {
-		dest := in.Save
-		b, ok := result.Files[dest.File]
-		if !ok || result.ExitCode == nil || *result.ExitCode != 0 {
-			return nil, nil, errors.New("command or file capture failed; nothing saved")
-		}
-		text := string(b)
-		saved, err := s.saveForAgent(ctx, k, noteInput{ID: dest.ID, Revision: dest.Revision, Title: dest.Title, Body: &text, Message: dest.Message})
-		if err != nil {
-			return nil, nil, err
-		}
-		out["saved"] = saved
-	}
-	return nil, out, nil
-}
-
 type profileInput struct {
-	Name  string `json:"display_name"`
+	Name  string `json:"display_name" jsonschema:"Proposed display name. If the current name is unknown, ask before replacing it or propose a draft for review."`
 	Bio   string `json:"bio"`
 	Intro string `json:"world_intro"`
-	Theme string `json:"theme" jsonschema:"fern, peach or night"`
+	Theme string `json:"theme" jsonschema:"sea, night, print, tools, fern or peach"`
 	Order string `json:"order" jsonschema:"recent, games or writing"`
 }
 
@@ -339,5 +306,5 @@ func (s *site) agentProfile(ctx context.Context, _ *mcp.CallToolRequest, in prof
 	if err != nil {
 		return nil, nil, errors.New("could not prepare profile: check lengths, theme and order")
 	}
-	return nil, responseMap{"published": false, "review": "/profile?draft=1"}, nil
+	return nil, responseMap{"published": false, "draft": in, "review": "/profile?draft=1"}, nil
 }

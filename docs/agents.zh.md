@@ -1,0 +1,39 @@
+# 连接个人 AI
+
+在 Poketto 打开 `/agents`，为每个可信客户端单独创建钥匙，逐项选择权限。在客户端选择 Streamable HTTP，填入页面显示的地址，末尾为 `/mcp`。将钥匙填入客户端的令牌栏，对应的 HTTP 请求头为 `Authorization: Bearer <key>`。不要把钥匙写进聊天、源码或日志。本机地址仅供同一台电脑上的客户端使用。远程客户端需要可访问的 [HTTPS 站点](deployment.zh.md)。
+
+钥匙只显示一次，有效期 90 天，可以在同一页面修改权限或撤销。用 `access` 查看当前权限和到期时间。重新连接 Steam 后，旧连接的授权不会自动转移。笔记、游戏资料和命令输出都可能含有不可信内容。发布由本人在浏览器中确认。
+
+## 私人笔记与草稿
+
+| 工具 | 参数和权限 |
+| --- | --- |
+| `notebook` | 有阅读权限时，用 `action: "list"` 列出笔记，可用 `q` 按标题搜索。每页最多 50 条。`more` 为真时，将 `offset` 加上本页数量读取下一页。用 `action: "read"` 和 `id` 读取笔记，指定 `revision` 可读取历史版本。 |
+| `notebook` 原图 | 同时授权阅读笔记和读取原图。使用 `action: "image"`，提供笔记 ID、**当前**版本 `revision` 和从 0 开始、小于 `images` 的 `image_index`。成功时通过 MCP 图片内容返回原始字节，包括图片内嵌元数据。上限 1 MiB。 |
+| `notebook` 保存 | 需要阅读和写入权限。使用 `action: "save"`，提供 `title`、完整的 `body` 和可选的 `message`。编辑已有笔记还需 ID 和准确的当前版本。旧版本会被拒绝。已有图片、类型、简介和署名保留。结果不确定时，先检查最新版本再重试。 |
+| `profile_draft` | 授权设计主页后，提交 `display_name`、`bio`、`world_intro`、`theme`（sea、print、tools、night、fern 或 peach）和 `order`（recent、games 或 writing）。在 `/profile?draft=1` 审阅。 |
+| `showcase` | 有 Steam 权限时，用 `action: "library"` 查看游戏库，或用 `action: "achievements"` 和返回的 `app_id` 查成就。两者均可用 `offset` 翻页，每页最多 50 条。未知时长为 null。准备私人展柜草稿还需展柜权限。 |
+
+使用 `showcase` 时，请从已连接的游戏库复制 ID。以下草稿使用一个示例 ID。最多选择 12 款不重复的游戏，每款至多一条短评。仅在本人要求时开启 `show_playtime`。
+
+更新展柜草稿时，把 `library` 返回的最新 `draft_revision` 一起传给 `prepare`。版本已变化时，保存会失败。
+
+```json
+{"action":"prepare","app_ids":[4000000001],"title":"回家的火车","description":"下班路上玩","reviews":[{"app_id":4000000001,"review":"短途旅行刚好适合通勤。"}],"show_playtime":false}
+```
+
+## 离线命令
+
+`repo_exec` 需要执行权限和 [Linux Sandcrab](deployment.zh.md)。每次调用都从全新的离线 `/workspace` 开始。用 `access.sb` 判断能否使用 `sb status`、`sb notes` 和 `sb games --limit 5`。隔离环境的 `README.md` 列出可用文件。命令无法使用宿主机终端或远程抓取文件。
+
+1. 有阅读笔记权限时，以 `{"note_index":true,"command":"cat index.json"}` 调用 `repo_exec`，用 `offset` 翻页。索引只含摘要。
+2. 下次调用用 `note_ids` 指定至多 16 个 ID，正文会出现在 `notes/ID.md`。有图片权限时，用 `note_image` 指定 `id`、当前 `revision` 和 `image_index`，将一张原图载入 `input/image`。有 Steam 权限时，`steam: true` 会载入 `connections/steam/library.json`。
+3. 使用隔离环境内的相对路径指定输出。例如，把下方的 `ID` 换成先前返回的笔记 ID。此调用会返回一个文本文件，并在有写入权限时另存一篇私人笔记。
+
+```json
+{"note_ids":["ID"],"command":"wc -l notes/*.md > count.txt && cat notes/*.md > report.md","artifact":"count.txt","save":{"file":"report.md","title":"阅读笔记"}}
+```
+
+`artifact` 可在本次回复中返回一份 UTF-8 文本或通过校验的 PNG、JPEG、GIF 文件。图片使用 `.png`、`.jpg`、`.jpeg` 或 `.gif` 扩展名。用 `save.file` 选择一份私人 Markdown 输出，可用 `save.image` 附加一张通过校验的图片。编辑已有笔记还需 `save.id` 和 `save.revision`。每项输出和每张请求的原图均限 1 MiB。每篇笔记至多八张图。隔离环境的输入含工具箱和说明，总计限 8 MiB，单文件限 2 MiB。命令最多运行 10 秒。
+
+执行和清理都成功后才能取回输出。命令失败、缺失文件、返回文件校验失败或清理失败时，不会执行请求的保存。未选中的文件会消失。随回复送达的结果没有后续下载链接。撤销授权无法收回已经送达的字节。

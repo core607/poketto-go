@@ -27,6 +27,7 @@ var (
 type Note struct {
 	ID, Title, Body, Revision string
 	Credit                    string
+	Format, Description       string
 	UpdatedAt                 time.Time
 	Attachments               []string
 }
@@ -45,6 +46,7 @@ const (
 	idLength       = 32
 	revisionLength = 40
 	MaxBodyBytes   = 1 << 20
+	maxHeaderBytes = 8 << 10
 	MaxAttachments = 8
 )
 
@@ -111,6 +113,11 @@ func (s *Store) Ensure(ctx context.Context, accountID string) error {
 
 // List returns note metadata in newest-first order. Use Get to read a note's body.
 func (s *Store) List(ctx context.Context, accountID string) ([]Note, error) {
+	return s.Search(ctx, accountID, "")
+}
+
+// Search filters the same Git snapshot without returning private note bodies.
+func (s *Store) Search(ctx context.Context, accountID, query string) ([]Note, error) {
 	home, head, err := s.snapshot(ctx, accountID)
 	if err != nil {
 		return nil, err
@@ -123,7 +130,7 @@ func (s *Store) List(ctx context.Context, accountID string) ([]Note, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.readSummaries(ctx, home, tree, versions)
+	return s.readSummaries(ctx, home, tree, versions, strings.ToLower(strings.TrimSpace(query)))
 }
 
 func (s *Store) Get(ctx context.Context, accountID, id, revision string) (Note, error) {
@@ -152,6 +159,14 @@ func ValidateDraft(note Note, message string) error {
 	if len(note.Credit) > 256 || !utf8.ValidString(note.Credit) || note.Title == "" || len(note.Body) > MaxBodyBytes ||
 		!utf8.ValidString(note.Title) || !utf8.ValidString(note.Body) || utf8.RuneCountInString(note.Title) > 200 ||
 		strings.ContainsRune(note.Title, 0) || strings.ContainsRune(note.Body, 0) {
+		return ErrInvalid
+	}
+	switch note.Format {
+	case "", "note", "album", "audio", "interactive":
+	default:
+		return ErrInvalid
+	}
+	if !utf8.ValidString(note.Description) || strings.ContainsRune(note.Description, 0) || utf8.RuneCountInString(note.Description) > 300 {
 		return ErrInvalid
 	}
 	if err := validateAttachments(note.Attachments); err != nil {
@@ -332,6 +347,8 @@ func (s *Store) write(ctx context.Context, home string, note Note, message strin
 }
 
 type metadata struct {
+	Format      string   `json:"format,omitempty"`
+	Description string   `json:"description,omitempty"`
 	Credit      string   `json:"credit,omitempty"`
 	Title       string   `json:"title"`
 	Attachments []string `json:"attachments"`
@@ -344,7 +361,10 @@ func encodeNote(note Note) ([]byte, error) {
 	if attachments == nil {
 		attachments = []string{}
 	}
-	header, err := json.Marshal(metadata{Credit: note.Credit, Title: note.Title, Attachments: attachments, Previous: note.Revision})
+	header, err := json.Marshal(metadata{Credit: note.Credit, Format: note.Format, Description: note.Description, Title: note.Title, Attachments: attachments, Previous: note.Revision})
+	if len(header)+1 > maxHeaderBytes {
+		return nil, ErrInvalid
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -376,7 +396,7 @@ func readMetadata(reader *bufio.Reader) (metadata, error) {
 
 func (fields metadata) note(id string, version Version) Note {
 	return Note{
-		ID: id, Credit: fields.Credit, Title: fields.Title, Revision: version.Revision,
+		ID: id, Format: fields.Format, Description: fields.Description, Credit: fields.Credit, Title: fields.Title, Revision: version.Revision,
 		UpdatedAt: version.UpdatedAt, Attachments: fields.Attachments,
 	}
 }

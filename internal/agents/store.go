@@ -17,18 +17,20 @@ import (
 
 var ErrDenied = errors.New("agent permission missing or expired")
 var ErrInvalid = errors.New("invalid agent settings")
+var ErrConflict = errors.New("agent permissions changed")
 
 type Store struct{ db *pgxpool.Pool }
 
 type Permissions struct {
-	Read, Write, Execute, Profile bool
-	SteamID                       string // Local immutable connection ID, never a provider account ID.
-	Draft                         bool
+	Read, Write, Execute, Profile, Media bool
+	SteamID                              string // Local immutable connection ID, never a provider account ID.
+	Draft                                bool
 }
 
 type Key struct {
 	ID, Owner, Name string
 	Expires         time.Time
+	Revision        int64
 	Permissions
 }
 
@@ -41,6 +43,8 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Store, error) {
  steam_link text NOT NULL, draft boolean NOT NULL,
  CHECK (NOT draft OR steam_link <> ''), CHECK (NOT write_notes OR read_notes)
  );
+ ALTER TABLE poketto_agent_keys ADD COLUMN IF NOT EXISTS read_images boolean NOT NULL DEFAULT false CHECK (NOT read_images OR read_notes);
+ ALTER TABLE poketto_agent_keys ADD COLUMN IF NOT EXISTS revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0);
  CREATE INDEX IF NOT EXISTS poketto_keys_owner ON poketto_agent_keys(owner,expires_at)`)
 	if err != nil {
 		return nil, err
@@ -55,7 +59,7 @@ func randomID(n int) string {
 }
 
 func (p Permissions) valid() bool {
-	return (!p.Write || p.Read) && (!p.Draft || p.SteamID != "") && (p.Read || p.Execute || p.Profile || p.SteamID != "")
+	return (!(p.Write || p.Media) || p.Read) && (!p.Draft || p.SteamID != "") && (p.Read || p.Execute || p.Profile || p.SteamID != "")
 }
 
 // Issue returns the secret exactly once. Browser sessions are never agent keys.
@@ -67,20 +71,20 @@ func (s *Store) Issue(ctx context.Context, owner, name string, p Permissions) (s
 	token := "pkt_" + randomID(32)
 	digest := sha256.Sum256([]byte(token))
 	_, err := s.db.Exec(ctx, `INSERT INTO poketto_agent_keys
- (id,owner,name,token_hash,read_notes,write_notes,execute,steam_link,draft,profile)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, randomID(16), owner, name, digest[:], p.Read, p.Write, p.Execute, p.SteamID, p.Draft, p.Profile)
+ (id,owner,name,token_hash,read_notes,write_notes,execute,steam_link,draft,profile,read_images)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, randomID(16), owner, name, digest[:], p.Read, p.Write, p.Execute, p.SteamID, p.Draft, p.Profile, p.Media)
 	if err != nil {
 		return "", err
 	}
 	return token, nil
 }
 
-const projection = `SELECT id,owner,name,expires_at,read_notes,write_notes,execute,steam_link,draft,profile
+const projection = `SELECT id,owner,name,expires_at,read_notes,write_notes,execute,steam_link,draft,profile,read_images,revision
  FROM poketto_agent_keys WHERE expires_at > statement_timestamp() AND `
 
 func scan(row pgx.Row) (Key, error) {
 	var k Key
-	err := row.Scan(&k.ID, &k.Owner, &k.Name, &k.Expires, &k.Read, &k.Write, &k.Execute, &k.SteamID, &k.Draft, &k.Profile)
+	err := row.Scan(&k.ID, &k.Owner, &k.Name, &k.Expires, &k.Read, &k.Write, &k.Execute, &k.SteamID, &k.Draft, &k.Profile, &k.Media, &k.Revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Key{}, ErrDenied
 	}
@@ -97,7 +101,7 @@ func (s *Store) Resolve(ctx context.Context, token string) (Key, error) {
 
 func (s *Store) Current(ctx context.Context, k Key) error {
 	latest, err := scan(s.db.QueryRow(ctx, projection+"owner=$1 AND id=$2", k.Owner, k.ID))
-	if err != nil || latest.Permissions != k.Permissions {
+	if err != nil || latest.Revision != k.Revision || latest.Permissions != k.Permissions {
 		return ErrDenied
 	}
 	return nil
@@ -120,17 +124,22 @@ func (s *Store) List(ctx context.Context, owner string) ([]Key, error) {
 	return keys, rows.Err()
 }
 
-func (s *Store) Update(ctx context.Context, owner, id string, p Permissions) error {
+// Update only applies the grant the owner reviewed. Even restoring identical
+// permissions must invalidate requests admitted under an earlier revision.
+func (s *Store) Update(ctx context.Context, owner, id string, expected int64, p Permissions) error {
 	if !p.valid() {
 		return ErrInvalid
 	}
-	tag, err := s.db.Exec(ctx, `UPDATE poketto_agent_keys SET read_notes=$3,write_notes=$4,execute=$5,steam_link=$6,draft=$7,profile=$8
- WHERE owner=$1 AND id=$2 AND expires_at > statement_timestamp()`, owner, id, p.Read, p.Write, p.Execute, p.SteamID, p.Draft, p.Profile)
+	tag, err := s.db.Exec(ctx, `UPDATE poketto_agent_keys SET read_notes=$3,write_notes=$4,execute=$5,steam_link=$6,draft=$7,profile=$8,read_images=$9,revision=revision+1
+ WHERE owner=$1 AND id=$2 AND revision=$10 AND expires_at > statement_timestamp()`, owner, id, p.Read, p.Write, p.Execute, p.SteamID, p.Draft, p.Profile, p.Media, expected)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() != 1 {
-		return ErrDenied
+		if _, err := scan(s.db.QueryRow(ctx, projection+"owner=$1 AND id=$2", owner, id)); err != nil {
+			return err
+		}
+		return ErrConflict
 	}
 	return nil
 }

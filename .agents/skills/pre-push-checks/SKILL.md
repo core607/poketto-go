@@ -20,7 +20,7 @@ git status --short --branch
 
 Use the commands in [CI](../../../.github/workflows/check.yml) for each affected surface. Supply an isolated PostgreSQL database through POKETTO_TEST_DATABASE_URL so integration tests actually run. Check formatting and vet before pushing. Reproduce storage behavior with a real Git executable. Linux CI owns the race detector. The [native release job](../../../.github/workflows/sandcrab.yml) verifies the sandbox and MCP path on a real Linux host. For recovery changes run the [isolated restore drill](../../../README.md#verify) on the candidate.
 
-Follow [acceptance](../acceptance/SKILL.md) for changed behavior. For workflow changes, run `python3 scripts/test_ci.py` with PyYAML and inspect the actual job graph. Keep secrets, machine-specific instructions and session data out of the tree.
+Follow [acceptance](../acceptance/SKILL.md) for changed behavior. For workflow changes run `python3 scripts/test_ci.py` and `python3 scripts/test_web_ci.py` with PyYAML and inspect the actual job graph. For frontend work run the [browser suite](../../../README.md#verify) against a production build with disposable users. Linux CI tests the packaged runtime. A passing build cannot establish layout quality or grant isolation. Keep secrets, machine-specific instructions and session data out of the tree.
 
 ## Delivery
 

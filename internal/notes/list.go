@@ -62,7 +62,7 @@ func (s *Store) latestVersions(ctx context.Context, home string, tree map[string
 	return versions, err
 }
 
-func (s *Store) readSummaries(ctx context.Context, home string, tree map[string]string, versions []noteVersion) ([]Note, error) {
+func (s *Store) readSummaries(ctx context.Context, home string, tree map[string]string, versions []noteVersion, query string) ([]Note, error) {
 	notes := make([]Note, 0, len(versions))
 	if len(versions) == 0 {
 		return notes, nil
@@ -74,7 +74,7 @@ func (s *Store) readSummaries(ctx context.Context, home string, tree map[string]
 	}
 	read := func(output io.Reader) error {
 		records := bufio.NewReader(output)
-		contents := bufio.NewReader(nil)
+		contents := bufio.NewReaderSize(nil, maxHeaderBytes)
 		for _, current := range versions {
 			header, err := records.ReadSlice('\n')
 			if err != nil {
@@ -85,7 +85,7 @@ func (s *Store) readSummaries(ctx context.Context, home string, tree map[string]
 				return errors.New("unexpected response in note blob batch")
 			}
 			size, err := strconv.ParseInt(fields[2], 10, 64)
-			if err != nil || size < 0 || size > MaxBodyBytes+4096 {
+			if err != nil || size < 0 || size > MaxBodyBytes+maxHeaderBytes+8 {
 				return errors.New("invalid size in note blob batch")
 			}
 			blob := io.LimitedReader{R: records, N: size}
@@ -94,6 +94,14 @@ func (s *Store) readSummaries(ctx context.Context, home string, tree map[string]
 			if err != nil {
 				return err
 			}
+			match := query == "" || strings.Contains(strings.ToLower(metadata.Title+"\n"+metadata.Description), query)
+			if !match {
+				body, err := io.ReadAll(contents)
+				if err != nil {
+					return err
+				}
+				match = bytes.Contains(bytes.ToLower(body), []byte(query))
+			}
 			// The buffered front-matter reader may already have consumed part of the body.
 			if _, err := io.CopyN(io.Discard, records, blob.N); err != nil {
 				return err
@@ -101,7 +109,9 @@ func (s *Store) readSummaries(ctx context.Context, home string, tree map[string]
 			if separator, err := records.ReadByte(); err != nil || separator != '\n' {
 				return errors.New("missing separator in note blob batch")
 			}
-			notes = append(notes, metadata.note(current.id, current.version))
+			if match {
+				notes = append(notes, metadata.note(current.id, current.version))
+			}
 		}
 		return nil
 	}

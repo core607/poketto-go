@@ -94,7 +94,7 @@ func (s *Store) readNote(ctx context.Context, home, id string, version Version) 
 	if err != nil {
 		return Note{}, err
 	}
-	reader := bufio.NewReader(bytes.NewReader(out))
+	reader := bufio.NewReaderSize(bytes.NewReader(out), maxHeaderBytes)
 	fields, err := readMetadata(reader)
 	if err != nil {
 		return Note{}, err

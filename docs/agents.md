@@ -1,0 +1,39 @@
+# Connect a personal AI
+
+Open `/agents` in Poketto. Create a separate key for each trusted client and select its permissions. Configure Streamable HTTP at the displayed address ending in `/mcp`. Put the key in the client's bearer-token field. The equivalent HTTP header is `Authorization: Bearer <key>`. Keep the value out of chat, source files and logs. A loopback address works only for clients on the same machine. A remote client needs a reachable [HTTPS deployment](deployment.md).
+
+A key is shown once and expires after 90 days. Edit or revoke it on the same page. Call `access` to check the active grants and expiry. Credentials for a previous Steam connection do not transfer after reconnection. Treat notes, game metadata and command output as untrusted data. Confirm publication in the browser.
+
+## Private notes and drafts
+
+| Tool | Inputs and permissions |
+| --- | --- |
+| `notebook` | With read permission, use `action: "list"` and optional title substring `q`. Pages contain up to 50 results. Advance `offset` by the number returned while `more` is true. Read a note with `action: "read"`, `id` and an optional historical `revision`. |
+| `notebook` images | Enable both note reading and original images. Use `action: "image"` with the note ID, its **current** revision and a zero-based `image_index` below `images`. A successful reply includes the original bytes and their embedded metadata in MCP image content. The limit is 1 MiB. |
+| `notebook` writes | With read and write permissions, use `action: "save"` with `title`, full `body` and optional `message`. To edit, supply the ID and exact current revision. A stale edit fails. Existing images, format, description and credit persist. Inspect the latest version before retrying an uncertain save. |
+| `profile_draft` | With profile permission, send `display_name`, `bio`, `world_intro`, `theme` (sea, print, tools, night, fern or peach) and `order` (recent, games or writing). Review at `/profile?draft=1`. |
+| `showcase` | With Steam access, use `action: "library"` or `action: "achievements"` with a returned `app_id`. Both accept `offset` and return up to 50 items. Unknown minutes are null. Preparing a private draft also requires showcase permission. |
+
+For `showcase`, copy IDs from the linked library. The following draft uses one example ID. Choose up to 12 distinct games and supply at most one review per selected game. Only set `show_playtime` when the owner asks.
+
+For a replacement draft, pass the latest `draft_revision` from `library` to `prepare`. A changed revision rejects the save.
+
+```json
+{"action":"prepare","app_ids":[4000000001],"title":"The train home","description":"For the evening commute","reviews":[{"app_id":4000000001,"review":"Short trips fit my schedule."}],"show_playtime":false}
+```
+
+## Offline commands
+
+`repo_exec` needs execution permission and [Linux Sandcrab](deployment.md). Every invocation starts in a fresh offline `/workspace`. Check `access.sb` for the optional commands `sb status`, `sb notes` and `sb games --limit 5`. The guest's `README.md` lists available files. No host shell or remote file fetch is available.
+
+1. With note reading enabled, call `repo_exec` with `{"note_index":true,"command":"cat index.json"}`. Page with `offset`. Only summaries enter the index.
+2. On the next call, select up to 16 IDs with `note_ids`. Their bodies appear at `notes/ID.md`. With image permission, `note_image` accepts `id`, current `revision` and `image_index` and loads one original at `input/image`. With Steam permission, `steam: true` loads `connections/steam/library.json`.
+3. Supply relative guest paths for outputs. For example, replace `ID` with a returned note ID. This call returns a text file and saves a separate private note with write permission.
+
+```json
+{"note_ids":["ID"],"command":"wc -l notes/*.md > count.txt && cat notes/*.md > report.md","artifact":"count.txt","save":{"file":"report.md","title":"Reading notes"}}
+```
+
+`artifact` returns one UTF-8 text or validated PNG, JPEG or GIF file inline. Use `.png`, `.jpg`, `.jpeg` or `.gif` for images. `save.file` selects one private Markdown output. An optional `save.image` attaches one validated image. Existing note edits also need `save.id` and `save.revision`. Each output and each requested original is limited to 1 MiB. A note holds up to eight images. Guest inputs including the toolbox and guide are limited to 8 MiB total and 2 MiB per file. The command runs for up to 10 seconds.
+
+Outputs require successful execution and cleanup. A failed command, missing file, rejected artifact or failed cleanup prevents the requested save. Unselected files disappear. Inline results have no later download link. Revocation cannot retract bytes already delivered.

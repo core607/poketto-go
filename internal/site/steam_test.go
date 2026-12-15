@@ -52,6 +52,7 @@ func TestSteamPrivateDemoAndExplicitPublish(t *testing.T) {
 	draft := formFields(t, dashboard.body, "csrf", "connection")
 	draft["app_id"] = []string{"4000000005", "4000000006"}
 	draft.Set("playtime", "on")
+	draft.Set("description", strings.Repeat("海", 1000))
 	foreign := formFields(t, other.get(t, "/steam", http.StatusOK).body, "csrf")
 	foreign.Set("connection", draft.Get("connection"))
 	foreign["app_id"] = draft["app_id"]
@@ -61,7 +62,7 @@ func TestSteamPrivateDemoAndExplicitPublish(t *testing.T) {
 	oldConfirm.Set("confirm", "yes")
 	owner.form(t, "/steam/publish", oldConfirm, http.StatusConflict)
 	preview := owner.get(t, "/steam/preview", http.StatusOK)
-	includes(t, preview.body, "苔藓邮局", "磁带宇宙", "0 分钟", "虚构")
+	includes(t, preview.body, "苔藓邮局", "磁带宇宙", "0 分钟", "虚构", draft.Get("description"))
 	excludes(t, preview.body, "日落铁路", "初次出发", "42.0 小时")
 	confirm := formFields(t, preview.body, "csrf", "preview_version")
 	owner.form(t, "/steam/publish", confirm, http.StatusUnprocessableEntity)
@@ -76,7 +77,8 @@ func TestSteamPrivateDemoAndExplicitPublish(t *testing.T) {
 	page := public.get(t, permalink, http.StatusOK)
 	includes(t, page.body, "Steam 游戏展柜", "苔藓邮局", "磁带宇宙", "0 分钟", "虚构")
 	excludes(t, page.body, "日落铁路", "初次出发", draft.Get("connection"), "SteamID")
-	requireRedirect(t, owner.form(t, "/steam/revoke", draft, http.StatusSeeOther), "/steam?notice=revoked")
+	revoke := formFields(t, dashboard.body, "csrf", "connection")
+	requireRedirect(t, owner.form(t, "/steam/revoke", revoke, http.StatusSeeOther), "/steam?notice=revoked")
 	excludes(t, owner.get(t, "/steam", http.StatusOK).body, "日落铁路", "资料快照")
 	includes(t, public.get(t, permalink, http.StatusOK).body, "苔藓邮局")
 }

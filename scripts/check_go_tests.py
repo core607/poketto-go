@@ -8,6 +8,14 @@ REQUIRED = {
     "TestPrivateNotebookWorkflow",
     "TestCommunityPublishingWorkflow",
     "TestPersonalAgentToShowcase",
+    "TestAgentImageScope",
+    "TestAgentPrivateOutputs",
+    "TestStaleAgentPermissions",
+    "TestCommunityJSONPermissions",
+    "TestOwnerAPIPrivatePublication",
+    "TestOwnerAPIRegistrationAndOrigin",
+    "TestWebGatewayIsolation",
+    "TestSteamDraftAndPublicationCompareVersions",
 }
 
 

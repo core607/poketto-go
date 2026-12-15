@@ -8,9 +8,10 @@
     </header>
     {{template "alerts" .}}
     <article class="steam-panel steam-public-preview" aria-labelledby="steam-preview-title">
-      {{if $v.Showcase.Demo}}<span class="steam-chip steam-chip-demo">演示数据</span>{{end}}
-      <h2 id="steam-preview-title">Steam 游戏展柜</h2>
-      {{if $v.PublicDescription}}<p class="steam-muted">{{$v.PublicDescription}}</p>{{end}}
+      {{if $v.Showcase.Demo}}<span class="steam-chip steam-chip-demo">虚构的演示数据</span>{{end}}
+      <h2 id="steam-preview-title">{{$v.Showcase.Title}}</h2>
+      {{if $v.Showcase.Topic}}<p>参与「坐慢车去看海」</p>{{end}}
+      {{if $v.Showcase.Description}}<p class="steam-muted">{{$v.Showcase.Description}}</p>{{end}}
       {{if $v.Showcase.Games}}
         {{template "game-shelf" $v.Showcase.Games}}
       {{else}}
@@ -20,6 +21,7 @@
     {{if $v.Showcase.Games}}
       <form class="steam-panel steam-confirm" action="/steam/publish" method="post">
         <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="publication_version" value="{{$v.PublicationVersion}}">
         <input type="hidden" name="preview_version" value="{{$v.Showcase.Version}}">
         <h2>确认公开这份展柜</h2>
         <p>公开链接会显示上述游戏以及已选的时长。Steam 身份、未选游戏、近期记录和成就仍保留在私人页面。刷新 Steam 数据不会更新已经发布的展柜。</p>
@@ -115,11 +117,17 @@
           <a class="button button-secondary" href="/steam/preview">查看已保存草稿的预览</a>
         </div>
         <form id="steam-draft-form" action="/steam/showcase" method="post">
+          <input type="hidden" name="draft_revision" value="{{$v.Draft.Revision}}">
           <input type="hidden" name="csrf" value="{{.CSRF}}">
           <input type="hidden" name="connection" value="{{$v.Draft.ConnectionID}}">
+          <label>标题 <input type="text" name="title" maxlength="200" value="{{$v.Draft.Title}}" placeholder="Steam 游戏展柜"></label>
+          <label>推荐语 <textarea name="description" maxlength="1000">{{$v.Draft.Description}}</textarea></label>
+          <label><input type="checkbox" name="topic" {{if $v.Draft.Topic}}checked{{end}}> 参与「坐慢车去看海」</label>
+          <input type="hidden" name="topic" value="off">
           <ul class="steam-selection">
             {{range $v.Selected}}
-              <li><label class="steam-choice"><input type="checkbox" name="app_id" value="{{.AppID}}" checked> {{.Name}}</label></li>
+              <li><label class="steam-choice"><input type="checkbox" name="app_id" value="{{.AppID}}" checked> {{.Name}}</label>
+                <label>短评 <textarea name="review_{{.AppID}}" maxlength="180">{{index $v.Draft.Reviews .AppID}}</textarea></label></li>
             {{else}}
               <li class="steam-muted">还没有选中的游戏。</li>
             {{end}}

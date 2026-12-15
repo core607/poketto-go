@@ -1,0 +1,695 @@
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+body:is(
+    [data-page="discover"],
+    [data-page="following"],
+    [data-page="topic"],
+    [data-page="edition"],
+    [data-page="guide"],
+    [data-page="about"],
+    [data-page="demo"]
+  )[data-night="false"] {
+  background: linear-gradient(159deg, #edf6ff, #f4f7fb 64%, #f4f8ff) fixed;
+}
+body[data-page="welcome"] {
+  --bottom: 0px;
+}
+body[data-night="false"]:is(
+    [data-page="mine"],
+    [data-page="saved"],
+    [data-page="links"],
+    [data-page="dress"],
+    [data-page="games"]
+  ) {
+  background: linear-gradient(#e4f2ff, #f5faff 215px, #fff 484px) no-repeat;
+}
+body[data-night="false"]:is(
+    [data-page="mine"],
+    [data-page="saved"],
+    [data-page="links"],
+    [data-page="dress"],
+    [data-page="games"]
+  )
+  #top:not(.passed)
+  .navbar {
+  background: #dceeffbb;
+  border-color: #ccdef0;
+}
+#top .nav:focus-visible,
+.pill:focus-visible {
+  outline-color: var(--blue);
+}
+.river {
+  width: min(calc(100% - 54px), 860px);
+}
+.riverStory:focus-visible {
+  outline-color: #215aa4;
+}
+.riverPost {
+  box-shadow: 0 4px 17px #325d8704;
+}
+.riverAuthor .byline:hover .who b {
+  color: var(--blue);
+  text-decoration: underline;
+}
+.riverDesc,
+.subtitle,
+.prose,
+.who,
+.entryGame p {
+  overflow-wrap: anywhere;
+}
+.riverDesc {
+  white-space: pre-line;
+}
+.riverNav .tab.chosen {
+  color: var(--blue);
+}
+.readFurther {
+  min-height: 29px;
+}
+.softActions .act,
+.reactions .act,
+.reactions .icon {
+  min-height: 43px;
+  min-width: 35px;
+}
+.yearStats {
+  color: white;
+}
+.entryGame h2 {
+  font-size: 20px;
+}
+.streamTail,
+.editionEnd {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  padding: 26px 0;
+}
+.editionEnd {
+  flex-direction: column;
+  gap: 12px;
+}
+.editionTop {
+  margin: 24px 0 26px;
+}
+.editionTop small {
+  color: var(--blue);
+  font-weight: 650;
+}
+.editionTop h1 {
+  margin: 6px 0 10px;
+  font-size: 40px;
+}
+.editionTop p {
+  font-size: 16px;
+}
+.riverStory > .readFurther {
+  margin-top: -5px;
+}
+#discussion form button {
+  min-height: 44px;
+}
+.readerNarrow {
+  display: block;
+  max-width: 850px;
+}
+.readerNarrow .side {
+  display: none;
+}
+.readerNarrow .moreposts.onPhone {
+  display: block !important;
+}
+.readpage .article h1 {
+  font-weight: 790;
+  font-family: var(--headline);
+  font-size: clamp(26px, 2.8vw, 38px);
+}
+.backline .quiet {
+  font-size: 14px;
+}
+#discussion .byline {
+  margin-bottom: 4px;
+}
+.privateHead {
+  display: flex;
+  gap: 12px;
+}
+.library {
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: clamp(36px, 4.3vw, 74px);
+}
+.libraryMain {
+  padding-top: 24px;
+}
+.libraryMain > .pageHeading {
+  margin: 12px 0 20px;
+}
+.libside {
+  padding-top: 34px;
+}
+.libside .byline {
+  gap: 12px;
+}
+.libside .byline .face {
+  width: 36px;
+  height: 36px;
+}
+.libnav {
+  color: var(--text);
+  min-height: 44px;
+}
+.libnav small {
+  margin-left: auto;
+  font: 500 13px var(--en);
+}
+.libnav.on small {
+  color: var(--blue);
+}
+.libside .libnav.on,
+.filters .chip.selected {
+  background: var(--soft);
+  color: var(--blue);
+  font-weight: 650;
+}
+.searchinput {
+  border: 1px solid var(--line);
+  height: 47px;
+  background: var(--bg);
+  color: var(--muted);
+  border-radius: 12px;
+}
+.searchinput:focus-within {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--soft);
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.sectionRow {
+  margin: 8px 0;
+}
+.libraryMain .filterRow {
+  margin-top: 28px;
+}
+.libraryMain .filterRow button.chip {
+  min-height: 36px;
+  font-size: 14px;
+  padding: 0 13px;
+  border-radius: 10px;
+}
+.libraryMain .filterRow .filters button:not(.selected) {
+  background: transparent;
+  color: var(--text);
+}
+.rowItem {
+  padding: 12px 0;
+}
+.rowItem .pic {
+  width: 49px;
+  height: 49px;
+}
+.rowItem .who b {
+  font-size: 15px;
+}
+.rowItem .who small {
+  font-size: 13px;
+  margin-top: 4px;
+}
+.rowItem .who {
+  min-width: 0;
+}
+.rowItem .tag {
+  gap: 6px;
+}
+.gridded .rowItem .pic {
+  width: 100%;
+  height: auto;
+}
+.gridded .rowItem .tag {
+  display: inline-flex;
+  margin-top: 7px;
+}
+.phoneLib {
+  display: none;
+}
+.draftPrompt {
+  display: flex;
+  justify-content: flex-start;
+  gap: 13px;
+  background: var(--soft);
+  color: var(--blue);
+  width: 100%;
+  margin-top: 18px;
+  padding: 13px 18px;
+  border-radius: 13px;
+  font-size: 14px;
+}
+.draftPrompt .i-next {
+  margin-left: auto;
+}
+.myEdit {
+  padding-top: 28px;
+}
+.editor .editActions .pill {
+  min-height: 45px;
+}
+.editor .backline .quiet {
+  display: inline-flex;
+}
+.recent b {
+  font-size: 16px;
+}
+.photoStack {
+  padding: 0 14px;
+}
+.libraryMain .recent .pic {
+  aspect-ratio: 2.22;
+}
+.editor input,
+.editor textarea,
+.sheet input {
+  color: var(--ink);
+}
+.manageLinks,
+.gamesPage,
+.prefs {
+  padding-top: 32px;
+}
+.connectionRow,
+.steamGame,
+.scopeInfo {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+.connectionRow {
+  padding: 18px 19px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--bg);
+}
+.connectionRow > div,
+.steamGame .who {
+  margin-right: auto;
+}
+.connectionRow h3 {
+  margin-bottom: 4px;
+  font-size: 17px;
+}
+.connectionRow > .ic {
+  color: var(--blue);
+}
+.scopeInfo {
+  flex-wrap: wrap;
+  margin: 9px 0;
+  color: var(--text);
+  gap: 12px;
+}
+.aboutLinks {
+  margin: 25px 0;
+  padding: 18px;
+  border-radius: 15px;
+  background: var(--faint);
+}
+.aboutLinks summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.aboutLinks p {
+  margin: 14px 0 0;
+}
+.gamesPage > p {
+  font-size: 14px;
+  margin: 12px 0;
+}
+.gamesPage > p .quiet {
+  margin-left: 12px;
+}
+.steamGame {
+  width: 100%;
+  padding: 16px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.steamGame .pic {
+  width: 85px;
+  aspect-ratio: 1.35;
+  border-radius: 11px;
+}
+.steamGame > span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  color: var(--blue);
+}
+.reference {
+  padding: 46px var(--gut);
+  max-width: 1180px;
+  margin: auto;
+}
+.guideIntro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 30px;
+}
+.guideIntro h1 {
+  font: 790 42px/1.4 var(--headline);
+  margin: 8px 0;
+}
+.guideIntro small {
+  color: var(--blue);
+  letter-spacing: 0.14em;
+  font: 650 12px var(--en);
+}
+.guideIntro kbd {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0 5px;
+}
+.reference > section {
+  margin-top: 36px;
+}
+.reference h2 {
+  font-size: 19px;
+  margin: 0 0 14px;
+}
+.guideGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px;
+}
+.guideGrid button {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 18px 19px;
+  border-radius: 15px;
+  gap: 13px;
+  justify-content: space-between;
+}
+.guideGrid .who small {
+  margin-top: 4px;
+}
+.guideGrid .ic {
+  color: var(--blue);
+}
+.guideGrid button:hover {
+  border-color: var(--blue);
+  translate: 0 -2px;
+}
+.swatchList {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 12px;
+  margin-bottom: 36px;
+}
+.swatchList > span {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.swatchList i {
+  width: 100%;
+  height: 70px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px #76839926;
+}
+.swatchList small {
+  font-family: monospace;
+}
+@media (max-width: 1060px) {
+  .library {
+    grid-template-columns: 183px minmax(0, 1fr);
+    gap: 27px;
+  }
+  .libside {
+    padding-right: 14px;
+  }
+}
+@media (max-width: 880px) {
+  .guideGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .swatchList {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .river {
+    width: 100%;
+  }
+  .riverNav {
+    gap: 8px;
+  }
+  .riverNav .streamTabs {
+    gap: 17px;
+  }
+  .riverNav .themeLink,
+  .riverNav .tlink {
+    display: inline-flex;
+    font-size: 12px;
+    flex: none;
+    gap: 2px;
+  }
+  .streamTail {
+    gap: 15px;
+  }
+  .streamTail .tlink {
+    font-size: 13px;
+  }
+  .editionTop {
+    padding: 0 5%;
+  }
+  .editionTop h1 {
+    font-size: 30px;
+  }
+  .library {
+    display: block;
+  }
+  .libraryMain {
+    padding-top: 10px;
+  }
+  .libraryMain > .pageHeading {
+    margin: 6px 0 14px;
+  }
+  .libside {
+    display: none;
+  }
+  .phoneLib {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 8px 0 12px;
+  }
+  .phoneLib .chip {
+    font-size: 13px;
+    padding: 0 10px;
+    min-height: 35px;
+  }
+  .libraryMain .recent .pic {
+    aspect-ratio: 1.3;
+  }
+  .libraryMain .filterRow {
+    gap: 7px;
+  }
+  .libraryMain .filterRow .filters {
+    gap: 3px;
+  }
+  .libraryMain .filterRow button.chip {
+    min-height: 36px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .libraryMain .filterRow .icon {
+    width: 32px;
+  }
+  .rowItem .tag {
+    font-size: 11px;
+    gap: 3px;
+  }
+  .reference {
+    padding: 21px var(--gut);
+  }
+  .guideGrid {
+    grid-template-columns: 1fr;
+  }
+  .guideIntro {
+    display: block;
+  }
+  .guideIntro h1 {
+    font-size: 31px;
+  }
+  .guideIntro .pill {
+    margin-top: 14px;
+  }
+  .swatchList {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .steamGame .pic {
+    width: 65px;
+  }
+  .steamGame > span:last-child {
+    font-size: 12px;
+  }
+  .gamesPage h1 {
+    font-size: 24px;
+  }
+  .connectionRow {
+    padding: 14px;
+    gap: 9px;
+  }
+  .entryGame h2 {
+    font-size: 17px;
+  }
+  .myEdit .backline .quiet {
+    display: flex;
+  }
+  .article .backline > .quiet {
+    display: none;
+  }
+}
+@media (max-width: 475px) {
+  .riverNav .themeLink {
+    display: none;
+  }
+  .libraryMain .filterRow > .filters {
+    width: 100%;
+  }
+  .libraryMain .filterRow {
+    justify-content: space-between;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *:after,
+  *:before {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.miniReviews {
+  margin: 10px 0 18px;
+  border: 1px solid var(--line);
+  background: var(--faint);
+  border-radius: 14px;
+}
+.miniReviews summary {
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+  padding: 15px 18px;
+}
+.miniReviews summary small {
+  font-weight: 470;
+  margin-left: 6px;
+}
+.miniReviews > div {
+  padding: 5px 18px;
+}
+.miniReviews .field textarea {
+  background: var(--bg);
+}
+#top .logo,
+.bottomBrand button,
+.frontHeading button,
+#top .loginNav {
+  min-height: 44px;
+}
+#top .icon,
+#top .toMine {
+  min-width: 42px;
+  min-height: 42px;
+}
+#top .toMine {
+  box-shadow: none;
+}
+#top .toMine:hover .face {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.doorArt1 .pic {
+  width: 45%;
+}
+.doorArt1 .pic + .pic {
+  left: 45%;
+}
+.dynamicGrid {
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  #top .topActions > .pill,
+  #top .loginNav,
+  #top .icon,
+  #top .toMine {
+    min-height: 44px;
+  }
+  #top .topActions > .pill {
+    padding-inline: 14px;
+  }
+  #top .topActions .icon {
+    min-width: 32px;
+  }
+  #top .horiz {
+    padding-inline: 13px;
+  }
+  .bottomBrand .row {
+    gap: 17px;
+  }
+  .visit button {
+    min-height: 40px;
+  }
+  .lowerCue {
+    display: none;
+  }
+  .firstSky .skycopy p {
+    max-width: 330px;
+  }
+  .firstSky .skycopy .row {
+    flex-wrap: wrap;
+  }
+  .launch .launchGo,
+  .skycopy .milk {
+    min-height: 46px;
+  }
+  .libraryMain .filterRow .icon {
+    height: 44px;
+  }
+}
+@media (max-width: 355px) {
+  #top .logo b {
+    font-size: 21px;
+  }
+  #top .logo .mark {
+    width: 25px;
+  }
+  #top .topActions > .pill {
+    padding-inline: 11px;
+  }
+  #top .topActions {
+    gap: 2px;
+  }
+  #top .searchPill,
+  #top .brandrow .onPhone {
+    min-width: 30px;
+    width: 30px;
+  }
+  #top .horiz {
+    padding-inline: 9px;
+  }
+}
