@@ -2,27 +2,45 @@
 
 [Simplified Chinese](deployment.zh.md)
 
-Use a dedicated Linux installation for one owner or a small group of trusted testers. Restrict ingress with a VPN or source allowlist. The browser registration route accepts new accounts, and admitted guests can read explicitly published work. Pilot admission and abuse controls belong at the edge. Keep the original Java deployment and its storage, credentials, and jobs separate. Install and roll back the Go binary manually.
+Run the pilot on a dedicated Linux x86-64 host for one owner or a small group of trusted testers. Restrict ingress with a VPN or source allowlist. Anyone admitted can read published works. Keep the Java deployment, credentials, jobs and storage separate.
+
+## Install the verified package
+
+Select a successful [Quality checks](../.github/workflows/check.yml) **push to `main`** for the exact reviewed commit. Within three days, download and unzip its `poketto-linux-amd64-<full-commit-SHA>` artifact. Check the repository, event, commit and run result before trusting the files. The included checksum detects transfer errors. A pull-request build is unsuitable for deployment.
+
+From the download directory, verify and extract into a new release directory.
+
+```sh
+sha256sum --check --strict poketto-linux-amd64.tar.gz.sha256
+mkdir release
+tar -xzf poketto-linux-amd64.tar.gz -C release
+```
+
+The [package](../scripts/package-web.sh) includes `poketto` and the standalone `web/` runtime with public assets and `.next/static`. Install Node.js 24.19.0 and Git on the host. Keep the matching reviewed source checkout for backup tools. The [release check](../scripts/test-web-release.sh) uses a disposable database and is unsuitable for a live pilot.
 
 ## Application and storage
 
-Build a reviewed commit with Go 1.27. Install the resulting binary under a dedicated, unprivileged service account with a trusted Git executable on its PATH. Run one application process under a service supervisor. Use a private local filesystem that supports hard links for the data directory. Keep the service account, database, proxy, and backup directories under operator control.
+Supervise two unprivileged processes with `release/` as their working directory. Start `HOSTNAME=127.0.0.1 PORT=3188 NODE_ENV=production node web/server.js` under a separate identity with no application credentials, data access or environment files. Route external traffic only to Go through the HTTPS proxy. Start `./poketto` with a trusted Git executable on PATH and the settings below. Only Go needs access to the private data directory on a local filesystem supporting hard links. Run one Go writer. Keep service accounts, database, proxy and backup directories under operator control.
 
-```sh
-go build -trimpath -o poketto ./cmd/poketto
-```
-
-Create a dedicated PostgreSQL 17 database with no unrelated objects. Give the application a non-superuser role with the rights to create and own its tables in `public`. The application initializes the schema at startup. Bind PostgreSQL and the application listener to loopback for this installation. For systemd, put configuration in a root-owned `EnvironmentFile` with mode `0600` outside both the data directory and the checkout. Take an offline backup before upgrading. If an upgrade changes storage, roll back the binary and the matching database and data directory together. [Application entry point](../cmd/poketto/main.go)
+Create a dedicated PostgreSQL 17 database with no unrelated objects. Give the application a non-superuser role with the rights to create and own its tables in `public`. The application initializes the schema at startup. Bind PostgreSQL and the application listener to loopback for this installation. For systemd, put configuration in a root-owned Go service `EnvironmentFile` with mode `0600` outside both the data directory and the checkout. Take an offline backup before upgrading. If an upgrade changes storage, roll back both services and the matching database and data directory together. [Application entry point](../cmd/poketto/main.go)
 
 | Variable | Pilot setting |
 | --- | --- |
 | `POKETTO_PUBLIC_URL` | Canonical HTTPS origin, for example `https://notes.example.net`. Use the same host and explicit port, if any, at the proxy. |
+| `POKETTO_WEB_URL` | `http://127.0.0.1:3188`. Use an HTTP loopback IP and port without a trailing slash. Unset for the Go template interface. |
+| `POKETTO_REGISTRATION` | Use `closed` after onboarding. Unset or `open` allows registration. Other values prevent startup. |
 | `POKETTO_ADDR` | Loopback IP and port, for example `127.0.0.1:8787`. |
 | `POKETTO_DATA_DIR` | Absolute path to a private writable directory, for example `/var/lib/poketto-go`. |
 | `DATABASE_URL` | DSN for this dedicated database. Supply credentials through the protected environment. |
 | `POKETTO_STEAM_API_KEY` | Optional server-side Steam key. An unset key leaves the demo available and real Steam linking unavailable. |
 | `POKETTO_SANDCRAB_SOCKET` and `POKETTO_SANDCRAB_PROFILE` | Optional absolute Unix socket path and profile name. Set both to enable agent execution. |
 | `POKETTO_SB_PATH` | Optional path to the verified Sandcrab toolbox file described below. |
+
+### Registration and admission
+
+Open registration only behind the pilot ingress policy. After creating the intended accounts, set `POKETTO_REGISTRATION=closed` and restart Go. This disables account creation through both `/register` and `/api/register`. Existing logins and guest access to public content continue.
+
+If the edge requires a signed-in browser, forward its cookie and original Host to `GET /api/admission`. Admit only on 204. A missing or expired session returns 401. Fail closed on verification errors. Keep the login page, its assets, `/api/session` and `/api/login` reachable to admitted guests. MCP uses bearer authentication. An HTML page can return 200 while displaying a sign-in prompt.
 
 ## HTTPS proxy
 
@@ -33,11 +51,16 @@ map $uri $poketto_auth_key {
     default "";
     /login $binary_remote_addr;
     /register $binary_remote_addr;
+    /api/login $binary_remote_addr;
+    /api/register $binary_remote_addr;
 }
 map $uri $poketto_work_key {
     default "";
     /mcp $binary_remote_addr;
     /save $binary_remote_addr;
+    /api/notes/save $binary_remote_addr;
+    /api/steam/refresh $binary_remote_addr;
+    /api/steam/achievements $binary_remote_addr;
     /steam/callback $binary_remote_addr;
     /steam/refresh $binary_remote_addr;
 }
@@ -71,7 +94,7 @@ server {
 }
 ```
 
-The limits in this example apply to each direct client IP. If another trusted proxy sits in front, configure verified client IP resolution before relying on them. Keep proxy error logs private with short retention. Keep request bodies, cookies, authorization headers, and Steam callback query strings out of logs and tracing. Give agent bearer keys only to trusted clients, grant only the required scopes, and revoke unused keys in Poketto. Published attachments and posts are reachable through their public links by everyone admitted to the pilot. [Public routes](../internal/site/community.go)
+The limits in this example apply to each direct client IP. If another trusted proxy sits in front, configure verified client IP resolution before relying on them. Keep proxy error logs private with short retention. Keep request bodies, cookies, authorization headers, and Steam callback query strings out of logs and tracing. Give agent bearer keys only to trusted clients, grant only the required scopes, and revoke unused keys in Poketto. Published attachments and posts are reachable through their public links by everyone admitted to the pilot. [Public routes](../internal/site/api_community.go)
 
 ## Optional offline execution
 
@@ -103,6 +126,7 @@ Treat a failed restore as an unusable target and retry with a fresh database and
 ## Acceptance before admitting testers
 
 - Run `nginx -t`. At the pilot origin, check the TLS certificate, wrong-host rejection, and `Secure` session cookie. Check that the configured limits return 429 when exceeded. Check that unauthenticated `/mcp` requests return 401 and scoped client requests work.
+- Check `/welcome` and its styles and images through the HTTPS gateway. Verify `/api/admission` before and after login. With registration closed, confirm both account creation routes reject new users. Run [automated browser checks](../README.md#browser-checks) only against a disposable instance.
 - With disposable accounts, save and restore a note with an image, confirm cross-account denial, then preview, publish, and withdraw a snapshot. In a guest session, confirm that withdrawing the post also removes access to its public images.
 - If Steam is enabled, verify consented linking and preview before publication. If Sandcrab is enabled, save a selected sandbox result as a private note and check that a failed run leaves nothing saved.
 - Rehearse backup and restore into an isolated PostgreSQL database and fresh data directory. Verify account login, an old note revision and its image, a published snapshot, and rejection of a previously issued agent key before switching traffic.

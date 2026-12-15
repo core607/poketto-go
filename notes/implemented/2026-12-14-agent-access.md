@@ -8,11 +8,13 @@ An owner wants their own AI to work with private notes and recommend games. A cr
 
 ## Decision
 
-A personal MCP client uses its own expiring bearer key. The server stores a digest. Each request resolves the owner and each tool checks the current grant after reading its arguments. Notes, note writes, presentation drafts, isolated execution and a specific Steam link have distinct permissions. A Steam showcase draft also requires library access. An agent cannot publish, edit permissions, refresh Steam, post a comment or act as a different account.
+A personal MCP client uses its own expiring bearer key. The server stores a digest. Changing grants compares and increments the key revision. An older tab cannot silently reinstate permissions withdrawn elsewhere. Each request resolves the owner and each tool checks the current grant after reading its arguments. Note reading, original images, note writes, presentation drafts, isolated execution and a specific Steam link have distinct permissions. A Steam showcase draft also requires library access. An agent cannot publish, edit permissions, refresh Steam, post a comment or act as a different account.
 
 Browser consent binds the Steam grant to the local link ID. The verified Steam identity and host Web API key remain outside the agent projection. Reconnecting creates a fresh link and prior grants stop matching. A successful manual refresh replaces a dated private snapshot. Missing playtime stays unknown. An invisible collection and a known empty list lead to different conclusions.
 
-The [Sandcrab adapter](../../internal/sandbox/sandbox.go) opens a fresh offline session on a trusted local service. Only selected Markdown bodies, a guide, the requested Steam projection and optional pinned toolbox code enter it. One explicit file capture can become a private save after successful execution and confirmed cleanup. Edits retain the expected revision, existing attachments and source credit. A command without capture has no persistence. An unavailable service cannot cause a host shell to run.
+The [Sandcrab adapter](../../internal/sandbox/sandbox.go) opens a fresh offline session on a trusted local service. The caller selects the note index, individual bodies, a current attachment or a Steam snapshot for each invocation. The application authorizes each input separately. A note can contain private originals with embedded metadata, so a Markdown grant alone cannot read them. Image access requires explicit opt-in, including on existing keys. The current note revision and attachment position bind the selection.
+
+After successful execution and cleanup, a caller can receive one bounded artifact inline and explicitly save one private note with an optional generated image. The reply creates no reusable download authority. Edits retain the expected revision, existing attachments and source credit. A command without a save has no persistence. An unavailable service cannot cause a host shell to run.
 
 ## Alternatives
 
@@ -20,8 +22,8 @@ The [Java account-wide key decision](../../history/java/notes/implemented/2026-1
 
 ## Consequences
 
-Small typed tools keep notes and built-in drafts usable on hosts without Sandcrab. A provider adapter still owns authentication, data coverage and failures. Grants apply at admission. Long executions recheck before returning results and saving. Revocation cannot erase data already disclosed to the client or an admitted guest. The host and the agent chosen by the owner must be trusted. A missing reply after a save requires inspection before retrying.
+Small typed tools keep notes and built-in drafts usable on hosts without Sandcrab. [Execution consolidation](../proposed/2026-12-16-agent-execution-boundaries.md) remains a proposal. A provider adapter still owns authentication, data coverage and failures. Grants apply at admission. Long executions recheck before returning results and saving. Revocation cannot erase data already disclosed to the client or an admitted guest. The host and the agent chosen by the owner must be trusted. A missing reply after a save requires inspection before retrying.
 
 ## Verification
 
-[Key lifecycle](../../internal/agents/store_test.go), [provider contracts](../../internal/steam/steam_test.go), [HTTP boundaries](../../internal/site/security_test.go), [MCP workflow](../../internal/site/agents_test.go), [offline protocol](../../internal/sandbox/protocol_test.go) and [native release](../../.github/workflows/sandcrab.yml) cover these decisions.
+[Key lifecycle](../../internal/agents/store_test.go), [provider contracts](../../internal/steam/steam_test.go), [HTTP boundaries](../../internal/site/security_test.go), [MCP workflow](../../internal/site/agents_test.go), [image access](../../internal/site/mcp_media_test.go), [output handling](../../internal/site/mcp_exec_test.go), [offline protocol](../../internal/sandbox/protocol_test.go) and [native release](../../.github/workflows/sandcrab.yml) cover these decisions.

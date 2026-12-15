@@ -2,27 +2,45 @@
 
 [English](deployment.md)
 
-在独立的 Linux 环境中部署，供单个主人或少量受信测试者使用。使用 VPN 或来源地址白名单限制入口。浏览器注册页允许创建新账号，通过入口限制的访客可以查看用户主动公开的作品。由入口负责试点准入和滥用控制。为 Go 试点使用独立的存储、凭据和任务，隔离原 Java 站点。手动安装或回滚 Go 二进制。
+使用独立的 Linux x86-64 主机，供一位所有者或少量受信测试者试用。通过 VPN 或来源地址白名单限制入口。通过准入检查的访客都能阅读公开作品。与 Java 部署的凭据、任务和存储保持隔离。
+
+## 安装已验证的发布包
+
+选择审核通过的目标提交，确认它在**推送到 `main`** 后成功完成 [Quality checks](../.github/workflows/check.yml)。三天内下载该次运行的 `poketto-linux-amd64-<完整提交 SHA>` 构建产物并解压外层压缩包。使用前核对仓库、触发事件、提交和运行结果。随附的校验和用于发现传输损坏。请勿部署拉取请求生成的构建包。
+
+在下载目录中校验文件，将程序解压到新的发布目录。
+
+```sh
+sha256sum --check --strict poketto-linux-amd64.tar.gz.sha256
+mkdir release
+tar -xzf poketto-linux-amd64.tar.gz -C release
+```
+
+[发布包](../scripts/package-web.sh)包含 `poketto` 和独立运行的 `web/`，已带上公共资源和 `.next/static`。主机需要安装 Node.js 24.19.0 和 Git。另行保留同一提交的已审核源码，以便使用备份工具。[发布包检查脚本](../scripts/test-web-release.sh)使用一次性数据库，请勿在运行中的试点实例上执行。
 
 ## 应用与存储
 
-用 Go 1.27 从审核过的提交构建。在独立的非特权服务账号下运行，确保其 PATH 上有受信任的 Git。通过服务管理器只运行一个应用进程。数据目录使用支持硬链接的私有本地文件系统。服务账号、数据库、反向代理和备份目录均由运维人员管理。
+用服务管理器启动两个非特权进程，工作目录均为 `release/`。先用独立身份启动 `HOSTNAME=127.0.0.1 PORT=3188 NODE_ENV=production node web/server.js`，不给它应用凭据、数据目录访问权或环境变量文件。外部流量只经 HTTPS 代理转发给 Go。使用下表配置启动 `./poketto`，确保其 PATH 中有可信的 Git。只有 Go 需要访问私有数据目录，所在的本地文件系统须支持硬链接。只运行一个 Go 写入进程。服务账号、数据库、代理和备份目录由运维人员管理。
 
-```sh
-go build -trimpath -o poketto ./cmd/poketto
-```
-
-创建独立的 PostgreSQL 17 数据库，只存放 Poketto 数据。为应用分配非超级用户角色，使其能在 `public` 中创建并拥有自己的表。应用启动时初始化数据库结构。数据库和应用监听端口仅供本机访问。使用 systemd 时，将配置放在数据目录和代码仓库之外的 `EnvironmentFile` 中，由 root 持有并设为 `0600`。升级前先离线备份。如果升级改变了存储，回滚时将二进制与配套的数据库和数据目录一起恢复。 [应用入口](../cmd/poketto/main.go)
+创建独立的 PostgreSQL 17 数据库，只存放 Poketto 数据。为应用分配非超级用户角色，使其能在 `public` 中创建并拥有自己的表。应用启动时初始化数据库结构。数据库和应用监听端口仅供本机访问。使用 systemd 时，将 Go 服务配置放在数据目录和代码仓库之外的 `EnvironmentFile` 中，由 root 持有并设为 `0600`。升级前先离线备份。如果升级改变了存储，回滚时将两个服务与配套的数据库和数据目录一起恢复。 [应用入口](../cmd/poketto/main.go)
 
 | 环境变量 | 试点配置 |
 | --- | --- |
 | `POKETTO_PUBLIC_URL` | 规范的 HTTPS 源，例如 `https://notes.example.net`。代理使用相同的主机名，并在配置了显式端口时保留端口。 |
+| `POKETTO_WEB_URL` | `http://127.0.0.1:3188`。使用 HTTP 回环 IP 和端口，末尾不加斜杠。留空时使用 Go 模板界面。 |
+| `POKETTO_REGISTRATION` | 试点成员注册后设为 `closed`。留空或设为 `open` 时允许注册。其他值会阻止启动。 |
 | `POKETTO_ADDR` | 回环 IP 和端口，例如 `127.0.0.1:8787`。 |
 | `POKETTO_DATA_DIR` | 私有可写目录的绝对路径，例如 `/var/lib/poketto-go`。 |
 | `DATABASE_URL` | 专用数据库的连接串。通过受保护的环境变量提供凭据。 |
 | `POKETTO_STEAM_API_KEY` | 可选的服务端 Steam 密钥。留空时仍可使用演示，真实 Steam 连接不可用。 |
 | `POKETTO_SANDCRAB_SOCKET` 和 `POKETTO_SANDCRAB_PROFILE` | 可选的 Unix 套接字绝对路径与配置名称。启用代理执行须同时设置。 |
 | `POKETTO_SB_PATH` | 可选的 Sandcrab 工具箱路径。按下文校验文件。 |
+
+### 注册与准入
+
+只在试点入口限制生效后开放注册。指定成员创建账号后，设置 `POKETTO_REGISTRATION=closed` 并重启 Go。此时 `/register` 和 `/api/register` 都不能创建账号。现有账号仍可登录，通过入口限制的访客仍可阅读公开内容。
+
+若入口还要求浏览器用户登录，将其 Cookie 和原始 Host 转交给 `GET /api/admission`。只在返回 204 时放行。缺少会话或会话过期时返回 401，验证出错时应拒绝访问。通过试点准入的访客仍需能访问登录页、所需资源、`/api/session` 和 `/api/login`。MCP 使用 Bearer 令牌认证。显示登录提示的 HTML 页面也可能返回 200。
 
 ## HTTPS 反向代理
 
@@ -33,11 +51,16 @@ map $uri $poketto_auth_key {
     default "";
     /login $binary_remote_addr;
     /register $binary_remote_addr;
+    /api/login $binary_remote_addr;
+    /api/register $binary_remote_addr;
 }
 map $uri $poketto_work_key {
     default "";
     /mcp $binary_remote_addr;
     /save $binary_remote_addr;
+    /api/notes/save $binary_remote_addr;
+    /api/steam/refresh $binary_remote_addr;
+    /api/steam/achievements $binary_remote_addr;
     /steam/callback $binary_remote_addr;
     /steam/refresh $binary_remote_addr;
 }
@@ -71,7 +94,7 @@ server {
 }
 ```
 
-示例按直连客户端 IP 限流。前方如果还有受信代理，先配置可信的客户端 IP 解析，再依赖这些限额。限制代理错误日志的访问权限和保留时间。日志和追踪须排除请求正文、Cookie、授权头及 Steam 回调查询参数。只将代理密钥交给受信客户端，按需授权，并在 Poketto 中撤销闲置密钥。通过试点准入的访客都可以用公开链接打开相应作品和附图。 [公开路由](../internal/site/community.go)
+示例按直连客户端 IP 限流。前方如果还有受信代理，先配置可信的客户端 IP 解析，再依赖这些限额。限制代理错误日志的访问权限和保留时间。日志和追踪须排除请求正文、Cookie、授权头及 Steam 回调查询参数。只将代理密钥交给受信客户端，按需授权，并在 Poketto 中撤销闲置密钥。通过试点准入的访客都可以用公开链接打开相应作品和附图。 [公开路由](../internal/site/api_community.go)
 
 ## 可选的离线执行
 
@@ -103,6 +126,7 @@ python3 scripts/backup.py restore --backup-dir "$backup" --data-dir /var/lib/pok
 ## 开放试点前的验证
 
 - 运行 `nginx -t`。在试点地址核对 TLS 证书、错误主机名拒绝行为和会话 Cookie 的 `Secure` 属性。验证超出限额的请求返回 429。确认未认证的 `/mcp` 请求返回 401，而持有所需授权的客户端可以使用。
+- 通过 HTTPS 网关打开 `/welcome`，检查样式和图片。登录前后分别检查 `/api/admission`。关闭注册后，确认两个注册入口都无法创建账号。只在一次性实例上运行[自动化浏览器检查](../README.zh.md#浏览器检查)。
 - 用一次性账号保存和恢复含附图的笔记，确认其他账号无法访问。随后预览、发布并撤回一份公开快照。以访客身份确认撤回后也无法访问公开附图。
 - 启用 Steam 时，验证授权绑定和发布前预览。启用 Sandcrab 时，选择一份沙箱结果保存为私人笔记，再确认失败的运行没有写入笔记。
 - 在隔离的 PostgreSQL 数据库和新目录中演练备份与恢复。切换流量前验证账号登录、旧版笔记与附图、已发布快照，以及恢复前签发的代理密钥已失效。
