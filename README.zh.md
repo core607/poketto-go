@@ -1,8 +1,8 @@
 # Poketto Go
 
-[English](README.md) · [设计决策与提案](notes/README.md) · [Java 版设计历史](history/README.md)
+[English](README.md) · [产品原则](docs/product.zh.md) · [架构图](docs/architecture.zh.md) · [设计决策与提案](notes/README.md) · [Java 版设计历史](history/README.md)
 
-写笔记、收照片，或让自己的 AI 帮忙布置游戏展柜。注册后就能使用，默认内容只有自己能看到。使用「发现」浏览其他人发布的作品。
+Poketto 是一个创作社区。打开「发现」就能认识作者、阅读作品。注册后还可以写笔记、收照片，或让自己的 AI 帮忙布置游戏展柜。个人文件默认只有自己能看到。
 
 这是独立的开发版。请使用新数据库和目录，与 Java 版的账号、内容和凭据分开。默认只在本机使用。与朋友一起试用前，请阅读[独立试点部署和备份指南](docs/deployment.zh.md)。
 
@@ -74,6 +74,6 @@ go test -count=1 -v ./...
 python3 -m unittest discover -s scripts -p test_backup.py
 ```
 
-格式检查应当没有输出。未设置测试数据库地址时，数据库和 [HTTP 端到端测试](internal/site/site_test.go)会跳过。[Linux CI](.github/workflows/check.yml) 还会执行竞态检测。
+格式检查应当没有输出。未设置测试数据库地址时，数据库和 [HTTP 端到端测试](internal/site/site_test.go)会跳过。[Linux CI](.github/workflows/check.yml) 还会执行竞态检测。Go 和备份检查、独立的 [Sandcrab 原生集成](.github/workflows/sandcrab.yml)都通过后，`quality` 才能通过。普通测试不会启动沙箱。备份检查需 Python 3.10 或更高版本。安装 PyYAML 后可用 `python3 scripts/test_ci.py` 一并验证工作流和备份测试。
 
-[原生集成](.github/workflows/sandcrab.yml)单独在 Linux 验证 Sandcrab，普通测试不会启动沙箱。备份检查需 Python 3.10 或更高版本。
+[每周恢复演练](.github/workflows/recovery.yml)用模拟数据独立运行。要在本地复现，请用 `PGHOST`、`PGPORT`、`PGUSER` 指向可丢弃的临时集群，账号需有建库权限。将 Python、Git 和配套的 PostgreSQL 工具加入 PATH 后，运行 `go test -tags recovery -count=1 -run '^TestOfflineRecovery$' -v ./internal/site`。
