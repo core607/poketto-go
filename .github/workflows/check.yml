@@ -1,7 +1,9 @@
-name: Go checks
+name: Quality checks
 
 on:
   pull_request:
+  merge_group:
+  workflow_dispatch:
   push:
     branches: [main]
 
@@ -10,7 +12,7 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     services:
       postgres:
@@ -34,12 +36,42 @@ jobs:
           go-version-file: go.mod
           check-latest: true
       - name: Check repository and formatting
+        shell: bash
         run: |
           go mod tidy -diff
           go run ./cmd/repocheck
-          test -z "$(gofmt -l cmd internal)"
+          gofmt -l cmd internal | tee "$RUNNER_TEMP/format"
+          test ! -s "$RUNNER_TEMP/format"
           go vet ./...
-      - name: Check offline backup and restore safeguards
-        run: python3 -m unittest discover -s scripts -p test_backup.py -v
+      - name: Check CI and offline backup safeguards
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ci"
+          "$RUNNER_TEMP/ci/bin/pip" install --only-binary=:all: PyYAML==6.0.3
+          "$RUNNER_TEMP/ci/bin/python3" scripts/test_ci.py
       - name: Exercise accounts, storage and web flows
-        run: go test -race -count=1 -v ./...
+        shell: bash
+        run: |
+          go test -race -count=1 -json -skip '^TestNative(Release|AgentExecution)$' ./... |
+            python3 scripts/check_go_tests.py
+
+  native:
+    uses: ./.github/workflows/sandcrab.yml
+
+  quality:
+    if: always()
+    needs: [check, native]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every dependency to pass
+        shell: python
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          import json, os
+          results = json.loads(os.environ["RESULTS"])
+          if set(results) != {"check", "native"}:
+              raise SystemExit(f"Unexpected checks {sorted(results)}")
+          for job, state in results.items():
+              if state["result"] != "success":
+                  raise SystemExit(f"{job} did not pass ({state['result']})")

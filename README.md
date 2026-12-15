@@ -1,8 +1,8 @@
 # Poketto Go
 
-[简体中文](README.zh.md) · [Decisions and proposals](notes/README.md) · [Java design history](history/README.md)
+[简体中文](README.zh.md) · [Product](docs/product.md) · [Architecture](docs/architecture.md) · [Decisions and proposals](notes/README.md) · [Java design history](history/README.md)
 
-Write private notes, collect photos, or ask your own AI to prepare a game showcase. Open Discover to read published works. The interface is in Simplified Chinese.
+Poketto is a community for discovering writers and their work. Read published works in Discover. Sign in to write private notes, collect photos or ask your own AI to prepare a game showcase. The interface is in Simplified Chinese.
 
 This independent development build uses a fresh database and data directory. Keep the Java deployment and its accounts, files and credentials separate. The default instance is local. Read the [pilot deployment and recovery guide](docs/deployment.md) before inviting friends.
 
@@ -74,6 +74,6 @@ go test -count=1 -v ./...
 python3 -m unittest discover -s scripts -p test_backup.py
 ```
 
-Formatting should print no paths. Without the test URL the database and [HTTP workflow](internal/site/site_test.go) tests skip. [Linux CI](.github/workflows/check.yml) also runs the race detector.
+Formatting should print no paths. Without the test URL the database and [HTTP workflow](internal/site/site_test.go) tests skip. [Linux CI](.github/workflows/check.yml) also runs the race detector. The `quality` check requires both the Go and backup checks and the separate [native Sandcrab integration](.github/workflows/sandcrab.yml). Ordinary tests skip live Sandcrab. Backup checks require Python 3.10 or later. With PyYAML installed, `python3 scripts/test_ci.py` checks the workflow and backup tests together.
 
-[Native integration](.github/workflows/sandcrab.yml) runs separately on Linux. Ordinary tests skip live Sandcrab. Backup checks require Python 3.10 or later.
+The [weekly recovery drill](.github/workflows/recovery.yml) runs independently with synthetic data. To repeat it, set `PGHOST`, `PGPORT` and `PGUSER` for a disposable cluster with database creation rights. With Python, Git and matching PostgreSQL tools on PATH, run `go test -tags recovery -count=1 -run '^TestOfflineRecovery$' -v ./internal/site`.

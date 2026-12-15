@@ -4,8 +4,8 @@ This is the independent Go application. The deployed Java site, its repositories
 
 ## Arrival
 
-- The [README](README.md) and [Chinese counterpart](README.zh.md) describe what runs. Keep them aligned.
-- Read the [decision index](notes/README.md) and the records for the affected subject. Only implement assigned work. Proposals describe future work.
+- Start with [product principles](docs/product.md) and the [architecture map](docs/architecture.md). The [README](README.md) and [Chinese counterpart](README.zh.md) describe what runs.
+- Read the [decision index](notes/README.md) and the records for the affected subject. Implement only assigned work. Use [product review](.agents/skills/product-review/SKILL.md) for changed behavior and rewrites. Major decisions outside agreed scope require owner approval in an issue before implementation. Keep proposals in proposed/ until delivery.
 - [Java history](history/README.md) preserves the original decisions, agent rules and skills verbatim. They apply only to the historical snapshot. This repository has its own verification and delivery workflow.
 - Preserve privacy and data ownership across all interfaces. The authenticated account determines the storage root. Bind grants to the current connection and keep publication behind an owner confirmation. Check the current revision before mutating a note. A browser must never be able to select a host path or Git ref.
 
@@ -15,6 +15,7 @@ This is the independent Go application. The deployed Java site, its repositories
 - [Pre-push checks](.agents/skills/pre-push-checks/SKILL.md) owns delivery verification. Never replace an explicitly required check with a manual equivalent. A failed or unavailable check blocks claims and actions that depend on it.
 - Work on short-lived branches. Never push directly to main. For assigned changes, use small conventional commits, open a pull request, answer review and drive it to merge after the checks pass. Stop for destructive operations or decisions that need the owner.
 - Preserve existing attribution and include `Co-authored-by: Hiyori <noreply@openai.com>` once at the end of each commit message, PR description and final merge message, separated from the body by a blank line. Verify the resulting text.
+- Use [acceptance](.agents/skills/acceptance/SKILL.md) for observable results and [deployment](.agents/skills/deployment/SKILL.md) for an authorized pilot or recovery.
 - Use [review](.agents/skills/review/SKILL.md) for semantic review and [find-simplifications](.agents/skills/find-simplifications/SKILL.md) when evaluating reductions.
 
 ## Writing
