@@ -186,6 +186,9 @@
           <div class="field">
             <label for="card-theme">配色</label>
             <select id="card-theme" name="theme">
+              <option value="sea" {{if eq $c.Profile.WorldTheme "sea"}}selected{{end}}>海岸</option>
+              <option value="print" {{if eq $c.Profile.WorldTheme "print"}}selected{{end}}>摄影</option>
+              <option value="tools" {{if eq $c.Profile.WorldTheme "tools"}}selected{{end}}>工坊</option>
               <option value="fern" {{if eq $c.Profile.WorldTheme "fern"}}selected{{end}}>松绿</option>
               <option value="peach" {{if eq $c.Profile.WorldTheme "peach"}}selected{{end}}>暖杏</option>
               <option value="night" {{if eq $c.Profile.WorldTheme "night"}}selected{{end}}>夜蓝</option>
@@ -258,6 +261,7 @@
   </header>
   <article class="paper community-article community-preview">
     <h2>{{.Note.Title}}</h2>
+    {{if .Note.Description}}<p>{{.Note.Description}}</p>{{end}}
     {{if .Note.Body}}<div class="community-text">{{.Note.Body}}</div>{{else}}<p class="community-meta">没有正文</p>{{end}}
   </article>
   <form action="/publish/{{.Note.ID}}" method="post" class="paper community-form fields">
@@ -277,7 +281,8 @@
       </fieldset>
     {{end}}
     <fieldset class="community-fieldset">
-      <legend>其他人如何使用这篇原创作品</legend>
+      <legend>作品设置</legend>
+      <label class="community-check"><input type="checkbox" name="topic" {{if $c.Publication.Topic}}checked{{end}}>参与「坐慢车去看海」</label>
       <p>请只发布你有权分享的内容。默认允许署名转发和改编，这两个选项可以分别关闭。</p>
       <label class="community-check"><input type="checkbox" name="no_repost" value="1" {{if not $c.Publication.AllowRepost}}checked{{end}}>不允许站内转发</label>
       <label class="community-check"><input type="checkbox" name="no_remix" value="1" {{if not $c.Publication.AllowRemix}}checked{{end}}>不允许他人创建私人改编副本</label>
@@ -300,9 +305,10 @@
       <h1>{{$post.Title}}</h1>
       <p class="community-meta"><a href="/u/{{$post.Username}}">{{$post.DisplayName}}</a> · <time datetime="{{$post.PublishedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{stamp $post.PublishedAt}}</time><span> · 公开版本 {{$post.Version}}</span></p>
     </header>
+    {{if $post.Description}}<p>{{$post.Description}}</p>{{end}}
     {{if $post.Body}}<div class="community-text">{{$post.Body}}</div>{{end}}
     {{if $post.Games}}
-      {{if and $post.Demo (not $post.Body)}}<p class="community-draft">这是示例数据。</p>{{end}}
+      {{if $post.Demo}}<p class="community-draft">这是虚构的示例数据。</p>{{end}}
       <h2 class="community-section-title">已公开的游戏</h2>
       {{template "game-shelf" $post.Games}}
     {{end}}
@@ -391,6 +397,7 @@
    <li>
     <span class="game-ticket">{{template "icon-steam"}}</span>
     <strong>{{.Name}}</strong>
+    {{if .Review}}<p>{{.Review}}</p>{{end}}
     {{if ne .PlaytimeMinutes nil}}<small>{{minutes .PlaytimeMinutes}}</small>{{end}}
    </li>
   {{end}}

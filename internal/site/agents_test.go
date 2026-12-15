@@ -2,7 +2,9 @@ package site_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -86,15 +88,67 @@ func invoke(t *testing.T, client *mcp.ClientSession, tool string, input args, de
 	return string(out)
 }
 
+func TestStaleAgentPermissions(t *testing.T) {
+	owner, other := agentBrowser(t)
+	_, client := grantAgent(t, owner, "read", "write", "media")
+	other.authenticate(t, "/register", "Other")
+	settings := func() (string, int64) {
+		t.Helper()
+		var data struct {
+			Keys []struct {
+				ID       string
+				Revision int64
+			}
+		}
+		if err := json.Unmarshal([]byte(owner.get(t, "/api/agents", 200).body), &data); err != nil || len(data.Keys) != 1 {
+			t.Fatal("missing owner key", err)
+		}
+		return data.Keys[0].ID, data.Keys[0].Revision
+	}
+	id, revision := settings()
+	stale := formFields(t, owner.get(t, "/agents", 200).body, "csrf", "id", "revision")
+	stale.Set("read", "on")
+	stale.Set("write", "on")
+	stale.Set("media", "on")
+	owner.apiPost(t, "/api/agents/update", args{"id": id, "revision": revision, "read": true}, 200)
+	old := args{"id": id, "revision": revision, "read": true, "write": true, "media": true}
+	other.apiPost(t, "/api/agents/update", old, 404)
+	owner.apiPost(t, "/api/agents/update", old, 409)
+	owner.apiPost(t, "/api/agents/update", args{"id": id, "read": true, "write": true}, 409)
+	owner.form(t, "/agents/update", stale, 409)
+	stale.Del("revision")
+	owner.form(t, "/agents/update", stale, 409)
+	includes(t, invoke(t, client, "access", args{}, false), `"read_images":false`, `"write_notes":false`)
+	if _, current := settings(); current != revision+1 {
+		t.Fatal("conflict changed key revision")
+	}
+	// Revoking a key remains possible from any tab.
+	owner.apiPost(t, "/api/agents/revoke", args{"id": id, "revision": revision}, 200)
+	owner.apiPost(t, "/api/agents/update", old, 404)
+}
+
 func TestPersonalAgentToShowcase(t *testing.T) {
 	t.Setenv("POKETTO_SANDCRAB_SOCKET", "")
 	owner, guest := agentBrowser(t)
 	owner.get(t, "/mcp", http.StatusUnauthorized)
 	token, client := grantAgent(t, owner, "read")
 	tools, err := client.ListTools(t.Context(), nil)
-	if err != nil || len(tools.Tools) != 5 {
-		t.Fatalf("unexpected catalog: %v", err)
+	if err != nil {
+		t.Fatal(err)
 	}
+	catalog := map[string]string{}
+	for _, tool := range tools.Tools {
+		schema, err := json.Marshal(tool.InputSchema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		catalog[tool.Name] = string(schema)
+	}
+	includes(t, catalog["access"], "object")
+	includes(t, catalog["repo_exec"], "note_index", "note_ids", "note_image", "artifact", "save")
+	includes(t, catalog["notebook"], "image_index", "revision", "body", "action")
+	includes(t, catalog["showcase"], "app_ids", "reviews", "description", "title")
+	includes(t, catalog["profile_draft"], "theme", "tools")
 	includes(t, invoke(t, client, "access", args{}, false), `"steam":false`, `"write_notes":false`)
 	invoke(t, client, "showcase", args{"action": "library"}, true)
 	invoke(t, client, "notebook", args{"action": "save", "title": "Hidden", "body": "private draft"}, true)
@@ -105,7 +159,7 @@ func TestPersonalAgentToShowcase(t *testing.T) {
 	csrf := formFields(t, owner.get(t, "/steam", 200).body, "csrf")
 	owner.form(t, "/steam/demo", csrf, 303)
 	invoke(t, client, "showcase", args{"action": "library"}, true)
-	form := formFields(t, owner.get(t, "/agents", 200).body, "csrf", "id", "link")
+	form := formFields(t, owner.get(t, "/agents", 200).body, "csrf", "id", "revision", "link")
 	for _, p := range []string{"steam", "draft", "read", "write", "profile"} {
 		form.Set(p, "on")
 	}
@@ -115,11 +169,15 @@ func TestPersonalAgentToShowcase(t *testing.T) {
 	excludes(t, raw, form.Get("link"), "steam_id", token)
 	includes(t, invoke(t, client, "showcase", args{"action": "achievements", "app_id": uint32(4000000001)}, false), "初次出发")
 	invoke(t, client, "showcase", args{"action": "achievements", "app_id": 999}, true)
-	prepared := invoke(t, client, "showcase", args{"action": "prepare", "app_ids": []uint32{4000000001, 4000000004}}, false)
+	prepared := invoke(t, client, "showcase", args{"action": "prepare", "app_ids": []uint32{4000000001, 4000000004}, "title": "Late trains", "description": "My selection",
+		"reviews": []args{{"app_id": uint32(4000000001), "review": "Morning ride"}}}, false)
 	includes(t, prepared, `"published":false`)
+	includes(t, owner.get(t, "/api/steam", 200).body, "Late trains", "My selection", "Morning ride")
+	invoke(t, client, "showcase", args{"action": "prepare", "app_ids": []uint32{4000000001}, "reviews": []args{{"app_id": uint32(4000000004), "review": "Not selected"}}}, true)
 	invoke(t, client, "showcase", args{"action": "prepare", "app_ids": []uint32{999}}, true)
-	profile := invoke(t, client, "profile_draft", args{"display_name": "Home", "world_intro": "exclusive intro", "theme": "fern", "order": "games", "bio": "bio"}, false)
+	profile := invoke(t, client, "profile_draft", args{"display_name": "Home", "world_intro": "exclusive intro", "theme": "tools", "order": "games", "bio": "bio"}, false)
 	includes(t, profile, `"published":false`)
+	includes(t, owner.get(t, "/api/profile", 200).body, `"worldTheme":"tools"`)
 	guest.get(t, "/world/Writer", 404)
 	includes(t, owner.get(t, "/profile?draft=1", 200).body, "exclusive intro")
 	card := owner.get(t, "/profile/card", 200)
@@ -136,8 +194,11 @@ func TestPersonalAgentToShowcase(t *testing.T) {
 	invoke(t, client, "notebook", updated, true)
 	includes(t, invoke(t, client, "notebook", args{"action": "read", "id": ref.ID}, false), "second draft")
 	includes(t, invoke(t, client, "notebook", args{"action": "list"}, false), "Updated")
+	selection := formFields(t, owner.get(t, "/steam", 200).body, "csrf", "connection", "draft_revision")
+	selection["app_id"] = []string{"4000000001", "4000000004"}
+	owner.form(t, "/steam/showcase", selection, 303)
 	preview := owner.get(t, "/steam/preview", 200)
-	includes(t, preview.body, "日落铁路", "窗边四季")
+	includes(t, preview.body, "Late trains", "My selection", "Morning ride", "日落铁路", "窗边四季")
 	excludes(t, guest.get(t, "/discover", 200).body, "日落铁路", "second draft")
 	confirmation := formFields(t, preview.body, "csrf", "preview_version")
 	confirmation.Set("confirm", "yes")
@@ -147,7 +208,7 @@ func TestPersonalAgentToShowcase(t *testing.T) {
 		t.Fatal("publication did not return a share link")
 	}
 	public := guest.get(t, share, 200)
-	includes(t, public.body, "日落铁路", "窗边四季")
+	includes(t, public.body, "Late trains", "My selection", "Morning ride", "日落铁路", "窗边四季")
 	excludes(t, public.body, "second draft", "exclusive intro", "微型博物馆", form.Get("link"), token)
 
 	// Replace the link with a new identity. The old grant remains unusable.
@@ -181,15 +242,15 @@ func TestNativeAgentExecution(t *testing.T) {
 	t.Setenv("POKETTO_SB_PATH", os.Getenv("POKETTO_TEST_SB_PATH"))
 	owner, _ := agentBrowser(t)
 	owner.form(t, "/steam/demo", formFields(t, owner.get(t, "/steam", 200).body, "csrf"), 303)
-	_, client := grantAgent(t, owner, "read", "write", "execute", "steam")
+	_, client := grantAgent(t, owner, "read", "write", "execute", "steam", "media")
 	command := "printf 'local scratch' > scratch.md; printf 'private work' > report.md; echo ready"
 	if os.Getenv("POKETTO_SB_PATH") != "" {
-		command = "set -e; sb --help; sb notes; sb games --limit 1; " + command
+		command = "set -e; sb --help; sb status; sb notes; sb games --limit 1; " + command
 	}
-	result := invoke(t, client, "repo_exec", args{"command": command, "steam": true, "save": args{"file": "report.md", "title": "Private report", "message": "Sandcrab"}}, false)
-	includes(t, result, "ready", `"saved"`)
+	result := invoke(t, client, "repo_exec", args{"command": command, "steam": true, "artifact": "scratch.md", "save": args{"file": "report.md", "title": "Private report", "message": "Sandcrab"}}, false)
+	includes(t, result, "ready", `"saved"`, `"artifact"`, "local scratch")
 	if os.Getenv("POKETTO_SB_PATH") != "" {
-		includes(t, result, "日落铁路")
+		includes(t, result, "日落铁路", "offline")
 		excludes(t, result, "苔藓邮局")
 	}
 	includes(t, owner.get(t, "/", 200).body, "Private report")
@@ -198,10 +259,31 @@ func TestNativeAgentExecution(t *testing.T) {
 	if err := json.Unmarshal([]byte(list), &items); err != nil || len(items.Notes) != 1 {
 		t.Fatal("unexpected saved files")
 	}
+	command = "test ! -e notes && cat index.json"
+	if os.Getenv("POKETTO_SB_PATH") != "" {
+		command = "test ! -e notes && sb notes"
+	}
+	index := invoke(t, client, "repo_exec", args{"note_index": true, "command": command}, false)
+	includes(t, index, items.Notes[0].ID, "Private report")
+	excludes(t, index, "private work")
 	result = invoke(t, client, "repo_exec", args{"command": "test ! -e connections/steam/library.json && test ! -e scratch.md && cat notes/*.md", "note_ids": []string{items.Notes[0].ID}}, false)
 	includes(t, result, "private work")
 	invoke(t, client, "repo_exec", args{"command": "echo bad > out.md; exit 2", "save": args{"file": "out.md", "title": "Failure"}}, true)
 	excludes(t, owner.get(t, "/", 200).body, "Failure")
+	picture := agentImageFixture(t)
+	command = fmt.Sprintf("python3 -c \"import base64; open('picture.png','wb').write(base64.b64decode('%s'))\" && echo album > album.md", base64.StdEncoding.EncodeToString(picture))
+	output := invoke(t, client, "repo_exec", args{"command": command, "save": args{"file": "album.md", "image": "picture.png", "title": "Private album"}}, false)
+	var saved struct{ Saved struct{ ID, Revision string } }
+	if json.Unmarshal([]byte(output), &saved) != nil || saved.Saved.ID == "" {
+		t.Fatal("missing captured note")
+	}
+	request := args{"command": "cp input/image output.png", "artifact": "output.png", "note_image": args{"id": saved.Saved.ID, "revision": saved.Saved.Revision, "image_index": 0}}
+	requireAgentImage(t, client, "repo_exec", request, picture)
+	invoke(t, client, "repo_exec", args{"command": "echo invalid > image.png; echo output > text.md", "artifact": "image.png", "save": args{"file": "text.md", "title": "Invalid artifact"}}, true)
+	excludes(t, owner.get(t, "/", 200).body, "Invalid artifact")
+	_, restricted := grantAgent(t, owner, "execute")
+	invoke(t, restricted, "repo_exec", args{"note_index": true, "command": "cat index.json"}, true)
+	invoke(t, restricted, "repo_exec", request, true)
 }
 
 func TestAgentEscapedMarkdown(t *testing.T) {

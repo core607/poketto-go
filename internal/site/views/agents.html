@@ -21,7 +21,8 @@
    <input type="hidden" name="csrf" value="{{.CSRF}}">
    <div class="field"><label for="agent-name">给这台设备起个名字</label><input id="agent-name" name="name" placeholder="例如，家里的电脑" required maxlength="48"></div>
    <fieldset><legend>它能帮我做什么</legend>
-    <label><input type="checkbox" name="read" checked>阅读我的私密笔记</label>
+    <label><input type="checkbox" name="read">阅读我的私密笔记</label>
+    <label><input type="checkbox" name="media">读取当前笔记原图及图片元数据（需阅读笔记）</label>
     <label><input type="checkbox" name="write">新建和修改笔记</label>
     <label><input type="checkbox" name="profile">设计主页和名片草稿</label>
     {{if $a.Link}}
@@ -61,8 +62,10 @@
     <summary>{{.Name}} <small>{{date .Expires}} 到期</small></summary>
     <form method="post" action="/agents/update">
      <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
+     <input type="hidden" name="revision" value="{{.Revision}}">
      <fieldset><legend>调整权限</legend>
       <label><input type="checkbox" name="read" {{if .Read}}checked{{end}}>阅读我的私密笔记</label>
+      <label><input type="checkbox" name="media" {{if .Media}}checked{{end}}>读取当前笔记原图及图片元数据（需阅读笔记）</label>
       <label><input type="checkbox" name="write" {{if .Write}}checked{{end}}>新建和修改笔记</label>
       <label><input type="checkbox" name="profile" {{if .Profile}}checked{{end}}>设计主页和名片草稿</label>
       {{if $a.Link}}

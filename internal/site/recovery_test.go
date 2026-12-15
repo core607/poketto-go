@@ -93,6 +93,10 @@ func TestOfflineRecovery(t *testing.T) {
 	edit.Set("title", "Unpublished changes")
 	edit.Set("remove", digest)
 	owner.save(t, edit, nil, 303)
+	reader := newBrowser(t, server.URL)
+	reader.authenticate(t, "/register", "Reader")
+	reader.apiPost(t, "/api/posts/"+strings.TrimPrefix(post, "/p/")+"/like", args{"version": 1, "enabled": true}, 200)
+	owner.apiPost(t, "/api/inbox/read", args{"id": ""}, 200)
 	server.Close()
 
 	archive := filepath.Join(t.TempDir(), "backup")
@@ -110,6 +114,7 @@ func TestOfflineRecovery(t *testing.T) {
 	agent.get(t, "/mcp", http.StatusUnauthorized)
 	owner.authenticate(t, "/login", "Writer")
 	includes(t, owner.get(t, note, 200).body, "Unpublished changes")
+	includes(t, owner.get(t, "/api/inbox", 200).body, `"kind":"like"`, `"read":true`, `"unread":0`)
 	history := owner.get(t, note+"/history?revision="+edit.Get("revision"), 200)
 	includes(t, history.body, "Original work", "/media/"+digest)
 	requireImage(t, owner.get(t, "/media/"+digest, 200), picture.Bytes())

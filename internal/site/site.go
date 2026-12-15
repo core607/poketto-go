@@ -44,14 +44,15 @@ var pageTemplate = template.Must(template.New("page.html").Funcs(template.FuncMa
 }).ParseFS(views, "views/*.html"))
 
 type site struct {
-	pool       *pgxpool.Pool
-	community  *community.Store
-	steam      *steam.Store
-	keys       *agents.Store
-	runner     *sandbox.Client
-	publicHost string
-	toolbox    []byte
-	executions chan struct{}
+	pool               *pgxpool.Pool
+	community          *community.Store
+	steam              *steam.Store
+	keys               *agents.Store
+	runner             *sandbox.Client
+	publicHost         string
+	registrationClosed bool
+	toolbox            []byte
+	executions         chan struct{}
 
 	accounts *account.Store
 	notes    *notes.Store
@@ -126,7 +127,15 @@ func New(ctx context.Context, pool *pgxpool.Pool, root string) (http.Handler, er
 		}
 		s.publicHost = u.Host
 	}
+	switch os.Getenv("POKETTO_REGISTRATION") {
+	case "closed":
+		s.registrationClosed = true
+	case "open", "":
+	default:
+		return nil, errors.New("POKETTO_REGISTRATION must be open or closed")
+	}
 	mux := http.NewServeMux()
+	s.registerAPI(mux)
 	for _, name := range []string{"notebook", "community", "steam", "personal", "agents"} {
 		mux.HandleFunc("GET /static/"+name+".css", func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, views, "views/"+name+".css") })
 	}
@@ -150,7 +159,11 @@ func New(ctx context.Context, pool *pgxpool.Pool, root string) (http.Handler, er
 	mux.HandleFunc("POST /save", s.private(s.save))
 	mux.HandleFunc("POST /restore", s.private(s.restore))
 	mux.HandleFunc("GET /media/{digest}", s.private(s.image))
-	return s.headers(http.NewCrossOriginProtection().Handler(mux)), nil
+	handler, err := webHandler(mux, os.Getenv("POKETTO_WEB_URL"))
+	if err != nil {
+		return nil, err
+	}
+	return s.headers(http.NewCrossOriginProtection().Handler(handler)), nil
 }
 
 func (s *site) headers(next http.Handler) http.Handler {
@@ -228,6 +241,10 @@ func parsePost(w http.ResponseWriter, r *http.Request) bool {
 		if r.URL.Path == "/profile" || strings.HasSuffix(r.URL.Path, "/comment") {
 			limit = 32 << 10
 		}
+		if r.URL.Path == "/steam/showcase" {
+			// Form encoding may use twelve bytes per Unicode character.
+			limit = 64 << 10
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		err = r.ParseForm()
 	}
@@ -249,6 +266,10 @@ func parsePost(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (s *site) auth(w http.ResponseWriter, r *http.Request) {
+	if s.registrationClosed && r.URL.Path == "/register" {
+		http.NotFound(w, r)
+		return
+	}
 	p := page{Page: strings.TrimPrefix(r.URL.Path, "/")}
 	if r.Method != http.MethodPost {
 		token := session(r)
