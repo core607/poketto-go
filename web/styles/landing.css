@@ -1,0 +1,358 @@
+/* Keep the illustrated hero at its natural height, even on a short viewport. */
+.launch {
+  --flight: 0;
+  --crossing: 0.52;
+  color-scheme: light;
+}
+.launch .firstSky {
+  --lift: var(--flight);
+  overflow: visible;
+  z-index: 1;
+}
+.firstSky:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(#5968ac, #ffa665 60%, #fff6);
+  opacity: calc(0.24 * var(--flight));
+  z-index: -1;
+}
+.launch .skycopy h1 {
+  white-space: nowrap;
+  letter-spacing: -0.055em;
+}
+.launch .lowerCue,
+.launch .tlink,
+.launch .pill,
+.pause-scene {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.pause-scene {
+  position: absolute;
+  top: clamp(552px, 90svh, 1232px);
+  right: 5%;
+  width: 44px;
+  height: 44px;
+  color: #375273;
+  border-radius: 50%;
+}
+.pause-scene:hover {
+  background: #ffffff8f;
+}
+.launch .blueIsland {
+  translate: -50% calc(-28px * var(--flight));
+}
+.blueIsland i {
+  position: absolute;
+  top: 5.2%;
+  left: 35.3%;
+  width: 1.25%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fffae5;
+  box-shadow: 0 0 6px 3px #fff7aa;
+  animation: beacon 4s ease-in-out infinite;
+}
+.birdsg path {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: seabird 2.1s ease-in-out infinite alternate;
+}
+.birdsg path:nth-child(2) {
+  animation-delay: -1s;
+}
+.birdsg path:last-child {
+  animation-delay: -1.7s;
+}
+.launch .birdsg {
+  translate: calc(14vw * var(--flight)) calc(-27svh * var(--flight));
+}
+.launch .glider {
+  translate: calc(sin(var(--flight) * 230deg) * 9vw) calc(93svh * var(--flight));
+  rotate: calc(-9deg + var(--flight) * 175deg);
+  opacity: clamp(0, 10 - 10 * var(--flight), 1);
+}
+.glider svg {
+  width: 100%;
+  animation: glide 4s ease-in-out infinite alternate;
+}
+.cloudLayer i {
+  animation: breeze 13s ease-in-out infinite alternate;
+}
+.cloudLayer i:nth-child(2) {
+  animation-direction: alternate-reverse;
+}
+@keyframes beacon {
+  0%,
+  30%,
+  100% {
+    opacity: 0.08;
+  }
+  12% {
+    opacity: 0.88;
+  }
+}
+@keyframes seabird {
+  to {
+    transform: scaleY(0.65) translateY(-11px);
+  }
+}
+@keyframes glide {
+  to {
+    translate: 6% -9%;
+    rotate: 6deg;
+  }
+}
+@keyframes breeze {
+  to {
+    transform: translateX(12%) scale(1.1);
+  }
+}
+.oneDoor {
+  color: var(--ink);
+}
+.doorArt3 {
+  background: var(--coast) center/cover;
+}
+.doorArt4 .pic {
+  width: 100%;
+  height: 100%;
+}
+.doorArt3::after,
+.doorArt4::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 36%, #071235d8);
+}
+.doorArt3 b,
+.doorArt4 b {
+  inset: auto 6% 7% 7%;
+  z-index: 1;
+  font: 740 8.5cqw var(--headline);
+  color: white;
+}
+.doorArt b {
+  line-height: 1.26;
+  right: 6%;
+}
+.doorArt b,
+.doorSig .who > * {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.doorArt1 b,
+.doorArt2 b,
+.doorSig .who b {
+  -webkit-line-clamp: 1;
+}
+.doorArt1 b {
+  bottom: 7%;
+}
+.doorArt2 b {
+  font-size: 9cqw;
+}
+.doorSig .ic {
+  transition: translate 0.2s;
+}
+.oneDoor:hover .doorSig .ic {
+  translate: 4px;
+}
+.firstAlbum {
+  display: grid;
+  align-items: center;
+  gap: 2%;
+  grid-template-columns: 2fr repeat(3, 1fr);
+  font-size: 20px;
+}
+.firstAlbum .pic {
+  width: 100%;
+  aspect-ratio: 0.95;
+  border-radius: 14px;
+}
+.firstAlbum svg {
+  display: inline-block;
+  vertical-align: middle;
+}
+.peopleLanding {
+  padding-bottom: clamp(48px, 6vw, 110px);
+}
+.coast-crossing {
+  width: 100%;
+  margin-bottom: -1px;
+}
+.coast-train {
+  transform: translateX(calc(106% - 142% * var(--crossing)));
+}
+.sampleArt {
+  position: relative;
+  isolation: isolate;
+}
+.sampleArt .ribbonArt {
+  z-index: 1;
+}
+.sampleArt:hover .railArt {
+  scale: 1.025;
+}
+.travel-stubs {
+  position: absolute;
+  inset: -8% 0 0 8%;
+  pointer-events: none;
+}
+.travel-stubs .pic {
+  width: 20%;
+  position: absolute;
+  aspect-ratio: 0.9;
+  border: 4px solid white;
+  box-shadow: 0 -4px 9px #0d378c10;
+  border-radius: 9px;
+  translate: 0 calc(90% - 140% * var(--crossing));
+  transition: translate 0.3s;
+}
+.stub0 {
+  left: 5%;
+  rotate: -10deg;
+}
+.stub1 {
+  left: 30%;
+  rotate: 3deg;
+}
+.stub2 {
+  left: 55%;
+  rotate: 10deg;
+}
+.launch.stopped * {
+  animation-play-state: paused !important;
+}
+@media (max-width: 760px) {
+  .skycopy {
+    padding-inline: 12px;
+    padding-top: clamp(94px, 14svh, 167px);
+  }
+  .launch .skycopy h1 {
+    font-size: clamp(29px, 9.5vw, 60px);
+  }
+  .coast-crossing {
+    width: 165%;
+    margin-left: -32%;
+  }
+  .launch .firstSky {
+    min-height: max(650px, 97svh);
+    height: clamp(
+      620px,
+      calc(max(330px, 43svh) + min(58svh, 94vw) + 24px),
+      1080px
+    );
+  }
+  .launch .skyMotion {
+    top: clamp(330px, 43svh, 432px);
+  }
+  .launch .blueIsland {
+    width: min(58svh, 96vw, 640px);
+  }
+  .launch .glider {
+    translate: calc(sin(var(--flight) * 230deg) * 3vw)
+      calc(58svh * var(--flight));
+  }
+  .launch .lowerCue {
+    display: none;
+  }
+  .pause-scene {
+    top: auto;
+    bottom: 12px;
+    right: 12px;
+  }
+  .sampleIn {
+    gap: 80px;
+  }
+  .firstAlbum {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px 2%;
+  }
+  .firstAlbum span:first-child {
+    grid-column: 1/-1;
+    font-size: 16px;
+  }
+  .doorArt1 .pic {
+    width: 36%;
+  }
+  .doorArt1 .pic + .pic {
+    left: 49%;
+    top: 8%;
+  }
+  .doorArt1 b {
+    bottom: 4%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pause-scene {
+    display: none;
+  }
+}
+
+.launch .bottomBrand a,
+.launch .frontHeading a {
+  min-height: 44px;
+}
+.launch .bottomBrand .row a {
+  display: inline-flex;
+  align-items: center;
+}
+.launch .bottomBrand .row a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  color: var(--blue);
+}
+@media (min-width: 761px) {
+  .doors:has(> .oneDoor:nth-child(2):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .doors:has(> .oneDoor:nth-child(2):last-child) .doorArt {
+    aspect-ratio: 1.55;
+  }
+  .doors:has(> .oneDoor:only-child) {
+    grid-template-columns: 1fr;
+  }
+  .doors .oneDoor:only-child {
+    display: flex;
+    gap: 4%;
+    align-items: center;
+  }
+  .doors .oneDoor:only-child .doorArt {
+    width: 53%;
+    aspect-ratio: 1.55;
+  }
+  .doors .oneDoor:only-child .doorSig {
+    flex: 1;
+    min-width: 0;
+  }
+  .doors .oneDoor:only-child .doorSig b {
+    font-size: 23px;
+  }
+  .doors .oneDoor:only-child .doorSig small {
+    font-size: 15px;
+  }
+  .directory .doorArt1 .pic,
+  .doors:has(> .oneDoor:nth-child(2):last-child) .doorArt1 .pic,
+  .doors .oneDoor:only-child .doorArt1 .pic {
+    width: 36%;
+    top: 9%;
+  }
+}
+@media (min-width: 761px) and (max-aspect-ratio: 1/1) {
+  .launch .firstSky {
+    height: max(760px, 104svh);
+  }
+  .launch .blueIsland {
+    width: min(78vw, 58svh);
+  }
+  .launch .lowerCue {
+    top: auto;
+    bottom: 8px;
+  }
+}

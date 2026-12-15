@@ -1,0 +1,200 @@
+.account-options .account-route {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 0;
+  color: var(--ink);
+  text-decoration: none;
+  border-bottom: 1px solid var(--line);
+}
+.account-options .account-route:hover {
+  color: var(--blue);
+}
+.account-options .account-route .who {
+  flex: 1;
+}
+.account-options .account-route b {
+  font-size: 16px;
+}
+.account-options .account-route > svg {
+  color: var(--muted);
+}
+.account-options .account-local {
+  display: block;
+  margin-top: 12px;
+}
+.account-options .swatch {
+  width: 34px;
+  height: 34px;
+}
+.account-options .swatch:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 4px;
+}
+.agent-page a:is(.pill, .quiet),
+.agent-modal a.quiet {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+.agent-page a.quiet:hover,
+.agent-modal a.quiet:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.agent-page > p + button {
+  margin-top: 18px;
+}
+.agent-page .connectionRow > div,
+.agent-modal .assistantMark > div {
+  min-width: 0;
+}
+.agent-page .agent-address {
+  font-size: 16px;
+  margin: 24px 0 8px;
+}
+.agent-value {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 15px;
+  border-radius: 12px;
+  background: var(--faint);
+}
+.agent-value code {
+  font-size: 14px;
+  min-width: 0;
+  user-select: all;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.agent-value code:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 4px;
+}
+.agent-endpoint small {
+  display: block;
+  margin: 8px 0;
+}
+.agent-modal .agent-secret {
+  margin: 18px 0;
+  background: var(--soft);
+  flex-direction: column;
+  align-items: stretch;
+  padding: 15px 15px 6px;
+  gap: 5px;
+}
+.agent-modal .agent-secret button {
+  align-self: flex-end;
+}
+.agent-modal .field {
+  margin-bottom: 4px;
+}
+.agent-modal .toggle {
+  padding: 12px 0;
+}
+.agent-modal .toggle:disabled {
+  opacity: 0.72;
+}
+.agent-page .fine svg,
+.agent-modal .fine svg {
+  margin-top: 3px;
+}
+.agent-key {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.agent-key > div {
+  min-width: 0;
+}
+.agent-key > .row {
+  flex-shrink: 0;
+  gap: 20px;
+}
+.agent-key h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  margin-bottom: 4px;
+}
+.agent-key h3 svg,
+.agent-key .tag svg {
+  color: var(--blue);
+}
+.agent-key .scopeInfo {
+  gap: 6px 14px;
+  margin-bottom: 0;
+}
+.agent-page .agent-danger,
+.agent-modal .agent-danger,
+.agent-page .agent-warning,
+.agent-modal .agent-warning {
+  color: var(--red);
+}
+.agent-page .agent-warning {
+  display: block;
+  margin-top: 6px;
+}
+.agent-example {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.agent-example blockquote {
+  line-height: 1.75;
+  margin-top: 6px;
+  user-select: text;
+}
+.agent-example .between {
+  flex-wrap: wrap;
+  gap: 0 14px;
+  margin-top: 4px;
+}
+@media (max-width: 560px) {
+  .agent-key {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+    padding-bottom: 6px;
+  }
+  .agent-key > .row {
+    align-self: flex-end;
+    gap: 24px;
+  }
+  .agent-page .quiet,
+  .agent-modal .quiet {
+    min-height: 44px;
+  }
+  .agent-page .connectionRow .pill {
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+  .agent-value {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+  .agent-page .connectionRow > .ic {
+    width: 21px;
+  }
+}
+@media (max-width: 370px) {
+  .agent-page .connectionRow {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .agent-page .connectionRow .pill {
+    grid-column: 1 / -1;
+  }
+  .agent-value {
+    flex-wrap: wrap;
+  }
+  .agent-value button {
+    margin-left: auto;
+  }
+}

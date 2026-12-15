@@ -1,0 +1,233 @@
+.library .libside .byline,
+.library .libprofile a:first-child,
+.library .rowItem .item-link,
+.library .options a,
+.library .draftPrompt,
+.library .filterRow > div {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.library .libside .byline {
+  gap: 11px;
+}
+.library .libside .who b,
+.library .libprofile b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.library .libprofile a:first-child {
+  gap: 7px;
+  margin-right: auto;
+}
+.library .libprofile a:first-child b {
+  min-width: 0;
+}
+.library .libnav:hover,
+.library .options a:hover,
+.library .rowItem .item-link:hover b,
+.library .recent a:hover b {
+  color: var(--blue);
+}
+.library .libnav:hover {
+  background: var(--soft);
+}
+.library .draftPrompt {
+  gap: 12px;
+  min-height: 48px;
+  margin-bottom: 15px;
+}
+.library .draftPrompt svg:last-child {
+  margin-left: auto;
+}
+.library .options a {
+  gap: 16px;
+  min-height: 54px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.library .options a:last-child {
+  border-bottom: 0;
+}
+.library .options a .who {
+  flex: 1;
+}
+.library .recent > a {
+  display: block;
+  text-align: left;
+  min-width: 0;
+}
+.library .recent .tag {
+  margin-top: 5px;
+}
+.library .recent a .pic i {
+  transition: scale 0.3s;
+}
+.library .recent a:hover .pic i,
+.library .recent a:hover .pic img {
+  scale: 1.025;
+}
+.library .rowItem > .item-link {
+  gap: 14px;
+  flex: 1;
+  text-align: left;
+}
+.library .rowItem .tag {
+  white-space: nowrap;
+}
+.library .gridded .item-link {
+  display: block;
+  width: 100%;
+}
+.library .gridded .rowItem > .icon {
+  background: #001d4599;
+  color: white;
+}
+.library .gridded .rowItem > .icon:hover {
+  background: #001d45df;
+}
+.library .filterRow .chip {
+  padding: 0 13px;
+  min-height: 40px;
+}
+.library .filterRow .filters a:not(.selected) {
+  color: var(--text);
+}
+.library .filterRow .chip.selected {
+  background: var(--soft);
+  color: var(--blue);
+}
+.library .filterRow .icon {
+  min-width: 42px;
+}
+.library .photo-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+.library .photo-grid button {
+  display: block;
+  overflow: hidden;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.25;
+  border-radius: 11px;
+  background: var(--faint);
+}
+.library .photo-grid img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: scale 0.25s;
+}
+.library .photo-grid button:hover img {
+  scale: 1.025;
+}
+.library .viewerCount {
+  gap: 6%;
+  text-align: center;
+}
+.library .viewerCount .photo-origin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  font-size: 14px;
+}
+@media (max-width: 880px) {
+  .library .phoneLib {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    overflow: visible;
+  }
+  .library .phoneLib .chip {
+    min-height: 44px;
+    white-space: normal;
+    text-align: center;
+    padding-inline: 3px;
+  }
+  .library .phoneLib .chip.selected {
+    background: var(--soft);
+    color: var(--blue);
+  }
+  .library .photo-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .library .photo-grid button {
+    aspect-ratio: 1;
+  }
+  .library .filterRow {
+    flex-wrap: wrap;
+  }
+  .library .filterRow .filters {
+    gap: 5px;
+  }
+  .library .filterRow .chip {
+    padding: 0 10px;
+    min-height: 44px;
+    font-size: 13px;
+  }
+  .library .rowItem > .item-link {
+    gap: 10px;
+  }
+  .library .rowItem .tag {
+    font-size: 11px;
+  }
+  .library .recent .tag {
+    font-size: 11px;
+  }
+  .library .gridded .rowItem > .icon {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .library .libprofile .pill {
+    min-height: 40px;
+  }
+  .library .sectitle h2 {
+    font-size: 18px;
+  }
+  .library .sectitle .tlink {
+    font-size: 13px;
+  }
+}
+@media (max-width: 475px) {
+  .library .filterRow .filters {
+    width: auto;
+    gap: 3px;
+  }
+  .library .filterRow .chip {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+  .library .rowItem .who small {
+    font-size: 12px;
+  }
+  .library .recent .tag {
+    display: block;
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+  }
+  .library .rowItem > .item-link {
+    position: relative;
+    align-items: flex-start;
+  }
+  .library .filelist:not(.gridded) .rowItem .tag {
+    position: absolute;
+    left: 59px;
+    bottom: 2px;
+  }
+  .library .filelist:not(.gridded) .rowItem .tag svg {
+    width: 13px;
+    height: 13px;
+  }
+  .library .filelist:not(.gridded) .rowItem .who {
+    padding-bottom: 23px;
+  }
+  .library .filelist:not(.gridded) .rowItem .pic {
+    height: 66px;
+  }
+}

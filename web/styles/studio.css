@@ -1,0 +1,298 @@
+.composeMenu,
+.versions,
+.ownerView,
+.publishPage,
+.privateEditor {
+  padding-top: 28px;
+}
+.composeMenu h1,
+.versions h1,
+.publishPage h1,
+.ownerView h1 {
+  margin: 20px 0;
+}
+.composeMenu > p {
+  margin-bottom: 15px;
+}
+.composeMenu > a:not(.quiet) {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 17px 0;
+  border-bottom: 1px solid var(--line);
+}
+.composeMenu .who {
+  flex: 1;
+}
+.composeMenu > a:hover {
+  color: var(--blue);
+}
+.privateEditor fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.privateEditor h1 {
+  font-size: 30px;
+}
+.privateEditor .pageHeading {
+  margin: 26px 0;
+}
+.privateEditor .addPhoto {
+  position: relative;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 10px 6px 0;
+}
+.privateEditor .addPhoto:focus-within {
+  outline: 2px solid var(--blue);
+}
+.privateEditor .versionMessage {
+  margin-top: 20px;
+}
+.privateEditor textarea:focus-visible,
+.privateEditor input:focus-visible {
+  background: var(--bg);
+}
+.saveFooter,
+.ownerBar {
+  position: sticky;
+  bottom: 0;
+  padding-top: 8px;
+  background: var(--glass);
+  backdrop-filter: blur(16px);
+  z-index: 3;
+}
+.ownerBar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-top: 32px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.ownerBar .pill {
+  min-height: 44px;
+}
+.ownerBar .quiet {
+  margin-right: auto;
+}
+.ownerMeta {
+  margin-top: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.proof,
+.draftRecovery,
+.privatePicker {
+  padding: clamp(16px, 3vw, 32px);
+  margin: 22px 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.proof h2 {
+  font-size: 26px;
+  margin: 12px 0;
+}
+.proof p,
+.ownerView .subtitle {
+  margin: 16px 0;
+}
+.draftRecovery,
+.privatePicker {
+  background: var(--soft);
+}
+.draftRecovery button {
+  margin: 8px 14px 0 0;
+  background: var(--bg);
+  padding: 10px 16px;
+}
+.privatePicker > * {
+  display: block;
+  margin: 8px 0;
+}
+.privatePicker > button {
+  display: flex;
+  background: var(--bg);
+}
+.draftPhotos {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 43%), 1fr));
+  margin: 18px 0;
+}
+.draftPhotos:empty {
+  display: none;
+}
+.draftPhotos button {
+  overflow: hidden;
+  border-radius: 14px;
+  position: relative;
+  aspect-ratio: 1.3;
+  min-width: 0;
+  width: 100%;
+}
+.draftPhotos button:only-child {
+  aspect-ratio: auto;
+  max-height: 540px;
+}
+.draftPhotos button img {
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+}
+.draftPhotos button:only-child img {
+  object-fit: contain;
+  max-height: 540px;
+}
+.draftPhotos button span {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #1023467d;
+  border: 2px solid white;
+  color: #fff;
+}
+.draftPhotos button[aria-pressed="true"] {
+  outline: 3px solid var(--blue);
+}
+.draftPhotos button[aria-pressed="true"] span {
+  background: var(--ocean);
+}
+.draftPhotos button.excluded img {
+  opacity: 0.32;
+}
+.draftPhotos button.excluded span {
+  background: #277859;
+}
+.versionGrid {
+  display: grid;
+  grid-template-columns: 255px minmax(0, 1fr);
+  gap: clamp(30px, 6vw, 80px);
+}
+.versionGrid aside {
+  max-height: 64vh;
+  overflow: auto;
+}
+.versionGrid aside button {
+  display: block;
+  width: 100%;
+  padding: 14px;
+  border-radius: 12px;
+}
+.versionGrid aside button:hover {
+  background: var(--faint);
+}
+.versionGrid aside button[aria-pressed="true"] {
+  color: var(--blue);
+  background: var(--soft);
+}
+.versionGrid aside b,
+.versionGrid aside small {
+  display: block;
+}
+.versionGrid .article > button {
+  margin: 16px 0;
+}
+.readableGames {
+  padding: 0;
+  margin-block: 16px;
+  list-style: none;
+}
+.readableGames li {
+  display: flex;
+  gap: 20px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 11px 0;
+}
+.ownerView pre {
+  white-space: pre-wrap;
+}
+.publishPage .snapshotLine {
+  padding: 10px 16px;
+  background: var(--faint);
+  border-radius: 12px;
+  margin-bottom: 24px;
+}
+.publishPage .caution {
+  color: var(--red);
+}
+.publishPage .smallcheck {
+  min-height: 44px;
+}
+.publishPage > p {
+  color: var(--muted);
+  margin: 12px 0;
+}
+.publishPage > .pill.wide {
+  margin-top: 12px;
+}
+.publishPage .selectHelp {
+  color: var(--blue);
+}
+@media (max-width: 760px) {
+  .versionGrid {
+    grid-template-columns: 1fr;
+  }
+  .versionGrid aside {
+    max-height: 220px;
+  }
+  .versions {
+    padding-top: 14px;
+  }
+  .privateEditor {
+    padding-top: 14px;
+  }
+  .ownerBar {
+    gap: 6px;
+  }
+  .ownerBar .pill,
+  .editActions .pill {
+    padding-inline: 12px;
+  }
+  .draftPhotos {
+    gap: 8px;
+  }
+  .privateEditor .pageHeading {
+    margin: 20px 0;
+  }
+  .privateEditor h1 {
+    font-size: 25px;
+  }
+  .ownerBar .quiet {
+    font-size: 13px;
+  }
+}
+
+.sourcePreview,
+.pickerGuide {
+  margin: 16px 0;
+  padding: 16px;
+  background: var(--faint);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.sourcePreview summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.sourcePreview pre {
+  font-size: 14px;
+  white-space: pre-wrap;
+  max-height: 45vh;
+  overflow: auto;
+}

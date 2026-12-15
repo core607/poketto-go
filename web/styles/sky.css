@@ -1,0 +1,704 @@
+:root {
+  --headline: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --mandarin: #ff8b38;
+  --sunInk: #14223e;
+  --ocean: #244f99;
+}
+body {
+  --top: 68px;
+  --max: 1310px;
+  --radius: 16px;
+  --ink: #13213f;
+  --text: #384e6c;
+  --muted: #546885;
+  --bg: #fff;
+  --blue: #244f99;
+  --faint: #f2f6fc;
+  --line: #dce6f2;
+  --glass: #f4f8ffec;
+  --soft: #e2efff;
+}
+body[data-night="true"] {
+  --glass: #121c2deb;
+}
+body {
+  font-family: var(--cn);
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3,
+.logo b,
+.riverTitle {
+  font-family: var(--headline);
+  letter-spacing: -0.025em;
+}
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #2365cd;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px white;
+}
+.pill.warm {
+  background: var(--mandarin);
+  color: var(--sunInk);
+  font-weight: 700;
+  box-shadow: 0 2px 3px #fe972615;
+}
+.pill.warm:hover {
+  background: #ffa05c;
+  color: #122040;
+  transform: translateY(-1px);
+}
+.milk {
+  background: #ffffffc4;
+  color: #13213f;
+}
+.milk:hover {
+  background: white;
+  color: #173d81;
+}
+#top {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+}
+body[data-cover="true"] #top {
+  position: fixed;
+  inset: 0 0 auto;
+  --ink: #13213f;
+  --text: #233e65;
+  --faint: #ffffff94;
+  --blue: #244f99;
+  --bg: #fff;
+  color: #13213f;
+}
+#top .navbar {
+  background: var(--glass);
+  border-color: var(--line);
+  transition:
+    background 0.22s,
+    border-color 0.22s;
+}
+body[data-cover="true"] #top:not(.passed) .navbar {
+  background: transparent;
+  border-color: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+body[data-cover="true"] #top.passed .navbar {
+  background: #f0f6ffdf;
+  backdrop-filter: saturate(1.45) blur(16px);
+}
+#top .horiz {
+  padding: 0 clamp(24px, 3.8vw, 80px);
+  max-width: 1760px;
+  margin: auto;
+}
+#top .logo {
+  color: var(--ink);
+  gap: 6px;
+}
+#top .logo b,
+.bottomBrand .logo b {
+  font: 820 26px/0.95 var(--en);
+  letter-spacing: -1.15px;
+}
+#top .logo .mark {
+  width: 32px;
+  color: var(--blue);
+  --eye: #fff;
+}
+#top .brandrow {
+  gap: 34px;
+}
+#top .brandrow nav {
+  gap: 3px;
+}
+#top .nav {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  padding: 0 15px;
+  min-height: 37px;
+  border-radius: 33px;
+}
+#top .nav.here,
+#top .nav:hover,
+#top .loginNav:hover {
+  background: #5e80b21d;
+  color: var(--ink);
+}
+#top .loginNav {
+  border-radius: 32px;
+  height: 38px;
+  padding: 0 16px;
+  font-weight: 600;
+}
+#top .searchPill {
+  background: #5e80b014;
+  min-width: 218px;
+  height: 38px;
+  color: var(--text);
+}
+#top .topActions {
+  gap: 10px;
+}
+#top .topActions > .row {
+  gap: 10px;
+  margin: 0;
+}
+#top .topActions .pill {
+  height: 38px;
+  min-height: 38px;
+}
+#top .toMine {
+  box-shadow: 0 0 0 2px var(--bg);
+}
+#top .toMine:hover {
+  box-shadow: 0 0 0 2px var(--blue);
+}
+body:is(
+    [data-page="welcome"],
+    [data-page="signup"],
+    [data-page="join"],
+    [data-page="world"],
+    [data-custom="true"]
+  )
+  main {
+  padding: 0;
+}
+.launch,
+.dayAuth {
+  color: #13213f;
+  --blue: #244f99;
+  --eye: white;
+  --ink: #13213f;
+  --text: #33486b;
+  --muted: #526886;
+  --bg: #fff;
+  --soft: #e6f0fd;
+  --line: #dce6f1;
+}
+.launch {
+  background: white;
+  overflow: clip;
+}
+.firstSky,
+.enter.dayAuth {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(
+    180deg,
+    #9fcdff 0%,
+    #c4e1ff 47%,
+    #e5f1ff 77%,
+    #f4f8ff 100%
+  );
+}
+.firstSky {
+  min-height: 720px;
+  height: 119svh;
+  max-height: 1550px;
+  overflow: hidden;
+  text-align: center;
+  --lift: 0;
+}
+.cloudLayer,
+.skyMotion {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.cloudLayer i {
+  position: absolute;
+  background: radial-gradient(closest-side, #ffffffef, #ffffff00);
+  width: 44%;
+  height: 20%;
+  filter: blur(12px);
+}
+.cloudLayer i:first-child {
+  left: -6%;
+  top: 14%;
+  translate: calc(90px * var(--lift)) 0;
+}
+.cloudLayer i:nth-child(2) {
+  right: -9%;
+  top: 7%;
+  height: 26%;
+  translate: calc(-120px * var(--lift)) 0;
+}
+.cloudLayer i:nth-child(3) {
+  width: 64%;
+  left: 31%;
+  top: 52%;
+}
+.skycopy {
+  position: relative;
+  padding: clamp(95px, 13.5svh, 189px) 22px 0;
+  animation: softRise 0.74s cubic-bezier(0.22, 0.7, 0.32, 1) both;
+}
+.skycopy h1 {
+  font: 870 clamp(63px, min(7.15vw, 10.6svh), 134px)/1.22 var(--headline);
+  letter-spacing: -0.055em;
+  padding-left: 0.33em;
+}
+.skycopy p {
+  font-size: clamp(16px, 1.38vw, 23px);
+  line-height: 1.82;
+  margin: clamp(13px, 2svh, 27px) auto clamp(22px, 3.45svh, 40px);
+  font-weight: 510;
+  letter-spacing: 0.012em;
+}
+.skycopy .row {
+  justify-content: center;
+  gap: 15px;
+}
+.launch .launchGo,
+.skycopy .milk {
+  min-height: clamp(50px, 6.3svh, 64px);
+  font-size: clamp(16px, 1.26vw, 20px);
+  padding: 0 28px;
+}
+.launchGo {
+  flex-direction: row-reverse;
+  gap: 15px;
+}
+.launchGo .ic {
+  transition: translate 0.2s;
+}
+.launchGo:hover .ic {
+  translate: 3px 0;
+}
+.skyMotion {
+  top: max(346px, 45svh);
+  margin: auto;
+  max-width: 1860px;
+}
+.blueIsland {
+  background: url("/art/island.png") center/contain no-repeat;
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: min(72svh, 58vw, 856px);
+  aspect-ratio: 1;
+  translate: -50% calc(var(--lift) * -56px);
+  rotate: calc(2deg - var(--lift) * 5deg);
+  filter: drop-shadow(0 20px 22px #26548823);
+  animation: islandIn 1.03s cubic-bezier(0.22, 0.72, 0.28, 1) both;
+}
+@keyframes softRise {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+}
+@keyframes islandIn {
+  from {
+    opacity: 0.23;
+    transform: translateY(13%);
+  }
+}
+.skyTrail {
+  width: 100%;
+  position: absolute;
+  inset: 0 0 auto;
+  opacity: 0.91;
+  height: 64%;
+  z-index: -1;
+  stroke-dashoffset: calc(-170 * var(--lift));
+}
+.glider {
+  position: absolute;
+  width: clamp(65px, 7vw, 119px);
+  right: 11.6%;
+  top: 2%;
+  rotate: -9deg;
+  translate: calc(var(--lift) * 7vw) calc(var(--lift) * -17vh);
+  filter: drop-shadow(0 4px 12px #2f68ad21);
+}
+.birdsg {
+  width: 13%;
+  position: absolute;
+  left: 16%;
+  top: 11%;
+  translate: 0 calc(-80px * var(--lift));
+}
+.lowerCue {
+  position: absolute;
+  left: 5%;
+  top: clamp(552px, 90svh, 1232px);
+  color: #26476f;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 570;
+  min-height: 44px;
+}
+.lowerCue:hover {
+  color: #102644;
+}
+.lowerCue .ic {
+  animation: pointBelow 1.65s ease 3;
+}
+@keyframes pointBelow {
+  50% {
+    translate: 0 4px;
+  }
+}
+.peopleLanding {
+  background: linear-gradient(#f4f8ff 0%, #fff 60%);
+  padding: clamp(65px, 10svh, 125px) 0 clamp(80px, 13svh, 160px);
+}
+.authorWrap {
+  width: min(1160px, 89vw);
+  margin: auto;
+}
+.frontHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 36px;
+  gap: 14px;
+}
+.frontHeading h2,
+.makeSample h2 {
+  font: 790 clamp(32px, 3.25vw, 58px)/1.26 var(--headline);
+  letter-spacing: -0.05em;
+}
+.doors {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+}
+.oneDoor {
+  text-align: left;
+  display: block;
+  min-width: 0;
+}
+.doorArt {
+  width: 100%;
+  aspect-ratio: 1.2;
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 18px;
+  background-color: #d4edff;
+  isolation: isolate;
+  container-type: inline-size;
+  transition: translate 0.25s ease;
+}
+.oneDoor:hover .doorArt {
+  translate: 0 -3px;
+}
+.doorArt b {
+  position: absolute;
+  letter-spacing: -0.04em;
+}
+.doorArt0 {
+  background-position: 76% center;
+  background-size: cover;
+}
+.doorArt0:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 30%, #071235ad);
+}
+.doorArt0 b {
+  color: white;
+  bottom: 8%;
+  left: 7%;
+  font:
+    670 8.5cqw "Noto Serif SC",
+    serif;
+  text-shadow: 0 2px 4px #18284a80;
+}
+.doorArt1 {
+  background: #e5e8e9;
+}
+.doorArt1 .pic {
+  position: absolute;
+  width: 48%;
+  aspect-ratio: 1;
+  top: 11%;
+  left: 8%;
+  border: 6px solid white;
+  box-shadow: 0 2px 6px #00142f30;
+  rotate: -6deg;
+}
+.doorArt1 .pic + .pic {
+  left: 43%;
+  top: 15%;
+  rotate: 5deg;
+}
+.doorArt1 b {
+  font:
+    750 8.4cqw "KaiTi",
+    "Noto Serif SC",
+    serif;
+  left: 8%;
+  bottom: 10%;
+  color: #263648;
+}
+.doorArt2,
+.bench {
+  background-color: #ff9b54;
+  background-image: radial-gradient(#af56384a 1.4px, transparent 1.6px);
+  background-size: 19px 19px;
+  color: #25334a;
+}
+.doorArt2 .ic {
+  position: absolute;
+  top: 40%;
+  left: 8%;
+  width: 39%;
+  height: 48%;
+  border-radius: 13%;
+  padding: 8%;
+  color: #285285;
+  background: #fafdff;
+  box-shadow: 0 2px 6px #3523171e;
+}
+.doorArt2 .ic + .ic {
+  left: 53%;
+  color: #157461;
+}
+.doorArt2 b {
+  position: absolute;
+  top: 10%;
+  left: 8%;
+  font-size: 11cqw;
+}
+.doorSig {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.doorSig > .ic {
+  margin-left: auto;
+}
+.directory {
+  padding: 40px 0 30px;
+}
+.directory .doors {
+  margin: 25px 0 44px;
+}
+.directory .doorArt {
+  aspect-ratio: 1.54;
+}
+.artistRows {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 45px;
+}
+.artistRow {
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+.makeSample {
+  background: #f1f7ff;
+  padding: clamp(70px, 10vw, 170px) 0;
+}
+.sampleIn {
+  width: min(1160px, 89vw);
+  display: grid;
+  grid-template-columns: 42% 54%;
+  justify-content: space-between;
+  align-items: center;
+  margin: auto;
+}
+.makeSample p {
+  font-size: 17px;
+  margin: 22px 0 30px;
+}
+.sampleArt {
+  width: 100%;
+  display: block;
+  box-shadow: 0 25px 48px #0d378c24;
+  border-radius: 20px;
+}
+.sampleArt .ribbonArt {
+  aspect-ratio: 1.8;
+  padding: 25px;
+}
+.sampleArt .nextSky {
+  display: none;
+}
+.bottomBrand {
+  max-width: 1160px;
+  width: 89vw;
+  margin: auto;
+  padding: 36px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+}
+.bottomBrand .row {
+  gap: 23px;
+  color: #4c5d77;
+  font-size: 14px;
+}
+.bottomBrand button:hover {
+  color: var(--blue);
+}
+.dayAuth .coverNav {
+  color: #13213f;
+}
+.dayAuth .coverNav .logo {
+  color: #13213f;
+  --eye: #fff;
+}
+.dayAuth .credentials .primary,
+.dayAuth .wide {
+  margin: 20px 0 8px;
+}
+.dayAuth .credentials .quiet {
+  margin: 0;
+}
+.dayAuth .credentials > div:last-child > small {
+  font-size: 12px;
+  display: block;
+  margin-top: 12px;
+}
+@media (min-aspect-ratio: 2/1) {
+  .skyMotion {
+    top: max(325px, 46svh);
+  }
+}
+@media (max-width: 1000px) {
+  #top .horiz {
+    padding-inline: 22px;
+  }
+  #top .brandrow {
+    gap: 16px;
+  }
+  #top .nav {
+    padding: 0 10px;
+  }
+  #top .searchPill {
+    min-width: 37px;
+    width: 37px;
+    background: none;
+    justify-content: center;
+    padding: 0;
+  }
+  #top .searchPill span,
+  #top kbd {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  body {
+    --top: 59px;
+  }
+  #top .horiz {
+    padding: 0 16px;
+  }
+  #top .brandrow {
+    gap: 8px;
+  }
+  #top .topActions {
+    gap: 4px;
+  }
+  #top .loginNav {
+    padding: 0 9px;
+    font-size: 14px;
+  }
+  #top .topActions > .pill {
+    padding: 0 15px;
+    font-size: 14px;
+    height: 34px;
+    min-height: 34px;
+  }
+  #top .logo b {
+    font-size: 23px;
+  }
+  #top .logo .mark {
+    width: 28px;
+  }
+  .firstSky {
+    min-height: 650px;
+    height: 102svh;
+    max-height: 1050px;
+  }
+  .skycopy {
+    padding-top: max(97px, 14svh);
+  }
+  .skycopy h1 {
+    font-size: clamp(33px, 9.4vw, 60px);
+  }
+  .skycopy p {
+    max-width: 22em;
+    text-wrap: balance;
+    margin: 16px auto 23px;
+    font-size: 15px;
+  }
+  .skycopy .row {
+    gap: 10px;
+  }
+  .launch .launchGo,
+  .skycopy .milk {
+    font-size: 15px;
+    padding: 0 20px;
+    min-height: 45px;
+  }
+  .skyMotion {
+    top: max(330px, 43svh);
+  }
+  .blueIsland {
+    width: min(58svh, 94vw);
+  }
+  .skyTrail {
+    display: none;
+  }
+  .glider {
+    right: 4%;
+    top: 3%;
+    width: 13vw;
+  }
+  .birdsg {
+    left: 6%;
+  }
+  .lowerCue {
+    display: none;
+  }
+  .frontHeading {
+    display: block;
+    margin-bottom: 16px;
+  }
+  .frontHeading h2,
+  .makeSample h2 {
+    font-size: 28px;
+  }
+  .doors,
+  .sampleIn,
+  .artistRows {
+    grid-template-columns: 1fr;
+  }
+  .doors {
+    gap: 32px;
+  }
+  .doorArt,
+  .directory .doorArt {
+    aspect-ratio: 1.55;
+  }
+  .sampleIn {
+    gap: 30px;
+  }
+  .sampleArt .ribbonArt {
+    padding: 18px;
+  }
+  .bottomBrand {
+    flex-wrap: wrap;
+  }
+  .bottomBrand .row {
+    font-size: 13px;
+  }
+  .dayAuth .credentials .wide {
+    margin-top: 16px;
+  }
+}

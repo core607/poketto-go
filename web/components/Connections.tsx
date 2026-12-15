@@ -1,0 +1,540 @@
+"use client";
+
+import Link from "next/link";
+import {
+  Check,
+  ChevronRight,
+  Copy,
+  Gamepad2,
+  KeyRound,
+  LockKeyhole,
+  Plus,
+  Sparkles,
+} from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { api, RequestError, useApp, useData } from "@/lib/client";
+import { Loading, Modal, stamp } from "./public/Shared";
+
+const scopes = {
+  read: ["读取我的笔记", "可查看私密笔记的标题和正文"],
+  write: ["新建和编辑笔记", "需先允许读取笔记，保存会写入私人版本"],
+  media: ["读取笔记图片", "需先允许读取笔记，可查看当前版本的原图和图片元数据"],
+  profile: ["起草个人主页", "提出主页和名片设计，由你审核并保存"],
+  steam: ["读取游戏库", "仅限当前连接的游戏、时长和成就"],
+  draft: ["起草游戏展柜", "需先允许读取游戏库"],
+  execute: ["隔离执行", "在离线沙箱内运行命令，其他数据权限仍需单独开启"],
+} as const;
+type Scope = keyof typeof scopes;
+type Grants = Record<Scope, boolean>;
+type Agent = Grants & {
+  revision: number;
+  id: string;
+  name: string;
+  expires: string;
+  stale: boolean;
+};
+type Settings = {
+  keys: Agent[];
+  origin: string;
+  link: string;
+  demo: boolean;
+  execution: boolean;
+};
+type Action = { type: "issue" } | { type: "update" | "revoke"; key: Agent };
+const scopeNames = Object.keys(scopes) as Scope[];
+const prompts = [
+  [
+    "/profile",
+    "查看主页草稿",
+    "起草个人主页",
+    "用海边小站的意象，帮我设计一份个人主页和分享名片，先留给我预览。",
+  ],
+  [
+    "/steam/create",
+    "查看展柜草稿",
+    "读取游戏库、起草游戏展柜",
+    "挑三款我最近玩过的游戏，帮我布置一个展柜，隐藏游玩时长。",
+  ],
+  [
+    "/mine",
+    "查看我的笔记",
+    "读取、新建和编辑笔记",
+    "把我最近三篇笔记里的小事整理成一篇周记，另存为一篇新笔记。",
+  ],
+];
+
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [result, setResult] = useState("");
+  useEffect(() => {
+    if (!result) return;
+    const timer = window.setTimeout(() => setResult(""), 2400);
+    return () => window.clearTimeout(timer);
+  }, [result]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setResult("已复制");
+    } catch {
+      setResult("请手动复制");
+    }
+  }
+  return (
+    <button type="button" className="quiet" aria-live="polite" onClick={copy}>
+      {result === "已复制" ? <Check size={16} /> : <Copy size={16} />}
+      {result || label}
+    </button>
+  );
+}
+
+function Endpoint({ origin }: { origin: string }) {
+  const url = origin + "/mcp";
+  return (
+    <div className="agent-endpoint">
+      <div className="agent-value">
+        <code>{url}</code>
+        <CopyButton text={url} label="复制地址" />
+      </div>
+      <small>
+        {origin.startsWith("https://")
+          ? "远程地址。请确认客户端可以通过 HTTPS 访问这个站点。"
+          : "本机地址。只能在运行 Poketto 的电脑上连接，云端客户端无法访问。"}
+      </small>
+    </div>
+  );
+}
+
+function Permissions({
+  agent,
+  settings,
+  onSave,
+  busy,
+}: {
+  agent?: Agent;
+  settings: Settings;
+  busy: boolean;
+  onSave: (name: string, grants: Grants) => void;
+}) {
+  const [name, setName] = useState(agent?.name ?? "");
+  const [grants, setGrants] = useState<Grants>(() => ({
+    read: !!agent?.read,
+    write: !!agent?.write,
+    media: !!agent?.media,
+    profile: !!agent?.profile,
+    execute: !!agent?.execute,
+    steam: !!agent?.steam,
+    draft: !!agent?.draft,
+  }));
+  function toggle(scope: Scope) {
+    const next = { ...grants, [scope]: !grants[scope] };
+    if (!next.read) next.write = next.media = false;
+    if (!next.steam) next.draft = false;
+    setGrants(next);
+  }
+  const valid =
+    !!name.trim() &&
+    Object.values(grants).some(Boolean) &&
+    (!grants.execute || settings.execution);
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (valid && !busy) onSave(name.trim(), grants);
+  }
+  return (
+    <form onSubmit={submit}>
+      {agent ? (
+        <div className="assistantMark">
+          <KeyRound size={26} />
+          <div>
+            <b>{name}</b>
+            <small>{stamp(agent.expires)} 到期</small>
+          </div>
+        </div>
+      ) : (
+        <label className="field">
+          钥匙名称
+          <input
+            required
+            maxLength={48}
+            autoComplete="off"
+            placeholder="例如，家里的电脑"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={busy}
+          />
+        </label>
+      )}
+      {agent?.stale && (
+        <p className="agent-warning">
+          原来的游戏库授权已失效。请确认当前连接，再决定是否重新授权。
+        </p>
+      )}
+      {scopeNames.map((scope) => {
+        const [label, hint] = scopes[scope];
+        const disabled =
+          ((scope === "write" || scope === "media") && !grants.read) ||
+          (scope === "draft" && !grants.steam) ||
+          (scope === "steam" && !settings.link) ||
+          (scope === "execute" && !settings.execution && !grants.execute);
+        return (
+          <button
+            type="button"
+            className="toggle"
+            role="switch"
+            key={scope}
+            aria-checked={grants[scope]}
+            aria-label={label}
+            aria-describedby={"grant-hint-" + scope}
+            disabled={busy || disabled}
+            onClick={() => toggle(scope)}
+          >
+            <span className="who">
+              <b>{label}</b>
+              <small id={"grant-hint-" + scope}>
+                {scope === "steam"
+                  ? !settings.link
+                    ? "需要先连接 Steam 或示例游戏库"
+                    : settings.demo
+                      ? "当前为示例游戏库"
+                      : hint
+                  : scope === "execute" && !settings.execution
+                    ? grants.execute
+                      ? "服务暂未启用，请先关闭此授权再保存"
+                      : "当前服务未启用隔离执行"
+                    : hint}
+              </small>
+            </span>
+            <span className="switch" />
+          </button>
+        );
+      })}
+      {!settings.link && (
+        <Link className="quiet" href="/steam">
+          先连接游戏库 <ChevronRight size={16} />
+        </Link>
+      )}
+      <p className="fine">
+        <LockKeyhole size={16} />
+        至少选择一项权限，只把钥匙交给信任的客户端。发布作品和开启名片分享都要由你确认。
+      </p>
+      <button className="pill accent wide" disabled={!valid || busy}>
+        {busy ? "提交中…" : agent ? "保存权限" : "创建钥匙"}
+      </button>
+    </form>
+  );
+}
+
+function AgentDialog({
+  settings,
+  action,
+  onClose,
+  reload,
+}: {
+  settings: Settings;
+  action: Action;
+  onClose: () => void;
+  reload: () => void;
+}) {
+  const { toast } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [secret, setSecret] = useState("");
+  const [error, setError] = useState("");
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const agent = action.type === "issue" ? undefined : action.key;
+  useEffect(() => {
+    function clear() {
+      setSecret("");
+      onClose();
+    }
+    window.addEventListener("pagehide", clear);
+    window.addEventListener("popstate", clear);
+    return () => {
+      window.removeEventListener("pagehide", clear);
+      window.removeEventListener("popstate", clear);
+    };
+  }, [onClose]);
+  async function change(name?: string, grants?: Grants) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<{ ok: true; secret?: string }>(
+        "/api/agents/" + action.type,
+        action.type === "revoke"
+          ? { id: action.key.id }
+          : {
+              name,
+              id: agent?.id,
+              revision: agent?.revision,
+              link: grants?.steam ? settings.link : "",
+              ...grants,
+            },
+      );
+      if (action.type === "issue" && result.secret) setSecret(result.secret);
+      else {
+        toast(
+          action.type === "update"
+            ? "权限已保存"
+            : action.type === "revoke"
+              ? "钥匙已撤销"
+              : "没有收到钥匙，请撤销后重新创建。",
+        );
+        onClose();
+      }
+      reload();
+    } catch (e) {
+      if (
+        !(e instanceof RequestError) ||
+        e.status >= 500 ||
+        e.status === 404 ||
+        e.status === 409
+      ) {
+        setUnconfirmed(true);
+        reload();
+      }
+      setError(
+        e instanceof RequestError
+          ? e.message
+          : "操作结果未确认，请关闭弹窗并检查钥匙列表后再试。",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (secret)
+    return (
+      <Modal
+        key="secret"
+        title="保存这把钥匙"
+        className="agent-modal"
+        onClose={onClose}
+      >
+        <p>
+          关闭后将无法再次查看这把钥匙。请在自己的 AI 客户端添加 Streamable HTTP
+          服务，把钥匙填入 Bearer 令牌栏。不要贴进对话。
+        </p>
+        <Endpoint origin={settings.origin} />
+        <div className="agent-value agent-secret">
+          <code tabIndex={0} aria-label="专属钥匙">
+            {secret}
+          </code>
+          <CopyButton text={secret} label="复制钥匙" />
+        </div>
+        <button className="pill wide accent" onClick={onClose}>
+          我已保存，隐藏钥匙
+        </button>
+      </Modal>
+    );
+  return (
+    <Modal
+      title={
+        action.type === "issue"
+          ? "创建专属钥匙"
+          : action.type === "update"
+            ? "管理 AI 权限"
+            : "撤销钥匙？"
+      }
+      className="agent-modal"
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      onKeyDown={(e) => {
+        if (busy && e.key === "Escape") e.preventDefault();
+      }}
+    >
+      {unconfirmed ? null : action.type === "revoke" ? (
+        <>
+          <p>
+            使用「{action.key.name}
+            」的客户端将无法再访问你的内容。其他钥匙不受影响，已经保存的笔记也会保留。
+          </p>
+          <button
+            className="pill soft wide agent-danger"
+            disabled={busy}
+            onClick={() => change()}
+          >
+            确认撤销
+          </button>
+          <button className="plain wide" disabled={busy} onClick={onClose}>
+            取消
+          </button>
+        </>
+      ) : (
+        <Permissions
+          agent={agent}
+          settings={settings}
+          busy={busy}
+          onSave={change}
+        />
+      )}
+      {error && (
+        <p role="alert" className="agent-warning">
+          {error}
+        </p>
+      )}
+      {unconfirmed && (
+        <button className="plain wide" onClick={onClose}>
+          返回钥匙列表
+        </button>
+      )}
+    </Modal>
+  );
+}
+
+function AccountConnections() {
+  const { data, error, reload } = useData<Settings>("/api/agents");
+  const [dialog, setDialog] = useState<{
+    settings: Settings;
+    action: Action;
+  } | null>(null);
+  return (
+    <>
+      {!data ? (
+        <Loading error={error} reload={reload} />
+      ) : (
+        <>
+          <h2 className="sectitle">我的 AI</h2>
+          <div className="connectionRow">
+            <Sparkles size={25} className="ic" />
+            <div>
+              <h3>个人助手</h3>
+              <small>每个客户端单独授权，钥匙有效期 90 天</small>
+            </div>
+            <button
+              className="pill accent"
+              onClick={() =>
+                setDialog({ action: { type: "issue" }, settings: data })
+              }
+            >
+              <Plus size={17} />
+              创建钥匙
+            </button>
+          </div>
+          {data.keys.map((key) => (
+            <article key={key.id} className="agent-key">
+              <div>
+                <h3>
+                  <KeyRound size={17} />
+                  {key.name}
+                </h3>
+                <small>{stamp(key.expires)} 到期</small>
+                <div className="scopeInfo">
+                  {scopeNames
+                    .filter((s) => key[s])
+                    .map((s) => (
+                      <span key={s} className="tag">
+                        <Check size={14} />
+                        {scopes[s][0]}
+                      </span>
+                    ))}
+                </div>
+                {key.stale && (
+                  <small className="agent-warning">原游戏库授权已失效</small>
+                )}
+              </div>
+              <div className="row">
+                <button
+                  className="quiet"
+                  aria-label={"管理权限 " + key.name}
+                  onClick={() =>
+                    setDialog({
+                      settings: data,
+                      action: { type: "update", key },
+                    })
+                  }
+                >
+                  管理权限
+                </button>
+                <button
+                  className="quiet agent-danger"
+                  aria-label={"撤销 " + key.name}
+                  onClick={() =>
+                    setDialog({
+                      settings: data,
+                      action: { type: "revoke", key },
+                    })
+                  }
+                >
+                  撤销
+                </button>
+              </div>
+            </article>
+          ))}
+          <h3 className="agent-address">MCP 服务地址</h3>
+          <Endpoint origin={data.origin} />
+          <h2 className="sectitle">外部账号</h2>
+          <div className="connectionRow">
+            <Gamepad2 size={25} className="ic" />
+            <div>
+              <h3>Steam</h3>
+              <small>
+                {data.link
+                  ? data.demo
+                    ? "已连接示例游戏库"
+                    : "已连接个人游戏库"
+                  : "查询时长、成就与最近游玩"}
+              </small>
+            </div>
+            <Link href="/steam" className="pill soft">
+              {data.link ? "管理游戏库" : "连接 Steam"}
+            </Link>
+          </div>
+          <p className="fine">
+            <LockKeyhole size={16} />
+            连接 Steam 后，还要单独允许 AI 读取游戏库。更换连接后需要重新授权。
+          </p>
+        </>
+      )}
+      {dialog && (
+        <AgentDialog
+          {...dialog}
+          reload={reload}
+          onClose={() => setDialog(null)}
+        />
+      )}
+    </>
+  );
+}
+
+export default function Connections() {
+  const { ready, user, login } = useApp();
+  return (
+    <section className="thin manageLinks agent-page">
+      <div className="between pageHeading">
+        <h1>连接管理</h1>
+        <Link href="/mine" className="quiet">
+          我的内容 <ChevronRight size={16} />
+        </Link>
+      </div>
+      <p>连接自己的 AI 和外部账号。你可以选择愿意提供的内容，随时收回权限。</p>
+      {!ready ? (
+        <p role="status">加载中…</p>
+      ) : user ? (
+        <AccountConnections key={user.username} />
+      ) : (
+        <button className="pill accent" onClick={() => login("/agents")}>
+          登录后管理连接
+        </button>
+      )}
+      <details className="aboutLinks">
+        <summary>如何在自己的 AI 里使用？</summary>
+        <p>
+          创建钥匙，勾选任务需要的权限。在支持 MCP 的客户端添加 Streamable HTTP
+          服务，填入这里的地址和专属钥匙。如果客户端要求填写请求头，使用
+          Authorization，值为 Bearer 加一个空格和钥匙。
+        </p>
+        <p>把下面的请求复制给你的 AI。它完成后，回到 Poketto 检查结果。</p>
+        {prompts.map(([href, label, permission, text]) => (
+          <div key={href} className="agent-example">
+            <small>需要{permission}权限</small>
+            <blockquote>{text}</blockquote>
+            <div className="between">
+              <CopyButton text={text} label="复制请求" />
+              <Link href={href} className="quiet">
+                {label} <ChevronRight size={15} />
+              </Link>
+            </div>
+          </div>
+        ))}
+      </details>
+    </section>
+  );
+}

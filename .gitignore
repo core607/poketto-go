@@ -10,3 +10,10 @@
 .DS_Store
 __pycache__/
 *.pyc
+/web/node_modules/
+/web/.next/
+/web/*.tsbuildinfo
+/web/test-results/
+/web/playwright-report/
+/web/next-env.d.ts
+/web/.taste-skill/

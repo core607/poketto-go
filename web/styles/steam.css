@@ -1,0 +1,226 @@
+.steam-space {
+  padding-top: 24px;
+}
+.steam-space .backline a,
+.steam-space .pill,
+.steam-space .tlink,
+.steam-buttons,
+.sync-steam,
+.achievement,
+.awards-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.steam-space .backline {
+  justify-content: space-between;
+}
+.steam-heading,
+.steam-buttons,
+.sync-steam {
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+.steam-space .pill {
+  justify-content: center;
+}
+.connect-steam .pan {
+  height: clamp(160px, 29vw, 248px);
+  border-radius: var(--radius);
+  margin: 14px 0 24px;
+}
+.connect-steam p,
+.shelf-editor > p {
+  margin-top: 12px;
+  font-size: 16px;
+}
+.steam-buttons {
+  margin: 24px 0;
+}
+.sync-steam {
+  margin: 9px 0 18px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.library-choice {
+  margin-bottom: 26px;
+}
+.library-choice .filters {
+  margin: 12px 0;
+}
+.library-choice .filters small {
+  margin-left: auto;
+}
+.library-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  align-items: center;
+  justify-content: stretch;
+  width: 100%;
+  gap: 15px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+.library-row.smallcheck {
+  grid-template-columns: 22px 76px minmax(0, 1fr) auto;
+  cursor: pointer;
+}
+.library-row:hover .library-title b,
+.library-row:has(input:checked) .library-title b {
+  color: var(--blue);
+}
+.library-row:last-of-type {
+  border-bottom: 1px solid var(--line);
+}
+.library-row .pic {
+  width: 100%;
+  aspect-ratio: 1.35;
+  border-radius: 11px;
+}
+.library-title {
+  min-width: 0;
+}
+.library-title b {
+  display: block;
+  font-size: 16px;
+  font-weight: 660;
+  overflow-wrap: anywhere;
+}
+.library-title small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 18px;
+  margin-top: 5px;
+  line-height: 1.5;
+}
+.library-title small span,
+.awards-link,
+.achievement small {
+  white-space: nowrap;
+}
+.awards-link {
+  color: var(--blue);
+  font-size: 14px;
+}
+.achievement {
+  width: 100%;
+  border-top: 1px solid var(--line);
+  padding: 13px 0;
+}
+.achievement small {
+  margin-left: auto;
+}
+.shelf-editor fieldset {
+  border: 0;
+  padding: 0;
+  min-inline-size: 0;
+  margin: 25px 0 0;
+}
+.steam-space .editActions {
+  bottom: var(--bottom);
+  gap: 10px;
+}
+.steam-space .editActions small {
+  margin-right: auto;
+}
+.steam-space .banner {
+  display: block;
+}
+.steam-space .miniReviews summary {
+  min-height: 46px;
+}
+.steam-preview .entryGame h2:hover {
+  text-decoration: none;
+}
+@media (max-width: 760px) {
+  .steam-space {
+    padding-top: 14px;
+  }
+  .steam-space .backline {
+    margin: 0 0 14px;
+    display: flex;
+  }
+  .steam-space .backline .quiet {
+    display: inline-flex;
+  }
+  .steam-space h1 {
+    font-size: 26px;
+  }
+  .steam-space .editActions {
+    flex-wrap: wrap;
+  }
+  .steam-space .editActions .pill {
+    min-height: 44px;
+    padding-inline: 13px;
+  }
+  .library-row {
+    grid-template-columns: 61px minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+  .library-row.smallcheck {
+    grid-template-columns: 22px 61px minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+  .library-title b {
+    font-size: 15px;
+  }
+  .library-title small {
+    font-size: 12px;
+  }
+  .awards-link {
+    font-size: 13px;
+    gap: 3px;
+  }
+  .awards-link svg:first-child {
+    display: none;
+  }
+  .steam-heading .pill {
+    padding: 0 14px;
+  }
+}
+@media (max-width: 520px) {
+  .library-row {
+    grid-template-columns: 61px minmax(0, 1fr);
+    gap: 6px 12px;
+  }
+  .library-row .pic {
+    grid-row: span 2;
+    align-self: start;
+    aspect-ratio: 1;
+  }
+  .library-row.smallcheck .pic {
+    grid-row: span 1;
+    align-self: center;
+  }
+  .awards-link {
+    grid-column: 2;
+  }
+  .steam-space .filters .chip {
+    padding-inline: 8px;
+  }
+  .library-choice .filters small {
+    display: none;
+  }
+  .steam-space .pub-pager .pill {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+}
+@media (max-width: 385px) {
+  .library-row.smallcheck {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+  }
+  .library-row.smallcheck .pic {
+    display: none;
+  }
+  .steam-space .editActions {
+    gap: 6px;
+  }
+  .steam-space .editActions small {
+    font-size: 12px;
+  }
+  .steam-space .editActions .pill {
+    padding-inline: 9px;
+  }
+}
