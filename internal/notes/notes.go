@@ -179,31 +179,55 @@ func ValidateDraft(note Note, message string) error {
 }
 
 func (s *Store) Save(ctx context.Context, accountID string, note Note, message string) (Note, error) {
-	if err := ValidateDraft(note, message); err != nil {
+	saved, err := s.SaveBatch(ctx, accountID, []Note{note}, message, nil)
+	if err != nil {
 		return Note{}, err
 	}
-	creating := note.ID == ""
-	note.Title = strings.TrimSpace(note.Title)
+	return saved[0], nil
+}
+
+// SaveBatch commits all selected revisions together or leaves the branch
+// untouched. A caller may supply an authorization check to repeat immediately
+// before each reference update, including retries after an unrelated edit.
+func (s *Store) SaveBatch(ctx context.Context, accountID string, drafts []Note, message string, authorize func() error) ([]Note, error) {
+	if len(drafts) == 0 || len(drafts) > 16 {
+		return nil, ErrInvalid
+	}
+	batch := make([]Note, len(drafts))
+	ids := make(map[string]bool, len(drafts))
+	for i, n := range drafts {
+		if err := ValidateDraft(n, message); err != nil {
+			return nil, err
+		}
+		n.Title = strings.TrimSpace(n.Title)
+		if n.ID == "" {
+			var id [idLength / 2]byte
+			rand.Read(id[:])
+			n.ID = hex.EncodeToString(id[:])
+		}
+		if ids[n.ID] {
+			return nil, ErrInvalid
+		}
+		ids[n.ID] = true
+		batch[i] = n
+	}
 	message = strings.TrimSpace(message)
 	if message == "" {
 		message = "修改笔记"
-		if creating {
+		if len(batch) > 1 {
+			message = "批量保存笔记"
+		} else if drafts[0].ID == "" {
 			message = "新建笔记"
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return Note{}, err
+		return nil, err
 	}
 	home, err := s.existingHome(accountID)
 	if err != nil {
-		return Note{}, err
+		return nil, err
 	}
-	if creating {
-		var id [idLength / 2]byte
-		rand.Read(id[:])
-		note.ID = hex.EncodeToString(id[:])
-	}
-	return s.write(ctx, home, note, message)
+	return s.write(ctx, home, batch, message, authorize)
 }
 
 func (s *Store) History(ctx context.Context, accountID, id string) ([]Version, error) {
@@ -237,7 +261,11 @@ func (s *Store) Restore(ctx context.Context, accountID, id, revision, expected s
 		return Note{}, err
 	}
 	note.Revision = expected
-	return s.write(ctx, home, note, "恢复历史版本\n\nRestored from "+revision)
+	saved, err := s.write(ctx, home, []Note{note}, "恢复历史版本\n\nRestored from "+revision, nil)
+	if err != nil {
+		return Note{}, err
+	}
+	return saved[0], nil
 }
 
 func (s *Store) home(accountID string) (string, error) {
@@ -273,76 +301,90 @@ func (s *Store) snapshot(ctx context.Context, accountID string) (string, string,
 	return home, head, err
 }
 
-func (s *Store) write(ctx context.Context, home string, note Note, message string) (Note, error) {
-	content, err := encodeNote(note)
-	if err != nil {
-		return Note{}, err
-	}
-	var blob string
+func (s *Store) write(ctx context.Context, home string, batch []Note, message string, authorize func() error) ([]Note, error) {
+	blobs := make(map[string]string, len(batch))
 	for {
 		head, err := s.head(ctx, home)
 		if err != nil {
-			return Note{}, err
+			return nil, err
 		}
 		tree, err := s.tree(ctx, home, head)
 		if err != nil {
-			return Note{}, err
+			return nil, err
 		}
-		_, exists := tree[note.ID]
-		if note.Revision == "" {
-			if exists {
-				return Note{}, ErrConflict
-			}
-		} else {
-			if !exists {
-				return Note{}, ErrNotFound
-			}
-			current, err := s.findVersion(ctx, home, head, note.ID, "")
-			if err != nil {
-				return Note{}, err
-			}
-			if current.Revision != note.Revision {
-				return Note{}, ErrConflict
-			}
-		}
-		if blob == "" {
-			blob, err = s.hashBlob(ctx, home, content)
-			if err != nil {
-				return Note{}, err
+		for _, n := range batch {
+			_, exists := tree[n.ID]
+			switch {
+			case !exists && n.Revision != "":
+				return nil, ErrNotFound
+			case exists && n.Revision == "":
+				return nil, ErrConflict
+			case exists:
+				current, err := s.findVersion(ctx, home, head, n.ID, "")
+				if err != nil {
+					return nil, err
+				}
+				if current.Revision != n.Revision {
+					return nil, ErrConflict
+				}
 			}
 		}
-		tree[note.ID] = blob
+		for _, n := range batch {
+			if blobs[n.ID] == "" {
+				content, err := encodeNote(n)
+				if err != nil {
+					return nil, err
+				}
+				blob, err := s.hashBlob(ctx, home, content)
+				if err != nil {
+					return nil, err
+				}
+				blobs[n.ID] = blob
+			}
+			tree[n.ID] = blobs[n.ID]
+		}
 		commit, err := s.commit(ctx, home, head, tree, message)
 		if err != nil {
-			return Note{}, err
+			return nil, err
 		}
-		version, err := s.findVersion(ctx, home, commit, note.ID, "")
+		// Every input changes its path, including a restore of identical data.
+		version, err := s.findVersion(ctx, home, commit, batch[0].ID, "")
 		if err != nil {
-			return Note{}, err
+			return nil, err
+		}
+		if version.Revision != commit {
+			return nil, ErrConflict
+		}
+		if authorize != nil {
+			if err := authorize(); err != nil {
+				return nil, err
+			}
 		}
 		if err := ctx.Err(); err != nil {
-			return Note{}, err
+			return nil, err
 		}
 		// Let Git release its reference lock and report the outcome once publication starts.
 		publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		err = s.publish(publishCtx, home, head, commit)
 		cancel()
 		if err == nil {
-			note.Revision = version.Revision
-			note.UpdatedAt = version.UpdatedAt
-			if note.Attachments == nil {
-				note.Attachments = []string{}
+			for i := range batch {
+				batch[i].Revision = commit
+				batch[i].UpdatedAt = version.UpdatedAt
+				if batch[i].Attachments == nil {
+					batch[i].Attachments = []string{}
+				}
 			}
-			return note, nil
+			return batch, nil
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
-			return Note{}, err
+			return nil, err
 		}
 		latest, readErr := s.head(ctx, home)
 		if readErr != nil || latest == head {
-			return Note{}, err
+			return nil, err
 		}
-		// A different note may have advanced the branch without changing this revision.
+		// An unrelated edit may have advanced the branch. Recheck every path.
 	}
 }
 
