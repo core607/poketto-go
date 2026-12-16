@@ -33,7 +33,11 @@ func Registry(extra ...sb.Tool) (*sb.Registry, error) {
 	n := sb.Arg{Name: "limit", Kind: "int", Default: 10, Description: "Return up to 50 results"}
 	commands := []sb.Tool{
 		sb.Guest(sb.Command{Name: "status", Description: "Show offline workspace inputs and lifetime"}, guestBinary, status),
-		sb.Guest(sb.Command{Name: "notes", Description: "List loaded Markdown paths and index entries", Args: []sb.Arg{n, {Name: "offset", Kind: "int", Default: 0}}}, guestBinary, notes),
+		sb.Guest(sb.Command{
+			Name:        "notes",
+			Description: "List loaded Markdown paths and page through index.json. Use next_index_offset as the offset for a new repo_exec note_index request.",
+			Args:        []sb.Arg{n, {Name: "offset", Kind: "int", Default: 0, Description: "Zero-based position within this index.json"}},
+		}, guestBinary, notes),
 		sb.Guest(sb.Command{Name: "games", Description: "Rank the selected Steam snapshot by known playtime", Args: []sb.Arg{n}}, guestBinary, games),
 	}
 	return sb.New(append(commands, extra...)...)
@@ -66,6 +70,9 @@ func read(name string, target any) error {
 }
 
 func notes(_ context.Context, p page) ([]byte, error) {
+	if p.Offset < 0 || p.Limit < 1 {
+		return nil, errors.New("use a nonnegative offset and a positive limit")
+	}
 	loaded, _ := filepath.Glob("notes/*.md")
 	loaded = slices.DeleteFunc(loaded, func(s string) bool { return strings.EqualFold(filepath.Base(s), "AGENTS.md") })
 	out := map[string]any{"loaded": loaded}
@@ -78,9 +85,14 @@ func notes(_ context.Context, p page) ([]byte, error) {
 		if err := read("index.json", &index); err != nil {
 			return nil, err
 		}
-		start := max(0, min(len(index.Notes), p.Offset))
-		end := min(len(index.Notes), start+max(0, min(p.Limit, 50)))
-		out["notes"], out["total"], out["offset"], out["more"] = index.Notes[start:end], index.Total, index.Offset+start, index.More || end < len(index.Notes)
+		start := min(len(index.Notes), p.Offset)
+		end := min(len(index.Notes), start+min(p.Limit, 50))
+		out["notes"], out["total"] = index.Notes[start:end], len(index.Notes)
+		out["offset"], out["more"] = start, end < len(index.Notes)
+		out["index_offset"], out["index_total"] = index.Offset, index.Total
+		if end == len(index.Notes) && index.More {
+			out["next_index_offset"] = index.Offset + end
+		}
 	} else {
 		out["hint"] = "Request note_index on entry for the current index."
 	}

@@ -263,6 +263,14 @@ func TestNativeAgentExecution(t *testing.T) {
 	index := invoke(t, client, "repo_exec", args{"note_index": true, "command": command}, false)
 	includes(t, index, items.Notes[0].ID, "Private report")
 	excludes(t, index, "private work")
+	filter := invoke(t, client, "repo_exec", args{"note_index": true, "note_query": "missing-title", "command": "cat index.json"}, false)
+	excludes(t, filter, "Private report")
+	detail := invoke(t, client, "repo_exec", args{"note_ids": []string{items.Notes[0].ID}, "command": "cat notes/metadata.json"}, false)
+	includes(t, detail, "credit", "format", "Private report", items.Notes[0].ID)
+	page := invoke(t, client, "repo_exec", args{"steam": true, "steam_offset": 7, "achievements": 4000000001, "achievement_offset": 1, "command": "cat connections/steam/*.json"}, false)
+	includes(t, page, "发现一条新路线")
+	excludes(t, page, "初次出发")
+	invoke(t, client, "repo_exec", args{"steam": true, "steam_offset": 9, "command": "true"}, true)
 	result = invoke(t, client, "repo_exec", args{"command": "test ! -e connections/steam/library.json && test ! -e scratch.md && cat notes/*.md", "note_ids": []string{items.Notes[0].ID}}, false)
 	includes(t, result, "private work")
 	invoke(t, client, "repo_exec", args{"command": "echo bad > out.md; exit 2", "save": args{"file": "out.md", "title": "Failure"}}, true)
@@ -309,6 +317,10 @@ func TestNativeAgentExecution(t *testing.T) {
 		includes(t, invoke(t, client, "repo_exec", update, false), "Summer", `"published":false`)
 		update["command"] = "echo '" + `{"display_name":"not published","publish":true}` + "' > p.json"
 		invoke(t, client, "repo_exec", update, true)
+		for _, json := range []string{`{}`, `null`, `{"bio":"Missing fields"}`} {
+			update["command"] = "echo '" + json + "' > p.json"
+			invoke(t, client, "repo_exec", update, true)
+		}
 		invoke(t, client, "repo_exec", args{"copy": copy.Copy, "discard": true}, false)
 	})
 	t.Run("resume a private copy", func(t *testing.T) {

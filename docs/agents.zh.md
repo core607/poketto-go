@@ -68,4 +68,10 @@
 
 进入副本时的索引不会自动更新。只发送 `{"copy":"编号"}`，就能列出已载入或保存过的路径，对照 `base_revision` 和当前私人版本。这一步不会执行命令。遇到冲突时，用 `note_ids` 另读最新正文，省略 `copy`。回到原副本合并内容，再用 `save.file`、`save.id`、`save.title` 和刚读到的 `save.revision` 保存。如果又有人修改过，就重新核对。想另存一篇时换个文件名。
 
-用 `sb notes` 查看已载入的正文路径。`notes/*.md` 还会选中目录说明。`sb games` 只对时长已知的游戏排名，完整列表见 `connections/steam/library.json`。
+用 `sb notes` 查看已载入的正文路径。`notes/*.md` 还会选中目录说明。`sb games` 只对时长已知的游戏排名，请先核对 `connections/steam/library.json` 的总数。
+
+### 分页查看输入
+
+用 `note_index` 配合 `note_query` 搜索笔记标题。`sb notes --offset` 只在当前索引内翻页。拿到 `next_index_offset` 后，把它作为 `repo_exec` 的 `offset`，另发一次性命令或新建副本。已载入笔记的标题、署名、格式和具体版本都在 `notes/metadata.json`。
+
+Steam 默认返回完整快照。单个文件超过 2 MiB 时，用 `steam_offset` 分页读取游戏，用 `achievement_offset` 分页读取成就。从 0 开始，每次加 1,000。检查各文件的 `total` 和 `offset`，单页排名只对本页有效。合并游戏库多页数据前核对 `updated` 是否相同。读取成就可能重新访问 Steam 并触发限流。

@@ -68,4 +68,10 @@ A staged response is provisional. Wait for the MCP `saved` receipt. A stale edit
 
 The entry index is a snapshot. Send only `{"copy":"ID"}` to see tracked paths and compare each `base_revision` with the current private revision. This does not run a command. Read a conflicting note in a separate call with `note_ids` and no `copy`. Merge locally in the original copy, then supply `save.file`, `save.id`, `save.title` and the revision you just read as `save.revision`. Review again if the revision has changed. Use a different path to create a separate note.
 
-Use `sb notes` for the loaded note paths. A Markdown glob also includes the directory guide. `sb games` ranks games with known playtime. Read `connections/steam/library.json` for the complete list.
+Use `sb notes` for the loaded note paths. A Markdown glob also includes the directory guide. `sb games` ranks games with known playtime. Check the snapshot size in `connections/steam/library.json` before ranking a collection.
+
+### Page through inputs
+
+Use `note_query` with `note_index` for a title search. `sb notes --offset` pages through the loaded index. Use `next_index_offset` as `repo_exec.offset` in another disposable call or new copy. See `notes/metadata.json` for the exact titles, credits, formats and revisions of the loaded bodies.
+
+Steam inputs default to the full snapshot. If an input exceeds 2 MiB, pass `steam_offset` for games or `achievement_offset` for achievements, starting at zero in steps of 1,000. Read `total` and `offset` in each file. A ranking on one page covers that page only. Check that `updated` still matches before combining library pages. Requests for achievements can make a new provider call and may be rate limited.
