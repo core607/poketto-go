@@ -16,7 +16,7 @@ mkdir release
 tar -xzf poketto-linux-amd64.tar.gz -C release
 ```
 
-[发布包](../scripts/package-web.sh)包含 `poketto` 和独立运行的 `web/`，已带上公共资源和 `.next/static`。主机需要安装 Node.js 24.19.0 和 Git。另行保留同一提交的已审核源码，以便使用备份工具。[发布包检查脚本](../scripts/test-web-release.sh)使用一次性数据库，请勿在运行中的试点实例上执行。
+[发布包](../scripts/package-web.sh)包含 `poketto`、`poketto-tools` 和独立运行的 `web/`，已带上公共资源和 `.next/static`。主机需要安装 Node.js 24.19.0 和 Git。另行保留同一提交的已审核源码，以便使用备份工具。[发布包检查脚本](../scripts/test-web-release.sh)使用一次性数据库，请勿在运行中的试点实例上执行。
 
 ## 应用与存储
 
@@ -35,7 +35,6 @@ tar -xzf poketto-linux-amd64.tar.gz -C release
 | `POKETTO_STEAM_API_KEY` | 可选的服务端 Steam 密钥。留空时仍可使用演示，真实 Steam 连接不可用。 |
 | `POKETTO_COPY_STORAGE` | 仅在独立的 Sandcrab 实例启用原生存储后设为 `on`。每卷允许 64 MiB 和 4096 个文件系统节点。恢复备份时使用独立的空临时存储。清理程序在启动时及之后每分钟检查未完成的删除。 |
 | `POKETTO_SANDCRAB_SOCKET` 和 `POKETTO_SANDCRAB_PROFILE` | 可选的 Unix 套接字绝对路径与配置名称。启用代理执行须同时设置。 |
-| `POKETTO_SB_PATH` | 可选的 Sandcrab 工具箱路径。按下文校验文件。 |
 
 ### 注册与准入
 
@@ -101,9 +100,9 @@ server {
 
 ## 可选的离线执行
 
-在使用 systemd 和 cgroup v2 的 Linux 主机上运行官方 Sandcrab `v0.4.0`。使用专用配置，将 Unix 套接字限制给 Poketto 服务身份。来宾命令以非特权用户运行，只以只读方式挂载所需运行环境和工具。来宾挂载范围须排除应用数据、套接字、数据库访问和密钥。设置 `network = "none"` 和 `host_calls = false`。限制 CPU、内存、进程数、临时磁盘、传输量、输出和执行时间。适配器在每次准入时核对发布版本、会话及文件能力和离线配置。 [适配器检查](../internal/sandbox/protocol.go)及[已测试配置](../scripts/test-sandcrab-release.sh)
+在使用 systemd 和 cgroup v2 的 Linux 主机上运行官方 Sandcrab `v0.5.0`。使用专用配置，将 Unix 套接字限制给 Poketto 服务身份。来宾命令以非特权用户运行，只以只读方式挂载所需运行环境和工具。来宾挂载范围须排除应用数据、套接字、数据库访问和密钥。设置 `network = "none"` 和 `host_calls = false`。限制 CPU、内存、进程数、临时磁盘、传输量、输出和执行时间。适配器在每次准入时核对发布版本、会话及文件能力和离线配置。 [适配器检查](../internal/sandbox/protocol.go)及[已测试配置](../scripts/test-sandcrab-release.sh)
 
-可选工具箱使用官方 `core607/sandcrab` 提交 `5bd0aa9e76a224197451bdc16d679b961916e9c7` 中的 `toolbox/sb.py`。核对 SHA-256 `d6c5956395d5e7d130baec0ac360236f011c4308171970a2165d5e937e0365c1`，只授予应用读取权限，再通过 `POKETTO_SB_PATH` 指向它。应用启动时会再次校验文件。启用执行前，使用官方归档及校验和在一次性 x86-64 Linux 主机上运行固定版本的发布测试。仅向受信代理开放执行权限，并且只提供选定的输入。 [发布包和工具箱的固定版本](../.github/workflows/sandcrab.yml)
+将发布包的 `poketto-tools` 作为可执行文件安装到隔离环境配置指定的只读工具目录。Sandcrab 提供原生 `sb`，部署时确保配套的 `sandcrab-native`、`sandcrab-agent`、`sb` 和 `bwrap` 与服务程序在同一目录。安装后校验发布包并运行[真实代理命令](../.github/workflows/sandcrab.yml)。
 
 ## 备份与恢复
 

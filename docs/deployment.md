@@ -16,7 +16,7 @@ mkdir release
 tar -xzf poketto-linux-amd64.tar.gz -C release
 ```
 
-The [package](../scripts/package-web.sh) includes `poketto` and the standalone `web/` runtime with public assets and `.next/static`. Install Node.js 24.19.0 and Git on the host. Keep the matching reviewed source checkout for backup tools. The [release check](../scripts/test-web-release.sh) uses a disposable database and is unsuitable for a live pilot.
+The [package](../scripts/package-web.sh) includes `poketto`, `poketto-tools` and the standalone `web/` runtime with public assets and `.next/static`. Install Node.js 24.19.0 and Git on the host. Keep the matching reviewed source checkout for backup tools. The [release check](../scripts/test-web-release.sh) uses a disposable database and is unsuitable for a live pilot.
 
 ## Application and storage
 
@@ -35,7 +35,6 @@ Create a dedicated PostgreSQL 17 database with no unrelated objects. Give the ap
 | `POKETTO_STEAM_API_KEY` | Optional server-side Steam key. An unset key leaves the demo available and real Steam linking unavailable. |
 | `POKETTO_COPY_STORAGE` | Set to `on` only with native storage enabled and a dedicated Sandcrab installation. Allow 64 MiB and 4096 inodes per volume. Use a separate empty scratch store on restore. The collector retries interrupted deletions at startup and every minute. |
 | `POKETTO_SANDCRAB_SOCKET` and `POKETTO_SANDCRAB_PROFILE` | Optional absolute Unix socket path and profile name. Set both to enable agent execution. |
-| `POKETTO_SB_PATH` | Optional path to the verified Sandcrab toolbox file described below. |
 
 ### Registration and admission
 
@@ -101,9 +100,9 @@ The limits in this example apply to each direct client IP. If another trusted pr
 
 ## Optional offline execution
 
-Use the official Sandcrab `v0.4.0` release on a Linux host with systemd and cgroup v2. Use a dedicated profile and restrict its Unix socket to the Poketto service identity. Run guest commands as an unprivileged user. Mount only the read-only guest runtime and required tools. Keep application data, sockets, database access, and secrets outside guest mounts. Configure `network = "none"` and `host_calls = false`. Keep finite CPU, memory, process, temporary disk, transfer, output, and time limits. The adapter checks the release, session and file capabilities, and offline profile at admission. [Adapter checks](../internal/sandbox/protocol.go) and [tested profile](../scripts/test-sandcrab-release.sh)
+Use the official Sandcrab `v0.5.0` release on a Linux host with systemd and cgroup v2. Use a dedicated profile and restrict its Unix socket to the Poketto service identity. Run guest commands as an unprivileged user. Mount only the read-only guest runtime and required tools. Keep application data, sockets, database access, and secrets outside guest mounts. Configure `network = "none"` and `host_calls = false`. Keep finite CPU, memory, process, temporary disk, transfer, output, and time limits. The adapter checks the release, session and file capabilities, and offline profile at admission. [Adapter checks](../internal/sandbox/protocol.go) and [tested profile](../scripts/test-sandcrab-release.sh)
 
-For the optional toolbox, use `toolbox/sb.py` from the official `core607/sandcrab` commit `5bd0aa9e76a224197451bdc16d679b961916e9c7`. Verify SHA-256 `d6c5956395d5e7d130baec0ac360236f011c4308171970a2165d5e937e0365c1` and give the application a read-only copy at `POKETTO_SB_PATH`. The application checks the file again at startup. Run the pinned release test with the official archive and checksum on a disposable x86-64 Linux host before enabling execution. Keep execution grants limited to trusted agents and selected inputs. [Release and toolbox pins](../.github/workflows/sandcrab.yml)
+The archive includes `poketto-tools`. Install it as an executable in the profile's read-only tools directory before opening the pilot. Only the guest needs that executable. Sandcrab supplies the native `sb` binary. Keep the matching `sandcrab-native`, `sandcrab-agent`, `sb` and `bwrap` binaries alongside the service. Verify the pinned archive and a real [agent command](../.github/workflows/sandcrab.yml) after installation.
 
 ## Backup and restore
 

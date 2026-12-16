@@ -39,6 +39,7 @@ jobs:
         run: |
           test "$(go env GOOS GOARCH | paste -sd /)" = linux/amd64
           CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/poketto" ./cmd/poketto
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/poketto-tools" ./cmd/poketto-tools
       - name: Check and build standalone Next.js
         working-directory: web
         run: |

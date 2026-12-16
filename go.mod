@@ -3,6 +3,7 @@ module github.com/core607/poketto-go
 go 1.27.0
 
 require (
+	github.com/core607/sandcrab/sdk/go v0.5.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	golang.org/x/crypto v0.61.0

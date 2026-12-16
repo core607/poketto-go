@@ -65,6 +65,7 @@ class WebRelease(unittest.TestCase):
         binary = self.root / "poketto"
         binary.write_text("#!/bin/sh\nexit 0\n", encoding="ascii")
         binary.chmod(0o755)
+        shutil.copyfile(binary, self.root / "poketto-tools")
 
     def package(self):
         bash = "bash"
@@ -83,10 +84,11 @@ class WebRelease(unittest.TestCase):
         self.assertEqual((dist / (ARCHIVE + ".sha256")).read_text().strip(), digest + " *" + ARCHIVE)
         with tarfile.open(dist / ARCHIVE) as archive:
             self.assertEqual({f.name for f in archive if f.isfile()}, {
-                "poketto", "web/server.js", "web/package.json", "web/node_modules/next/package.json",
+                "poketto", "poketto-tools", "web/server.js", "web/package.json", "web/node_modules/next/package.json",
                 "web/.next/BUILD_ID", "web/.next/static/chunk.js", "web/public/art/frame.jpg",
             })
             self.assertTrue(archive.getmember("poketto").mode & 0o111)
+            self.assertTrue(archive.getmember("poketto-tools").mode & 0o111)
 
     def test_reject_sensitive_traced_files(self):
         (self.standalone / ".next/.env.production").write_text("fixture")
