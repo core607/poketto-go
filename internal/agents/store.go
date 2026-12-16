@@ -22,9 +22,9 @@ var ErrConflict = errors.New("agent permissions changed")
 type Store struct{ db *pgxpool.Pool }
 
 type Permissions struct {
-	Read, Write, Execute, Profile, Media bool
-	SteamID                              string // Local immutable connection ID, never a provider account ID.
-	Draft                                bool
+	Read, Write, Execute, Profile, Media, Retain bool
+	SteamID                                      string // Local immutable connection ID, never a provider account ID.
+	Draft                                        bool
 }
 
 type Key struct {
@@ -45,7 +45,8 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Store, error) {
  );
  ALTER TABLE poketto_agent_keys ADD COLUMN IF NOT EXISTS read_images boolean NOT NULL DEFAULT false CHECK (NOT read_images OR read_notes);
  ALTER TABLE poketto_agent_keys ADD COLUMN IF NOT EXISTS revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0);
- CREATE INDEX IF NOT EXISTS poketto_keys_owner ON poketto_agent_keys(owner,expires_at)`)
+ ALTER TABLE poketto_agent_keys ADD COLUMN IF NOT EXISTS retain boolean NOT NULL DEFAULT false CHECK (NOT retain OR execute);
+ CREATE INDEX IF NOT EXISTS poketto_keys_owner ON poketto_agent_keys(owner,expires_at);`+copySchema)
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +60,7 @@ func randomID(n int) string {
 }
 
 func (p Permissions) valid() bool {
-	return (!(p.Write || p.Media) || p.Read) && (!p.Draft || p.SteamID != "") && (p.Read || p.Execute || p.Profile || p.SteamID != "")
+	return (!p.Retain || p.Execute) && (!(p.Write || p.Media) || p.Read) && (!p.Draft || p.SteamID != "") && (p.Read || p.Execute || p.Profile || p.SteamID != "")
 }
 
 // Issue returns the secret exactly once. Browser sessions are never agent keys.
@@ -71,20 +72,20 @@ func (s *Store) Issue(ctx context.Context, owner, name string, p Permissions) (s
 	token := "pkt_" + randomID(32)
 	digest := sha256.Sum256([]byte(token))
 	_, err := s.db.Exec(ctx, `INSERT INTO poketto_agent_keys
- (id,owner,name,token_hash,read_notes,write_notes,execute,steam_link,draft,profile,read_images)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, randomID(16), owner, name, digest[:], p.Read, p.Write, p.Execute, p.SteamID, p.Draft, p.Profile, p.Media)
+ (id,owner,name,token_hash,read_notes,write_notes,execute,steam_link,draft,profile,read_images,retain)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, randomID(16), owner, name, digest[:], p.Read, p.Write, p.Execute, p.SteamID, p.Draft, p.Profile, p.Media, p.Retain)
 	if err != nil {
 		return "", err
 	}
 	return token, nil
 }
 
-const projection = `SELECT id,owner,name,expires_at,read_notes,write_notes,execute,steam_link,draft,profile,read_images,revision
+const projection = `SELECT id,owner,name,expires_at,read_notes,write_notes,execute,steam_link,draft,profile,read_images,retain,revision
  FROM poketto_agent_keys WHERE expires_at > statement_timestamp() AND `
 
 func scan(row pgx.Row) (Key, error) {
 	var k Key
-	err := row.Scan(&k.ID, &k.Owner, &k.Name, &k.Expires, &k.Read, &k.Write, &k.Execute, &k.SteamID, &k.Draft, &k.Profile, &k.Media, &k.Revision)
+	err := row.Scan(&k.ID, &k.Owner, &k.Name, &k.Expires, &k.Read, &k.Write, &k.Execute, &k.SteamID, &k.Draft, &k.Profile, &k.Media, &k.Retain, &k.Revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Key{}, ErrDenied
 	}
@@ -130,8 +131,8 @@ func (s *Store) Update(ctx context.Context, owner, id string, expected int64, p 
 	if !p.valid() {
 		return ErrInvalid
 	}
-	tag, err := s.db.Exec(ctx, `UPDATE poketto_agent_keys SET read_notes=$3,write_notes=$4,execute=$5,steam_link=$6,draft=$7,profile=$8,read_images=$9,revision=revision+1
- WHERE owner=$1 AND id=$2 AND revision=$10 AND expires_at > statement_timestamp()`, owner, id, p.Read, p.Write, p.Execute, p.SteamID, p.Draft, p.Profile, p.Media, expected)
+	tag, err := s.db.Exec(ctx, `UPDATE poketto_agent_keys SET read_notes=$3,write_notes=$4,execute=$5,steam_link=$6,draft=$7,profile=$8,read_images=$9,retain=$11,revision=revision+1
+ WHERE owner=$1 AND id=$2 AND revision=$10 AND expires_at > statement_timestamp()`, owner, id, p.Read, p.Write, p.Execute, p.SteamID, p.Draft, p.Profile, p.Media, expected, p.Retain)
 	if err != nil {
 		return err
 	}
