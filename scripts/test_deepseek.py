@@ -125,6 +125,22 @@ class ReportTests(unittest.TestCase):
 
     @patch("deepseek_review.complete")
     @patch("deepseek_review.fetch")
+    def test_agent_can_correct_a_read_without_receiving_out_of_scope_data(self, fetch, model):
+        fetch.side_effect = [pull(), PATCHES, TREE, pull(), pull()]
+        model.side_effect = [read(end=201), read(start=20, end=25), read("head", "../other"),
+                             read(start=2, end=3), {"content": "Done"}]
+        report = review.review("12", None)
+        messages, _ = model.call_args.args
+        results = [m["content"] for m in messages if m["role"] == "tool"]
+        self.assertIn("at most 200", results[0])
+        self.assertIn("Outside file", results[1])
+        self.assertIn("index", results[2])
+        self.assertNotIn("../other", report)
+        self.assertIn("Unread: internal/x.go (1 lines)", report)
+        self.assertEqual(fetch.call_count, 5)
+
+    @patch("deepseek_review.complete")
+    @patch("deepseek_review.fetch")
     def test_long_review_ends_on_final_reply_and_rechecks_revision(self, fetch, model):
         for head in ("a", "c"):
             fetch.side_effect = [pull(), PATCHES, TREE, pull(), pull(head=head)]
