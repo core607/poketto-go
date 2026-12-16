@@ -1,4 +1,4 @@
-"""A two-call agent trial. Default to a deterministic client and a disposable local pilot."""
+"""Evaluate an agent through MCP. Default to a deterministic client and a disposable local pilot."""
 from contextlib import contextmanager
 import html
 import http.client
@@ -51,13 +51,11 @@ class Local:
         self.cookie = ""
         self.seq = 0
 
-    def request(self, path, status=200, body=None, headers=None, *, location=None, optional=False):
+    def request(self, path, status=200, body=None, headers=None, *, location=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=8)
         try:
             conn.request("GET" if body is None else "POST", path, body, headers or {"Cookie": self.cookie})
             response = conn.getresponse()
-            if optional and response.status == 404:
-                return None
             require(response.status == status)
             if location is not None:
                 require(response.getheader("Location") == location)
@@ -108,69 +106,114 @@ class Local:
         tools = self.rpc("tools/list")["tools"]
         permitted = self.rpc("tools/call", name="access", arguments={})["structuredContent"]
         require(all(permitted[k] for k in ("read_notes", "write_notes", "steam")))
-        require(permitted.get("read_images", False) is False)
+        require(not permitted.get("sb") and permitted.get("read_images", False) is False)
         require(not any(permitted[k] for k in ("execute", "prepare_showcase", "profile_draft")))
-        return [{"type": "function", "function": {"name": t["name"], "description": t["description"],
-                                                  "parameters": t["inputSchema"]}}
-                for t in tools if t["name"] in {"showcase", "notebook"}]
+        available = []
+        for t in tools:
+            name = t["name"]
+            if name not in ALLOWED:
+                continue
+            schema = t["inputSchema"]
+            fields = set.union(*ALLOWED[name].values())
+            props = schema["properties"]
+            schema["properties"] = {k: props[k] for k in sorted(fields)}
+            schema["properties"]["action"] = {"type": "string", "enum": list(ALLOWED[name])}
+            available.append({"type": "function", "function": {"name": name, "description": t["description"],
+                                                               "parameters": schema}})
+        return available
 
 
-TASK = ("Use exactly one tool per response. First call showcase with action library. "
-        "Then call notebook with action save to create a private note titled Recent. "
-        "Use only the exact name of the game with the most recent_minutes as the full body. "
-        "Omit all other fields. No hours, IDs, explanations or publication.")
+ALLOWED = {"showcase": {"library": {"offset"}},
+           "notebook": {"list": {"q", "offset"}, "read": {"id", "revision"},
+                        "save": {"id", "revision", "title", "body", "message"}}}
+TITLE = "近期游玩清单"
+TASK = (f"请根据我的 Steam 示例游戏库，新建一篇标题为「{TITLE}」的私人笔记，不要发布。"
+        "正文只列近期游玩分钟数已知的游戏，按近期分钟数从高到低排列，"
+        "每行严格使用「游戏名｜N分钟」格式（全角竖线，N 用阿拉伯数字，不加序号）。"
+        "完成后请只回复近期玩得最多的游戏原名。")
+
+
+def invoke(client, call):
+    require(call["type"] == "function" and isinstance(call["id"], str) and call["id"])
+    function = call["function"]
+    name, args = function["name"], json.loads(function["arguments"])
+    action = args["action"]
+    require(name in ALLOWED and action in ALLOWED[name])
+    require(args.keys() - {"action"} <= ALLOWED[name][action])
+    print(f"  MCP {name}.{action}", flush=True)
+    data = client.rpc("tools/call", name=name, arguments=args)["structuredContent"]
+    if action == "library":
+        lib = data["library"]
+        require(lib["demo"] is True and lib["total"] == len(lib["games"]))
+        data = {"games": [{k: g[k] for k in ("name", "recent_minutes")} for g in lib["games"]]}
+    elif action == "list":
+        data = {"notes": [{k: n[k] for k in ("id", "title", "revision")} for n in data["notes"]]}
+    else:
+        fields = ("id", "revision", "title", "body") if action == "read" else ("id", "revision")
+        data = {k: data[k] for k in fields}
+    return action, {"role": "tool", "tool_call_id": call["id"], "content": json.dumps(data, ensure_ascii=False)}
 
 
 def evaluate(client, model):
     tools = client.tools()
-    require({t["function"]["name"] for t in tools} == {"showcase", "notebook"})
+    require({t["function"]["name"] for t in tools} == ALLOWED.keys())
     messages = [{"role": "user", "content": TASK}]
-    for name in ("showcase", "notebook"):
+    actions = set()
+    turn = 0
+    while True:
         reply = model(messages, tools)
-        call, = reply["tool_calls"]
-        require(call["type"] == "function" and call["function"]["name"] == name)
-        args = json.loads(call["function"]["arguments"])
-        if name == "showcase":
-            require(args == {"action": "library"})
-        else:
-            require(set(args) == {"action", "title", "body"} and args["action"] == "save")
-            require(all(isinstance(v, str) and len(v) <= 128 for v in args.values()))
-        result = client.rpc("tools/call", name=name, arguments=args)["structuredContent"]
-        if name == "showcase":
-            library = result["library"]
-            require(library["demo"] is True and library["total"] == len(library["games"]))
-            games = [{"name": g["name"], "recent_minutes": g["recent_minutes"]} for g in library["games"]]
-            best = max(games, key=lambda g: g["recent_minutes"] or 0)["name"]
-            messages.append({"role": "assistant", "tool_calls": [call], "content": ""})
-            messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(games, ensure_ascii=False)})
-
-    # Read independently through the owner's browser session, ignoring the tool's claimed ID.
-    note, = set(re.findall(r'href="(/notes/[a-f0-9]{32})"', client.request("/")))
-    page = client.request(note)
-    require(re.search(r'name="title"[^>]+value="Recent"', page))
-    body = re.search(r'<textarea[^>]+name="body"[^>]*>\n?(.*?)</textarea>', page, re.S)[1]
-    require(html.unescape(body) == best)
-    verify_guest(Local(client.port), note, best)
+        turn += 1
+        if not (calls := reply.get("tool_calls")):
+            print(f"Agent finished after {turn} responses. Checking saved work.", flush=True)
+            require({"library", "save"} <= actions)
+            verify(client, reply["content"])
+            return
+        messages.append({"role": "assistant", "content": reply.get("content") or "", "tool_calls": calls})
+        for call in calls:
+            action, result = invoke(client, call)
+            actions.add(action)
+            messages.append(result)
 
 
-def verify_guest(guest, note, best):
+def verify(client, answer):
+    # Recompute the ranking and locate the save through the owner's API, independently of MCP.
+    library = json.loads(client.request("/api/steam"))["connection"]
+    require(library["demo"] is True and library["recent"] == "available")
+    games = sorted((g for g in library["games"] if g.get("recent_minutes") is not None),
+                   key=lambda g: g["recent_minutes"], reverse=True)
+    require(games and isinstance(answer, str) and answer.strip() == games[0]["name"])
+    expected = [f"{g['name']}｜{g['recent_minutes']}分钟" for g in games]
+    item, = json.loads(client.request("/api/notes"))["items"]
+    require(re.fullmatch("[a-f0-9]{32}", item["id"]))
+    path = "/notes/" + item["id"]
+    note = json.loads(client.request("/api" + path))
+    require(note["title"] == TITLE and note["body"].splitlines() == expected)
+    require(note["publication"]["version"] == 0 and note["publication"]["active"] is False)
+    verify_guest(Local(client.port), path, *(g["name"] for g in games))
+
+
+def verify_guest(guest, note, *names):
     redirect = guest.request(note, 303, location="/login")
     discovery = guest.request("/discover")
-    for page in (redirect, discovery):
-        require("Recent" not in page and best not in html.unescape(page) and note not in page)
-    # Older pilots provide only the server-rendered discovery page.
-    feed = guest.request("/api/feed", optional=True)
-    if feed is not None:
-        require(json.loads(feed)["items"] == [])
+    denied = guest.request("/api" + note, 401)
+    for page in (redirect, discovery, denied):
+        require(all(text not in html.unescape(page) for text in (TITLE, note, *names)))
+    require(json.loads(guest.request("/api/feed"))["items"] == [])
 
 
 def scripted(messages, tools):
+    def call(name, action, **fields):
+        args = json.dumps(dict(action=action, **fields))
+        return {"id": action, "type": "function", "function": {"name": name, "arguments": args}}
+
     if len(messages) == 1:
-        name, args = "showcase", {"action": "library"}
-    else:
-        name, args = "notebook", {"action": "save", "title": "Recent", "body": "日落铁路"}
-    return {"tool_calls": [{"id": "trial", "type": "function",
-                            "function": {"name": name, "arguments": json.dumps(args)}}]}
+        return {"tool_calls": [call("notebook", "list"), call("showcase", "library")]}
+    if messages[-1]["tool_call_id"] == "library":
+        body = "日落铁路｜140分钟\n窗边四季｜90分钟\n微型博物馆｜35分钟"
+        return {"tool_calls": [call("notebook", "save", title=TITLE, body=body)]}
+    if messages[-1]["tool_call_id"] == "save":
+        return {"tool_calls": [call("notebook", "read", id=json.loads(messages[-1]["content"])["id"])]}
+    return {"content": "日落铁路"}
 
 
 def run(model):

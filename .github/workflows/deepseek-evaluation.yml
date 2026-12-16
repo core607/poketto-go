@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_paid:
-        description: Run a paid two-call evaluation on synthetic data
+        description: Authorize a paid agent evaluation on synthetic data
         type: boolean
         default: false
   schedule:
@@ -22,7 +22,7 @@ jobs:
        (github.event_name == 'schedule' && vars.DEEPSEEK_NIGHTLY_EVAL == 'true'))
     environment: deepseek
     runs-on: ubuntu-24.04
-    timeout-minutes: 7
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:17
