@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 import yaml
@@ -18,6 +19,15 @@ def workflow(name):
 
 
 class QualityChecks(unittest.TestCase):
+    def test_pr_size_uses_both_event_revisions(self):
+        steps = workflow("check.yml")["jobs"]["check"]["steps"]
+        checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
+        self.assertIn("github.event_name == 'pull_request' && '0'", checkout["with"]["fetch-depth"])
+        size, = (s for s in steps if "scripts/check_pr_size.py" in s.get("run", ""))
+        self.assertEqual(size["env"]["PR_BASE"], "${{ github.event.pull_request.base.sha }}")
+        self.assertEqual(size["env"]["PR_HEAD"], "${{ github.event.pull_request.head.sha }}")
+        self.assertIn('scripts/check_pr_size.py "${PR_BASE:?}" "${PR_HEAD:?}"', size["run"])
+
     def test_job_coverage(self):
         ci = workflow("check.yml")
         self.assertEqual(ci["on"]["pull_request"], "")
@@ -82,11 +92,74 @@ class QualityChecks(unittest.TestCase):
             check_go_tests.verify([*passes, {"Test": "Another", "Action": "skip"}])
 
 
+class PullRequestSize(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.git("init", "-q")
+        self.git("config", "core.autocrlf", "false")
+        self.commit()
+
+    def git(self, *args):
+        subprocess.run(["git", *args], cwd=self.root, capture_output=True, check=True)
+
+    def commit(self):
+        self.git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                 "commit", "--allow-empty", "-qm", "test: prepare size fixture")
+
+    def check_size(self, *args, status=0):
+        script = Path(__file__).with_name("check_pr_size.py").resolve()
+        result = subprocess.run([sys.executable, script, *args], cwd=self.root,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        return result.stdout
+
+    def test_whole_branch_and_index_even_after_base_advances(self):
+        self.git("branch", "base")
+        self.git("checkout", "-qb", "feature")
+        for file in ("first.go", "second_test.go"):
+            (self.root / file).write_bytes(b"line\n" * 500)
+            self.git("add", file)
+            self.commit()
+        self.git("checkout", "base")
+        (self.root / "unrelated").write_bytes(b"base\n" * 2000)
+        self.git("add", "unrelated")
+        self.commit()
+        self.git("checkout", "feature")
+        self.assertIn("::warning::1000 review lines", self.check_size("base", "HEAD"))
+        (self.root / "style.css").write_bytes(b"extra\n")
+        self.git("add", "style.css")
+        self.assertIn("::error::1001 review lines", self.check_size("base", "--cached", status=1))
+        self.commit()
+        self.assertIn("::error::1001 review lines", self.check_size("base", status=1))
+
+    def test_deletions_renames_and_generated_files(self):
+        for name in ("gone", "shortened", "old"):
+            (self.root / name).write_bytes((name.encode() + b"\n") * 1500)
+        self.git("add", ".")
+        self.commit()
+        (self.root / "gone").unlink()
+        (self.root / "shortened").write_bytes(b"shortened\n" * 1001)
+        (self.root / "old").rename(self.root / "new name")
+        (self.root / "web").mkdir()
+        (self.root / "web/package-lock.json").write_bytes(b"lock\n" * 2000)
+        (self.root / "go.sum").write_bytes(b"hash\n" * 2000)
+        (self.root / "photo.png").write_bytes(b"\0\n" * 2000)
+        self.git("add", "-A")
+        self.assertEqual(self.check_size("HEAD", "--cached").strip(), "500 review lines across 6 files")
+        for n in range(20):
+            (self.root / str(n)).touch()
+        self.git("add", ".")
+        self.assertIn("::warning::500 review lines across 26 files", self.check_size("HEAD", "--cached"))
+
+
 if __name__ == "__main__":
     tests = unittest.defaultTestLoader
     backup = tests.loadTestsFromName("test_backup")
     if not backup.countTestCases():
         sys.exit("Missing backup tests")
-    suite = unittest.TestSuite([tests.loadTestsFromTestCase(QualityChecks), backup])
+    suite = unittest.TestSuite([tests.loadTestsFromTestCase(QualityChecks),
+                                tests.loadTestsFromTestCase(PullRequestSize), backup])
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     sys.exit(bool(result.skipped) or not result.wasSuccessful())
