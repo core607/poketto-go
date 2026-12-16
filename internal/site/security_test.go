@@ -3,8 +3,6 @@ package site
 import (
 	"bytes"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,7 +11,7 @@ import (
 	"github.com/core607/poketto-go/internal/testdb"
 )
 
-func TestProxyBoundaryAndToolboxPin(t *testing.T) {
+func TestProxyAndCopySettings(t *testing.T) {
 	ctx, db := testdb.Open(t)
 	t.Setenv("POKETTO_PUBLIC_URL", "http://notes.example")
 	root := t.TempDir()
@@ -21,15 +19,12 @@ func TestProxyBoundaryAndToolboxPin(t *testing.T) {
 		t.Fatal("public URL requires TLS")
 	}
 	t.Setenv("POKETTO_PUBLIC_URL", "https://notes.example")
-	file := filepath.Join(t.TempDir(), "sb.py")
-	if err := os.WriteFile(file, []byte("wrong version"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("POKETTO_SB_PATH", file)
+	t.Setenv("POKETTO_SANDCRAB_SOCKET", "")
+	t.Setenv("POKETTO_COPY_STORAGE", "on")
 	if _, err := New(ctx, db, root); err == nil {
-		t.Fatal("accepted an unexpected guest script")
+		t.Fatal("accepted copies without a sandbox")
 	}
-	t.Setenv("POKETTO_SB_PATH", "")
+	t.Setenv("POKETTO_COPY_STORAGE", "")
 	h, err := New(ctx, db, root)
 	if err != nil {
 		t.Fatal(err)

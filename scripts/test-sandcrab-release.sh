@@ -35,17 +35,20 @@ cleanup() {
     status=1
   fi
   sudo rm -rf --one-file-system -- "$fixture" || status=1
-  rm -f -- "$staging/sandcrab" "$staging/bwrap" "$staging/native.log" "$staging/site.log" || status=1
+  rm -f -- "$staging"/{sandcrab,sandcrab-native,sandcrab-agent,sb,bwrap,poketto-tools,native.log,site.log} || status=1
   rmdir -- "$staging" || status=1
   exit "$status"
 }
 trap cleanup EXIT
 
-unzip -p "$archive" sandcrab > "$staging/sandcrab"
-unzip -p "$archive" bwrap > "$staging/bwrap"
 sudo chmod 0755 "$fixture"
-sudo install -m 0755 "$staging/sandcrab" "$staging/bwrap" "$fixture/"
 sudo install -d -m 0755 "$fixture/tools" "$fixture/storage" "$fixture/storage/data"
+for part in sandcrab sandcrab-native sandcrab-agent sb bwrap; do
+  unzip -p "$archive" "$part" > "$staging/$part"
+  sudo install -m 0755 "$staging/$part" "$fixture/"
+done
+CGO_ENABLED=0 go build -trimpath -o "$staging/poketto-tools" ./cmd/poketto-tools
+sudo install -m 0755 "$staging/poketto-tools" "$fixture/tools/"
 printf 'host fixture\n' | sudo tee "$fixture/host-sentinel" >/dev/null
 sudo chmod 0644 "$fixture/host-sentinel"
 sudo -u nobody cat "$fixture/host-sentinel" >/dev/null
@@ -134,9 +137,7 @@ export POKETTO_TEST_SANDCRAB_PROFILE=poketto
 export POKETTO_TEST_SANDCRAB_SENTINEL=$fixture/host-sentinel
 go test -count=1 -run '^TestNativeRelease$' -v ./internal/sandbox | tee "$staging/native.log"
 grep -q '^--- PASS: TestNativeRelease ' "$staging/native.log"
-if [[ -n ${POKETTO_TEST_SB_PATH:-} ]]; then
-  grep -q -- '--- PASS: TestNativeRelease/toolbox ' "$staging/native.log"
-fi
+grep -q -- '--- PASS: TestNativeRelease/toolbox ' "$staging/native.log"
 if [[ -n ${POKETTO_TEST_DATABASE_URL:-} ]]; then
   go test -count=1 -run '^TestNativeAgentExecution$' -v ./internal/site | tee "$staging/site.log"
   grep -q '^--- PASS: TestNativeAgentExecution ' "$staging/site.log"

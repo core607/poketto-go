@@ -12,7 +12,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"html/template"
-	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -23,6 +22,7 @@ import (
 	"github.com/core607/poketto-go/internal/account"
 	"github.com/core607/poketto-go/internal/agents"
 	"github.com/core607/poketto-go/internal/community"
+	"github.com/core607/poketto-go/internal/guestcmd"
 	"github.com/core607/poketto-go/internal/media"
 	"github.com/core607/poketto-go/internal/notes"
 	"github.com/core607/poketto-go/internal/sandbox"
@@ -32,9 +32,6 @@ import (
 
 //go:embed views/*
 var views embed.FS
-
-//go:embed workspace.py
-var workspaceTools []byte
 
 var pageTemplate = template.Must(template.New("page.html").Funcs(template.FuncMap{
 	"minutes": steamMinutes,
@@ -104,23 +101,12 @@ func New(ctx context.Context, pool *pgxpool.Pool, root string) (*Server, error) 
 		return nil, err
 	}
 	s := &site{executions: make(chan struct{}, 2), pool: pool, steam: sea, community: public, keys: keys, accounts: users, notes: ns, media: images, uploads: make(chan struct{}, 2)}
-	if tool := os.Getenv("POKETTO_SB_PATH"); tool != "" {
-		info, err := os.Lstat(tool)
-		if err != nil || !info.Mode().IsRegular() {
-			return nil, errors.New("expected a regular Sandcrab toolbox file")
-		}
-		file, err := os.Open(tool)
-		if err != nil {
-			return nil, errors.New("cannot open POKETTO_SB_PATH")
-		}
-		s.toolbox, err = io.ReadAll(io.LimitReader(file, (128<<10)+1))
-		file.Close()
-		digest := sha256.Sum256(s.toolbox)
-		if err != nil || hex.EncodeToString(digest[:]) != "d6c5956395d5e7d130baec0ac360236f011c4308171970a2165d5e937e0365c1" {
-			return nil, errors.New("invalid Sandcrab toolbox entry")
-		}
-	}
 	if socket := os.Getenv("POKETTO_SANDCRAB_SOCKET"); socket != "" {
+		tools, e := guestcmd.Registry()
+		if e != nil {
+			return nil, e
+		}
+		s.toolbox = tools.Manifest()
 		s.runner, err = sandbox.New(socket, os.Getenv("POKETTO_SANDCRAB_PROFILE"))
 		if err != nil {
 			return nil, errors.New("invalid Sandcrab socket or profile")

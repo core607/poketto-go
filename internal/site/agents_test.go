@@ -239,31 +239,23 @@ func TestNativeAgentExecution(t *testing.T) {
 	}
 	t.Setenv("POKETTO_SANDCRAB_SOCKET", socket)
 	t.Setenv("POKETTO_SANDCRAB_PROFILE", os.Getenv("POKETTO_TEST_SANDCRAB_PROFILE"))
-	t.Setenv("POKETTO_SB_PATH", os.Getenv("POKETTO_TEST_SB_PATH"))
 	t.Setenv("POKETTO_COPY_STORAGE", "on")
 	owner, _ := agentBrowser(t)
 	owner.form(t, "/steam/demo", formFields(t, owner.get(t, "/steam", 200).body, "csrf"), 303)
 	_, client := grantAgent(t, owner, "read", "write", "execute", "steam", "media")
 	command := "printf 'local scratch' > scratch.md; printf 'private work' > report.md; echo ready"
-	if os.Getenv("POKETTO_SB_PATH") != "" {
-		command = "set -e; sb --help; sb status; sb notes; sb games --limit 1; " + command
-	}
+	command = "set -e; sb --help; sb status; sb notes; sb games --limit 1; " + command
 	result := invoke(t, client, "repo_exec", args{"command": command, "steam": true, "artifact": "scratch.md", "save": args{"file": "report.md", "title": "Private report", "message": "Sandcrab"}}, false)
 	includes(t, result, "ready", `"saved"`, `"artifact"`, "local scratch")
-	if os.Getenv("POKETTO_SB_PATH") != "" {
-		includes(t, result, "日落铁路", "offline")
-		excludes(t, result, "苔藓邮局")
-	}
+	includes(t, result, "日落铁路", "offline")
+	excludes(t, result, "苔藓邮局")
 	includes(t, owner.get(t, "/", 200).body, "Private report")
 	list := invoke(t, client, "notebook", args{"action": "list"}, false)
 	var items struct{ Notes []struct{ ID string } }
 	if err := json.Unmarshal([]byte(list), &items); err != nil || len(items.Notes) != 1 {
 		t.Fatal("unexpected saved files")
 	}
-	command = "test ! -e notes && cat index.json"
-	if os.Getenv("POKETTO_SB_PATH") != "" {
-		command = "test ! -e notes && sb notes"
-	}
+	command = "test ! -e notes && sb notes"
 	index := invoke(t, client, "repo_exec", args{"note_index": true, "command": command}, false)
 	includes(t, index, items.Notes[0].ID, "Private report")
 	excludes(t, index, "private work")

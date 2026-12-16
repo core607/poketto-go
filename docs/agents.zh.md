@@ -28,7 +28,7 @@
 
 ## 离线命令
 
-`repo_exec` 需要执行权限和 [Linux Sandcrab](deployment.zh.md)。每次调用都从 `/workspace` 启动新的离线终端。未选择工作副本时，退出即清理文件。用 `access.sb` 判断能否使用 `sb status`、`sb notes` 和 `sb games --limit 5`。隔离环境的 `README.md` 列出可用文件。命令无法使用宿主机终端或远程抓取文件。
+`repo_exec` 需要执行权限和 [Linux Sandcrab](deployment.zh.md)。每次调用都从 `/workspace` 启动新的离线终端。未选择工作副本时，退出即清理文件。用原生 `sb --help` 查看命令，包括 `sb status`、`sb notes` 和 `sb games --limit 5`。隔离环境的 `README.md` 列出可用文件。命令无法使用宿主机终端或远程抓取文件。
 
 1. 有阅读笔记权限时，以 `{"note_index":true,"command":"cat index.json"}` 调用 `repo_exec`，用 `offset` 翻页。索引只含摘要。
 2. 下次调用用 `note_ids` 指定至多 16 个 ID，正文会出现在 `notes/ID.md`。有图片权限时，用 `note_image` 指定 `id`、当前 `revision` 和 `image_index`，将一张原图载入 `input/image`。有 Steam 权限时，`steam: true` 会载入 `connections/steam/library.json`。

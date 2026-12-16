@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"os"
@@ -15,7 +14,7 @@ import (
 func TestNativeRelease(t *testing.T) {
 	socket := os.Getenv("POKETTO_TEST_SANDCRAB_SOCKET")
 	if socket == "" {
-		t.Skip("requires POKETTO_TEST_SANDCRAB_SOCKET for a disposable Sandcrab v0.4.0 daemon")
+		t.Skip("requires POKETTO_TEST_SANDCRAB_SOCKET for a disposable Sandcrab v0.5.0 daemon")
 	}
 	client, err := New(socket, os.Getenv("POKETTO_TEST_SANDCRAB_PROFILE"))
 	if err != nil {
@@ -122,31 +121,12 @@ PY`, controlSocket, hostSentinel, port)
 		}
 	})
 	t.Run("toolbox", func(t *testing.T) {
-		modulePath := os.Getenv("POKETTO_TEST_SB_PATH")
-		if modulePath == "" {
-			t.Skip("set POKETTO_TEST_SB_PATH to include the guest toolbox smoke check")
-		}
-		module, err := os.Open(modulePath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer module.Close()
-		program, err := io.ReadAll(io.LimitReader(module, MaxFileBytes+1))
-		if err != nil {
-			t.Fatal(err)
-		}
 		result, err := client.Run(t.Context(), Request{
-			Command: "SANDCRAB_TOOLBOX_GUEST=1 python3 toolbox/sb.py --help",
-			Files: map[string][]byte{
-				"toolbox/sb.py": program,
-				"toolbox/tools/workspace.py": []byte(`def greet(name: str) -> str:
-    """Show a greeting for the workspace smoke test."""
-    return f"Hello, {name}!"
-`),
-			},
+			Command: "sb --help && sb hello --name Forest",
+			Files:   map[string][]byte{".sb/commands.json": []byte(`{"version":1,"commands":[{"name":"hello","args":[{"name":"name","kind":"str"}],"exec":["/bin/cat"]}]}`)},
 		})
-		if err != nil || result.State != "succeeded" || !strings.Contains(result.Stdout, "workspace") {
-			t.Fatalf("toolbox help: %+v (%v)", result, err)
+		if err != nil || result.State != "succeeded" || !strings.Contains(result.Stdout, "Forest") {
+			t.Fatalf("native sb invocation: %+v (%v)", result, err)
 		}
 	})
 }

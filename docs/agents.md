@@ -28,7 +28,7 @@ For a replacement draft, pass the latest `draft_revision` from `library` to `pre
 
 ## Offline commands
 
-`repo_exec` needs execution permission and [Linux Sandcrab](deployment.md). Each command starts in a fresh offline shell at `/workspace`. Files are disposable unless you opt into a working copy. Check `access.sb` for the optional commands `sb status`, `sb notes` and `sb games --limit 5`. The guest's `README.md` lists available files. No host shell or remote file fetch is available.
+`repo_exec` needs execution permission and [Linux Sandcrab](deployment.md). Each command starts in a fresh offline shell at `/workspace`. Files are disposable unless you opt into a working copy. Use the native `sb --help` to discover `sb status`, `sb notes` and `sb games --limit 5`. The guest's `README.md` lists available files. No host shell or remote file fetch is available.
 
 1. With note reading enabled, call `repo_exec` with `{"note_index":true,"command":"cat index.json"}`. Page with `offset`. Only summaries enter the index.
 2. On the next call, select up to 16 IDs with `note_ids`. Their bodies appear at `notes/ID.md`. With image permission, `note_image` accepts `id`, current `revision` and `image_index` and loads one original at `input/image`. With Steam permission, `steam: true` loads `connections/steam/library.json`.

@@ -155,11 +155,9 @@ func (s *site) prepareFiles(ctx context.Context, k agents.Key, in execInput, cop
 		guide += "connections/steam/library.json is a private, dated snapshot. Null minutes are unknown. Source changes are never sent upstream.\n"
 	}
 	if len(s.toolbox) != 0 {
-		remaining -= len(s.toolbox) + len(workspaceTools)
-		files["toolbox/sb.py"] = s.toolbox
-		files["toolbox/tools/workspace.py"] = workspaceTools
+		remaining -= len(s.toolbox)
+		files[".sb/commands.json"] = s.toolbox
 		guide += "Run sb --help for local tools. Try sb status, sb notes or sb games.\n"
-		in.Command = "sb() { SANDCRAB_TOOLBOX_GUEST=1 python3 /workspace/toolbox/sb.py \"$@\"; }\n" + in.Command
 	}
 	if remaining < len(guide) {
 		return sandbox.Request{}, errors.New("input exceeds sandbox limit")

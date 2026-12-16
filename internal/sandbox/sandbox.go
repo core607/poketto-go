@@ -34,7 +34,7 @@ var (
 	// ErrBusy means this process is already using its permitted sandbox slots.
 	ErrBusy   = errors.New("all local sandbox slots are occupied")
 	profileRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$`)
-	segmentRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,119}$`)
+	segmentRE = regexp.MustCompile(`^[\pL\pN_][\pL\pN\pM_ .-]{0,119}$`)
 )
 
 type Request struct {
@@ -55,7 +55,7 @@ type Result struct {
 	ExitCode  *int
 	Truncated bool
 	// Files is complete or nil. Each named file is snapshotted with guest
-	// writers frozen. Sandcrab v0.4.0 does not freeze across multiple snapshots.
+	// writers frozen. Sandcrab v0.5.0 does not freeze across multiple snapshots.
 	Files map[string][]byte
 }
 
@@ -173,7 +173,7 @@ func validate(r Request) ([]string, error) {
 	paths := make([]string, 0, len(r.Files))
 	total := 0
 	for name, file := range r.Files {
-		if !validPath(name) {
+		if name != ".sb/commands.json" && !validPath(name) {
 			return nil, errors.New("invalid sandbox input path")
 		}
 		if len(file) > MaxFileBytes || len(file) > MaxPreloadBytes-total {

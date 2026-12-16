@@ -11,8 +11,11 @@ trap 'rm -rf -- "$stage"' EXIT
 standalone="$web/.next/standalone"
 test -s "$binary"
 test ! -L "$binary"
+test -s "$binary-tools"
+test ! -L "$binary-tools"
 mkdir "$stage/web"
 install -m 755 "$binary" "$stage/poketto"
+install -m 755 "$binary-tools" "$stage/poketto-tools"
 cp -R "$standalone"/{server.js,package.json,node_modules,.next} "$stage/web/"
 mkdir -p "$stage/web/.next/static"
 cp -R "$web/.next/static/." "$stage/web/.next/static/"
@@ -28,5 +31,5 @@ fi
 test -s "$stage/web/.next/BUILD_ID"
 test -s "$stage/web/server.js"
 test -s "$stage/web/node_modules/next/package.json"
-tar -C "$stage" -czf "$release/$name" poketto web
+tar -C "$stage" -czf "$release/$name" poketto poketto-tools web
 (cd "$release" && sha256sum --binary "$name" > "$name.sha256")

@@ -64,7 +64,7 @@ func (f *fakeService) handle(w http.ResponseWriter, r *http.Request) {
 	case "GET /v1/info":
 		f.steps = append(f.steps, "info")
 		write(200, map[string]any{
-			"apiVersion": 1, "releaseVersion": "0.4.0", "serverId": epoch,
+			"apiVersion": 1, "releaseVersion": "0.5.0", "serverId": epoch,
 			"capabilities": []string{"runs", "sessions", "files"}, "files": map[string]any{"available": true},
 			"profiles": map[string]any{
 				"poketto": map[string]any{"network": f.network, "hostCalls": f.hostCalls, "transferBytes": 2 << 20,
