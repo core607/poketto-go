@@ -74,6 +74,28 @@ func TestCopiesSurviveRestartAndDenyStaleAccess(t *testing.T) {
 		t.Fatal("late release allowed")
 	}
 	check(keys.FinishCopy(ctx, &reopened, false))
+	// Simulate losing the server after committing a new path but before
+	// checkpointing the baseline. Reusing this copy could create duplicates.
+	abandoned, e := keys.BeginCopy(ctx, another, "new", false)
+	check(e)
+	check(keys.FinishCopy(ctx, &abandoned, false))
+	_, e = keys.BeginCopy(ctx, another, abandoned.ID, false)
+	check(e)
+	_, e = db.Exec(ctx, "UPDATE poketto_agent_copies SET busy_until='epoch' WHERE id=$1", abandoned.ID)
+	check(e)
+	deny(another, abandoned.ID)
+	cleaned := false
+	check(keys.CollectCopies(ctx, func(_ context.Context, volume string) error {
+		if volume != abandoned.Volume {
+			t.Fatal("collected idle copy")
+		}
+		cleaned = true
+		return nil
+	}))
+	if !cleaned {
+		t.Fatal("abandoned ticket not collected")
+	}
+
 	withSteam := issue(owner.ID, Permissions{Execute: true, Retain: true, SteamID: link.ID})
 	st, e := keys.BeginCopy(ctx, withSteam, "new", true)
 	check(e)

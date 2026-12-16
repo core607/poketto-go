@@ -140,7 +140,7 @@ func (s *site) commitSelection(ctx context.Context, k agents.Key, c *agents.Copy
 		return nil, errors.New("private note changed; no drafts saved. Send only the copy ID for conflicts")
 	}
 	if err != nil {
-		return nil, errors.New("private save uncertain; inspect history before retrying")
+		return nil, errSaveUnconfirmed
 	}
 	out := make([]responseMap, 0, len(saved))
 	for i, n := range saved {

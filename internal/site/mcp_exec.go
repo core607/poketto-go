@@ -260,7 +260,7 @@ func (s *site) finishGuest(ctx context.Context, k agents.Key, in execInput, resu
 			}
 		}
 		text := string(b)
-		saved, err := s.saveForAgent(ctx, k, noteInput{ID: dest.ID, Revision: dest.Revision, Title: dest.Title, Body: &text, Message: dest.Message}, image)
+		saved, err := s.saveForAgent(ctx, k, noteInput{ID: dest.ID, Revision: dest.Revision, Title: dest.Title, Body: &text, Message: dest.Message}, image, in.Steam)
 		if err != nil {
 			return nil, nil, err
 		}

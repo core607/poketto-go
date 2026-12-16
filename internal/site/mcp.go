@@ -18,6 +18,8 @@ import (
 type responseMap = map[string]any
 type noArgs struct{}
 
+var errSaveUnconfirmed = errors.New("private save uncertain; inspect history before retrying")
+
 // Resolve the active grant after the SDK has read and decoded the request.
 // The owner may have revoked access while a client streamed its request body.
 func (s *site) agentKey(ctx context.Context) agents.Key {
@@ -118,14 +120,14 @@ func (s *site) agentNotes(ctx context.Context, _ *mcp.CallToolRequest, in noteIn
 		if in.Body == nil {
 			return nil, nil, errors.New("a full body is required")
 		}
-		out, err := s.saveForAgent(ctx, k, in, nil)
+		out, err := s.saveForAgent(ctx, k, in, nil, false)
 		return nil, out, err
 	default:
 		return nil, nil, errors.New("expected list, read, image or save")
 	}
 }
 
-func (s *site) saveForAgent(ctx context.Context, k agents.Key, in noteInput, image []byte) (responseMap, error) {
+func (s *site) saveForAgent(ctx context.Context, k agents.Key, in noteInput, image []byte, usesSteam bool) (responseMap, error) {
 	if !k.Read || !k.Write || s.keys.Current(ctx, k) != nil {
 		return nil, agents.ErrDenied
 	}
@@ -163,10 +165,19 @@ func (s *site) saveForAgent(ctx context.Context, k agents.Key, in noteInput, ima
 			n.Attachments = append(n.Attachments, digest)
 		}
 	}
-	if s.keys.Current(ctx, k) != nil {
-		return nil, agents.ErrDenied
+	authorize := func() error {
+		if !s.executionCurrent(ctx, k, usesSteam) {
+			return agents.ErrDenied
+		}
+		return nil
 	}
-	saved, err := s.notes.Save(ctx, k.Owner, n, in.Message)
+	if err := authorize(); err != nil {
+		return nil, err
+	}
+	batch, err := s.notes.SaveBatch(ctx, k.Owner, []notes.Note{n}, in.Message, authorize)
+	if errors.Is(err, agents.ErrDenied) {
+		return nil, err
+	}
 	if errors.Is(err, notes.ErrConflict) {
 		return nil, errors.New("note changed: read it again before saving")
 	}
@@ -174,8 +185,9 @@ func (s *site) saveForAgent(ctx context.Context, k agents.Key, in noteInput, ima
 		return nil, errors.New("check note ID, revision, title, body and message")
 	}
 	if err != nil {
-		return nil, errors.New("save outcome unknown: check the notebook before retrying")
+		return nil, errSaveUnconfirmed
 	}
+	saved := batch[0]
 	return responseMap{"id": saved.ID, "revision": saved.Revision, "path": "/notes/" + saved.ID}, nil
 }
 

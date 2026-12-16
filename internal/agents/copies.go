@@ -85,7 +85,7 @@ func (s *Store) BeginCopy(ctx context.Context, k Key, id string, steam bool) (Co
 		err = tx.QueryRow(ctx, `UPDATE poketto_agent_copies
           SET ticket=$1,busy_until=now()+interval '3 minutes'
           WHERE id=$2 AND owner=$3 AND agent=$4 AND revision=$5 AND phase='ready'
-           AND expires>now() AND busy_until<=now() AND (steam_link='' OR (steam_link=$6 AND EXISTS (
+           AND expires>now() AND ticket='' AND busy_until<=now() AND (steam_link='' OR (steam_link=$6 AND EXISTS (
              SELECT 1 FROM poketto_steam_links WHERE owner_id=$3 AND link_id=$6)))
           RETURNING volume,steam_link,baseline,expires`, c.ticket, id, k.Owner, k.ID, k.Revision, k.SteamID).
 			Scan(&c.Volume, &c.SteamID, &c.Baseline, &c.Expires)
@@ -121,10 +121,12 @@ func (s *Store) FinishCopy(ctx context.Context, c *Copy, discard bool) error {
 
 // CollectCopies claims a bounded batch before doing any disk work. A failed
 // removal stays inaccessible and retryable even if this process exits.
+// A leftover busy ticket may mean a Git commit succeeded without recording
+// the new baseline. Retire such copies instead of replaying an old selection.
 func (s *Store) CollectCopies(ctx context.Context, remove func(context.Context, string) error) error {
 	rows, err := s.db.Query(ctx, `WITH expired AS (
       SELECT c.id FROM poketto_agent_copies c
-      WHERE busy_until<=now() AND (phase<>'ready' OR expires<=now() OR NOT EXISTS (
+      WHERE busy_until<=now() AND (phase<>'ready' OR ticket<>'' OR expires<=now() OR NOT EXISTS (
         SELECT 1 FROM poketto_agent_keys k WHERE k.id=c.agent AND k.owner=c.owner
         AND k.revision=c.revision AND k.expires_at>now() AND k.execute AND k.retain
       ) OR (steam_link<>'' AND NOT EXISTS (
