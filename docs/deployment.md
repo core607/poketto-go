@@ -123,7 +123,7 @@ export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=poketto PGDATABASE=poketto_go_restore
 python3 scripts/backup.py restore --backup-dir "$backup" --data-dir /var/lib/poketto-go-restored
 ```
 
-Treat a failed restore as an unusable target and retry with a fresh database and directory. The restored account data is available after a new login. Browser sessions, agent keys, and pending Steam authentication data are excluded from the dump. Reissue the agent keys you still need. Start with the restored database and data directory as a pair, verify them at a restricted origin, and switch traffic only after they pass. Retain the original pair for rollback.
+Treat a failed restore as an unusable target and retry with a fresh database and directory. The restored account data is available after a new login. Browser sessions, agent keys, temporary working-copy records, and pending Steam authentication data are excluded from the dump. Reissue the agent keys you still need. Start with the restored database and data directory as a pair, verify them at a restricted origin, and switch traffic only after they pass. Retain the original pair for rollback.
 
 ## Acceptance before admitting testers
 
