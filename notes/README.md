@@ -11,8 +11,6 @@ The [README](../README.md) describes the running application.
 
 ## Proposed
 
-[Agent execution boundaries](proposed/2026-12-16-agent-execution-boundaries.md) evaluates consolidation of file work and the conditions for any persistent or external effects.
-
 [Participant data in interactive works](proposed/2026-12-14-sharing-and-interaction.md) describes future creator programs and multi-user sessions. No such runtime is enabled.
 
 ## Historical scope

@@ -281,12 +281,39 @@ func TestNativeAgentExecution(t *testing.T) {
 	if os.Getenv("POKETTO_TEST_HOST_CALLS") == "on" {
 		t.Run("native selective saves", func(t *testing.T) { testNativeSave(t, owner, client) })
 	}
+	t.Run("file based drafts", func(t *testing.T) {
+		_, client := grantAgent(t, owner, "profile", "steam", "draft", "execute", "retain")
+		tools, err := client.ListTools(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		catalog := map[string]bool{}
+		for _, tool := range tools.Tools {
+			catalog[tool.Name] = true
+		}
+		if !catalog["repo_exec"] || !catalog["wander"] || catalog["showcase"] || catalog["notebook"] || catalog["profile_draft"] || catalog["access"] {
+			t.Fatal(catalog)
+		}
+		out := invoke(t, client, "repo_exec", args{"copy": "new", "steam": true, "achievements": 4000000001,
+			"command": "test -f connections/steam/achievements.json && echo '" + `{"title":"Garden","description":"Games","app_ids":[4000000001]}` + "' > shelf.json",
+			"draft":   args{"kind": "showcase", "file": "shelf.json"}}, false)
+		includes(t, out, "Garden", `"published":false`)
+		var copy struct{ Copy string }
+		if json.Unmarshal([]byte(out), &copy) != nil || copy.Copy == "" {
+			t.Fatal(out)
+		}
+		update := args{"copy": copy.Copy, "command": "echo '" + `{"display_name":"See","bio":"Summer","world_intro":"Views","theme":"sea","order":"recent"}` + "' > p.json", "draft": args{"kind": "profile", "file": "p.json"}}
+		includes(t, invoke(t, client, "repo_exec", update, false), "Summer", `"published":false`)
+		update["command"] = "echo '" + `{"display_name":"not published","publish":true}` + "' > p.json"
+		invoke(t, client, "repo_exec", update, true)
+		invoke(t, client, "repo_exec", args{"copy": copy.Copy, "discard": true}, false)
+	})
 	t.Run("resume a private copy", func(t *testing.T) {
 		_, one := grantAgent(t, owner, "read", "execute", "retain", "write", "steam")
 		_, two := grantAgent(t, owner, "execute", "retain", "read")
 		open := args{"copy": "new", "steam": true, "command": "set -e; test -f AGENTS.md; test -f notes/AGENTS.md; test -f connections/steam/library.json; grep -l 'private work' notes/*.md; printf 'fresh draft' >.tmp/a.md"}
 		invoke(t, client, "repo_exec", open, true)
-		includes(t, invoke(t, one, "access", args{}, false), `"retain":true`)
+		includes(t, invoke(t, one, "repo_exec", args{}, false), `"retain":true`)
 		answer := invoke(t, one, "repo_exec", open, false)
 		var copy struct{ Copy, State, Expires string }
 		if json.Unmarshal([]byte(answer), &copy) != nil || copy.State != "succeeded" || copy.Copy == "" || copy.Expires == "" {
@@ -294,6 +321,7 @@ func TestNativeAgentExecution(t *testing.T) {
 		}
 		cont := args{"copy": copy.Copy, "command": "cat .tmp/a.md"}
 		invoke(t, two, "repo_exec", cont, true)
+		invoke(t, two, "repo_exec", args{"copy": copy.Copy}, true)
 		invoke(t, one, "repo_exec", args{"copy": copy.Copy, "command": "true", "steam": true}, true)
 		includes(t, invoke(t, two, "repo_exec", args{"copy": "new", "command": "test ! -f .tmp/a.md && test ! -d connections && echo isolated"}, false), "isolated")
 		cont["save"] = args{"file": ".tmp/a.md", "title": "Resumed private draft"}

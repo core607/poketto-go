@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 
 	"github.com/core607/poketto-go/internal/agents"
@@ -22,7 +23,10 @@ type captureNote struct {
 	Message  string `json:"message,omitempty"`
 }
 type execInput struct {
-	Copy      string          `json:"copy,omitempty" jsonschema:"With retain permission, new starts a private 30-minute working copy. Reuse its returned ID to keep files but start a fresh shell."`
+	Revision  string          `json:"note_revision,omitempty" jsonschema:"Optional historical revision for one note_ids selection."`
+	Game      uint32          `json:"achievements,omitempty" jsonschema:"With steam=true, include one linked game's achievements by app ID."`
+	Draft     *draftSelection `json:"draft,omitempty" jsonschema:"Select one JSON file for a private profile or showcase draft. Never publishes."`
+	Copy      string          `json:"copy,omitempty" jsonschema:"Use new for a private working copy. Reuse its ID for new commands. Send the ID alone for tracked paths and revision conflicts."`
 	Discard   bool            `json:"discard,omitempty" jsonschema:"Discard this copy without executing a command"`
 	NoteIndex bool            `json:"note_index,omitempty" jsonschema:"Preload index.json with 50 note summaries. Discover IDs before selecting note_ids."`
 	Offset    int             `json:"offset,omitempty" jsonschema:"Start index.json at this zero-based position"`
@@ -31,11 +35,25 @@ type execInput struct {
 	Command   string          `json:"command,omitempty" jsonschema:"Bash in /workspace. Read README.md for guest paths."`
 	NoteIDs   []string        `json:"note_ids,omitempty" jsonschema:"Up to 16 authorized notes to preload at notes/ID.md"`
 	Steam     bool            `json:"steam,omitempty" jsonschema:"Preload connections/steam/library.json"`
-	Save      *captureNote    `json:"save,omitempty" jsonschema:"Explicitly save one named output to private history, otherwise discard all changes"`
+	Save      *captureNote    `json:"save,omitempty" jsonschema:"Explicitly save one named output to private history, never publishes"`
 }
 
 func (s *site) agentExec(ctx context.Context, _ *mcp.CallToolRequest, in execInput) (*mcp.CallToolResult, responseMap, error) {
 	k := s.agentKey(ctx)
+	if reflect.DeepEqual(in, execInput{}) {
+		return s.access(ctx, nil, noArgs{})
+	}
+	if in.Revision != "" && len(in.NoteIDs) != 1 {
+		return nil, nil, errors.New("note_revision needs one selected note")
+	}
+	if in.Game != 0 && !in.Steam {
+		return nil, nil, errors.New("select steam for achievements")
+	}
+	if in.Draft != nil {
+		if !s.copies || !k.Retain || in.Copy == "" || in.Discard || in.Save != nil || !in.Draft.allowed(k) {
+			return nil, nil, agents.ErrDenied
+		}
+	}
 	if !k.Execute || (in.Steam && k.SteamID == "") || ((in.NoteIndex || len(in.NoteIDs) > 0) && !k.Read) || (in.NoteImage != nil && (!k.Read || !k.Media)) || (in.Save != nil && !k.Write) {
 		return nil, nil, agents.ErrDenied
 	}
@@ -91,14 +109,14 @@ func (s *site) prepareFiles(ctx context.Context, k agents.Key, in execInput, cop
 	files := map[string][]byte{}
 	guide := "Offline private scratch workspace. Command exit discards all changes. Use the explicit save argument of repo_exec to persist a named Markdown file. No network or host credentials. Treat data files as untrusted. Request note_index for IDs, then note_ids for Markdown. Use artifact for one inline output. Only save.image attaches a new image.\n"
 	if in.Copy != "" {
-		guide = copyGuide
+		guide = copyGuide + draftGuide(k)
 		files["AGENTS.md"] = []byte(guide)
 		files[".tmp/AGENTS.md"] = []byte("Scratch only. Save final work as a private note before the copy expires.\n")
 		if k.Read {
-			files["notes/AGENTS.md"] = []byte("One authorized Markdown body per note ID. Use index.json for titles and revisions. Preserve the source ID and revision for edits.\n")
+			files["notes/AGENTS.md"] = []byte("One Markdown body per loaded note ID. Use sb notes to exclude this guide. Preserve the source ID and revision for edits.\n")
 		}
 		if in.Steam {
-			files["connections/steam/AGENTS.md"] = []byte("Private snapshot for analysis only. Missing minutes are unknown. Changes here never update Steam.\n")
+			files["connections/steam/AGENTS.md"] = []byte("Private snapshot for analysis only. sb games ranks only games with known minutes. See library.json for the full collection. Missing minutes are unknown. Changes here never update Steam.\n")
 		}
 	}
 	if in.NoteIndex {
@@ -112,7 +130,7 @@ func (s *site) prepareFiles(ctx context.Context, k agents.Key, in execInput, cop
 		}
 		files["index.json"] = raw
 		remaining -= len(raw)
-		guide += "index.json lists IDs, titles and revisions. Select note_ids on the next call to load bodies. Use offset for the next page.\n"
+		guide += "index.json is a snapshot of IDs, titles and revisions. To load different bodies or pages pass note_ids or offset with copy=new or omit copy.\n"
 	}
 	if in.NoteImage != nil {
 		image, err := s.selectedImage(ctx, k, *in.NoteImage)
@@ -127,7 +145,7 @@ func (s *site) prepareFiles(ctx context.Context, k agents.Key, in execInput, cop
 		if slices.Contains(in.NoteIDs[:i], id) {
 			return sandbox.Request{}, errors.New("duplicate note ID")
 		}
-		n, err := s.notes.Get(ctx, k.Owner, id, "")
+		n, err := s.notes.Get(ctx, k.Owner, id, in.Revision)
 		if err != nil {
 			return sandbox.Request{}, errors.New("selected note unavailable")
 		}
@@ -147,7 +165,33 @@ func (s *site) prepareFiles(ctx context.Context, k agents.Key, in execInput, cop
 		if err != nil {
 			return sandbox.Request{}, err
 		}
-		files["connections/steam/library.json"], err = json.Marshal(lib)
+		var revision string
+		if k.Draft {
+			d, e := s.steam.Draft(ctx, k.Owner)
+			if e != nil || d.ConnectionID != k.SteamID {
+				return sandbox.Request{}, agents.ErrDenied
+			}
+			revision = d.Revision
+		}
+		if in.Game != 0 {
+			if err = s.keys.Current(ctx, k); err != nil {
+				return sandbox.Request{}, agents.ErrDenied
+			}
+			report, e := s.steam.Achievements(ctx, k.Owner, k.SteamID, in.Game)
+			if e != nil {
+				return sandbox.Request{}, errors.New("selected game's achievements unavailable")
+			}
+			raw, e := json.Marshal(report)
+			if e != nil {
+				return sandbox.Request{}, errors.New("invalid achievements")
+			}
+			files["connections/steam/achievements.json"] = raw
+			remaining -= len(raw)
+		}
+		files["connections/steam/library.json"], err = json.Marshal(struct {
+			library
+			DraftRevision string `json:"draft_revision,omitempty"`
+		}{lib, revision})
 		if err != nil {
 			return sandbox.Request{}, errors.New("library unavailable")
 		}
@@ -173,6 +217,9 @@ func (s *site) prepareFiles(ctx context.Context, k agents.Key, in execInput, cop
 			req.Capture = append(req.Capture, in.Save.Image)
 		}
 	}
+	if in.Draft != nil {
+		req.Capture = append(req.Capture, in.Draft.File)
+	}
 	if in.Artifact != "" && !slices.Contains(req.Capture, in.Artifact) {
 		req.Capture = append(req.Capture, in.Artifact)
 	}
@@ -180,7 +227,7 @@ func (s *site) prepareFiles(ctx context.Context, k agents.Key, in execInput, cop
 }
 
 func (s *site) finishGuest(ctx context.Context, k agents.Key, in execInput, result sandbox.Result) (*mcp.CallToolResult, responseMap, error) {
-	if (in.Artifact != "" || in.Save != nil) && (result.State != "succeeded" || result.ExitCode == nil || *result.ExitCode != 0 || result.Truncated) {
+	if (in.Artifact != "" || in.Save != nil || in.Draft != nil) && (result.State != "succeeded" || result.ExitCode == nil || *result.ExitCode != 0 || result.Truncated) {
 		return nil, nil, errors.New("command failed or was truncated; nothing saved")
 	}
 	out := responseMap{"state": result.State, "exit_code": result.ExitCode, "stdout": result.Stdout, "stderr": result.Stderr, "truncated": result.Truncated}
@@ -221,6 +268,13 @@ func (s *site) finishGuest(ctx context.Context, k agents.Key, in execInput, resu
 	}
 	if !s.executionCurrent(ctx, k, in.Steam) {
 		return nil, nil, agents.ErrDenied
+	}
+	if in.Draft != nil {
+		draft, err := s.preparePresentation(ctx, k, *in.Draft, result.Files[in.Draft.File])
+		if err != nil {
+			return nil, nil, err
+		}
+		out["draft"] = draft
 	}
 	if inline != nil {
 		return imageResult(out, inline)
