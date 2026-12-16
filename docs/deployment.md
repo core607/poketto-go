@@ -18,6 +18,8 @@ tar -xzf poketto-linux-amd64.tar.gz -C release
 
 The [package](../scripts/package-web.sh) includes `poketto`, `poketto-tools` and the standalone `web/` runtime with public assets and `.next/static`. Install Node.js 24.19.0 and Git on the host. Keep the matching reviewed source checkout for backup tools. The [release check](../scripts/test-web-release.sh) uses a disposable database and is unsuitable for a live pilot.
 
+Before changing the profile name, socket or storage root, stop new requests and drain working copies with the old configuration. Wait until the cleanup ledger `poketto_agent_copies` is empty. A different profile cannot remove those volumes.
+
 ## Application and storage
 
 Supervise two unprivileged processes with `release/` as their working directory. Start `HOSTNAME=127.0.0.1 PORT=3188 NODE_ENV=production node web/server.js` under a separate identity with no application credentials, data access or environment files. Route external traffic only to Go through the HTTPS proxy. Start `./poketto` with a trusted Git executable on PATH and the settings below. Only Go needs access to the private data directory on a local filesystem supporting hard links. Run one Go writer. Keep service accounts, database, proxy and backup directories under operator control.

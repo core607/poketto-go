@@ -23,25 +23,34 @@ type captureNote struct {
 	Message  string `json:"message,omitempty"`
 }
 type execInput struct {
-	Revision  string          `json:"note_revision,omitempty" jsonschema:"Optional historical revision for one note_ids selection."`
-	Game      uint32          `json:"achievements,omitempty" jsonschema:"With steam=true, include one linked game's achievements by app ID."`
-	Draft     *draftSelection `json:"draft,omitempty" jsonschema:"Select one JSON file for a private profile or showcase draft. Never publishes."`
-	Copy      string          `json:"copy,omitempty" jsonschema:"Use new for a private working copy. Reuse its ID for new commands. Send the ID alone for tracked paths and revision conflicts."`
-	Discard   bool            `json:"discard,omitempty" jsonschema:"Discard this copy without executing a command"`
-	NoteIndex bool            `json:"note_index,omitempty" jsonschema:"Preload index.json with 50 note summaries. Discover IDs before selecting note_ids."`
-	Offset    int             `json:"offset,omitempty" jsonschema:"Start index.json at this zero-based position"`
-	NoteImage *imageSelection `json:"note_image,omitempty" jsonschema:"Preload one current image at input/image with read_images"`
-	Artifact  string          `json:"artifact,omitempty" jsonschema:"One guest path to return inline after success (UTF-8 text, .png, .jpg, .jpeg or .gif up to 1 MiB)"`
-	Command   string          `json:"command,omitempty" jsonschema:"Bash in /workspace. Read README.md for guest paths."`
-	NoteIDs   []string        `json:"note_ids,omitempty" jsonschema:"Up to 16 authorized notes to preload at notes/ID.md"`
-	Steam     bool            `json:"steam,omitempty" jsonschema:"Preload connections/steam/library.json"`
-	Save      *captureNote    `json:"save,omitempty" jsonschema:"Explicitly save one named output to private history, never publishes"`
+	NoteQuery         string          `json:"note_query,omitempty" jsonschema:"With note_index, match a title substring before paging."`
+	SteamOffset       *int            `json:"steam_offset,omitempty" jsonschema:"With steam, load up to 1000 games at this zero-based offset instead of the complete library."`
+	AchievementOffset *int            `json:"achievement_offset,omitempty" jsonschema:"With achievements, load up to 1000 entries at this zero-based offset."`
+	Revision          string          `json:"note_revision,omitempty" jsonschema:"Optional historical revision for one note_ids selection."`
+	Game              uint32          `json:"achievements,omitempty" jsonschema:"With steam=true, include one linked game's achievements by app ID."`
+	Draft             *draftSelection `json:"draft,omitempty" jsonschema:"Select one JSON file for a private profile or showcase draft. Never publishes."`
+	Copy              string          `json:"copy,omitempty" jsonschema:"Use new for a private working copy. Reuse its ID for new commands. Send the ID alone for tracked paths and revision conflicts."`
+	Discard           bool            `json:"discard,omitempty" jsonschema:"Discard this copy without executing a command"`
+	NoteIndex         bool            `json:"note_index,omitempty" jsonschema:"Preload index.json with 50 note summaries. Discover IDs before selecting note_ids."`
+	Offset            int             `json:"offset,omitempty" jsonschema:"Start index.json at this zero-based position"`
+	NoteImage         *imageSelection `json:"note_image,omitempty" jsonschema:"Preload one current image at input/image with read_images"`
+	Artifact          string          `json:"artifact,omitempty" jsonschema:"One guest path to return inline after success (UTF-8 text, .png, .jpg, .jpeg or .gif up to 1 MiB)"`
+	Command           string          `json:"command,omitempty" jsonschema:"Bash in /workspace. Read README.md for guest paths."`
+	NoteIDs           []string        `json:"note_ids,omitempty" jsonschema:"Up to 16 authorized notes to preload at notes/ID.md"`
+	Steam             bool            `json:"steam,omitempty" jsonschema:"Preload connections/steam/library.json"`
+	Save              *captureNote    `json:"save,omitempty" jsonschema:"Explicitly save one named output to private history, never publishes"`
 }
 
 func (s *site) agentExec(ctx context.Context, _ *mcp.CallToolRequest, in execInput) (*mcp.CallToolResult, responseMap, error) {
 	k := s.agentKey(ctx)
 	if reflect.DeepEqual(in, execInput{}) {
 		return s.access(ctx, nil, noArgs{})
+	}
+	if in.NoteQuery != "" && !in.NoteIndex {
+		return nil, nil, errors.New("select note_index for title search")
+	}
+	if in.SteamOffset != nil && (!in.Steam || *in.SteamOffset < 0) || in.AchievementOffset != nil && (in.Game == 0 || *in.AchievementOffset < 0) {
+		return nil, nil, errors.New("select the corresponding Steam input and a nonnegative offset")
 	}
 	if in.Revision != "" && len(in.NoteIDs) != 1 {
 		return nil, nil, errors.New("note_revision needs one selected note")
@@ -116,11 +125,11 @@ func (s *site) prepareFiles(ctx context.Context, k agents.Key, in execInput, cop
 			files["notes/AGENTS.md"] = []byte("One Markdown body per loaded note ID. Use sb notes to exclude this guide. Preserve the source ID and revision for edits.\n")
 		}
 		if in.Steam {
-			files["connections/steam/AGENTS.md"] = []byte("Private snapshot for analysis only. sb games ranks only games with known minutes. See library.json for the full collection. Missing minutes are unknown. Changes here never update Steam.\n")
+			files["connections/steam/AGENTS.md"] = []byte("Private snapshot for analysis only. sb games ranks only games with known minutes. Read total and offset in library.json before treating a page as the full collection. Missing minutes are unknown. Changes here never update Steam.\n")
 		}
 	}
 	if in.NoteIndex {
-		index, err := s.noteIndex(ctx, k, "", in.Offset)
+		index, err := s.noteIndex(ctx, k, in.NoteQuery, in.Offset)
 		if err != nil {
 			return sandbox.Request{}, err
 		}
@@ -141,6 +150,7 @@ func (s *site) prepareFiles(ctx context.Context, k agents.Key, in execInput, cop
 		remaining -= len(image.Data)
 		guide += "input/image contains the requested " + image.MIMEType + " original.\n"
 	}
+	metadata := make(map[string]responseMap, len(in.NoteIDs))
 	for i, id := range in.NoteIDs {
 		if slices.Contains(in.NoteIDs[:i], id) {
 			return sandbox.Request{}, errors.New("duplicate note ID")
@@ -155,10 +165,21 @@ func (s *site) prepareFiles(ctx context.Context, k agents.Key, in execInput, cop
 		}
 		name := "notes/" + id + ".md"
 		files[name] = []byte(n.Body)
+		metadata[id] = noteMetadata(n)
+		metadata[id]["credit"] = n.Credit
 		if copy != nil {
 			copy.Baseline[name] = agents.Baseline{ID: n.ID, Revision: n.Revision, SHA256: fmt.Sprintf("%x", sha256.Sum256(files[name])), Title: n.Title}
 		}
 		guide += fmt.Sprintf("notes/%s.md revision %s title %q\n", id, n.Revision, n.Title)
+	}
+	if len(metadata) != 0 {
+		raw, err := json.Marshal(metadata)
+		if err != nil {
+			return sandbox.Request{}, errors.New("note metadata unavailable")
+		}
+		files["notes/metadata.json"] = raw
+		remaining -= len(raw)
+		guide += "notes/metadata.json includes credit and format for each loaded version, keyed by note ID.\n"
 	}
 	if in.Steam {
 		lib, err := s.linkedLibrary(ctx, k)
@@ -173,6 +194,12 @@ func (s *site) prepareFiles(ctx context.Context, k agents.Key, in execInput, cop
 			}
 			revision = d.Revision
 		}
+		raw, err := encodeLibrary(lib, revision, in.SteamOffset)
+		if err != nil {
+			return sandbox.Request{}, err
+		}
+		files["connections/steam/library.json"] = raw
+		remaining -= len(raw)
 		if in.Game != 0 {
 			if err = s.keys.Current(ctx, k); err != nil {
 				return sandbox.Request{}, agents.ErrDenied
@@ -181,22 +208,14 @@ func (s *site) prepareFiles(ctx context.Context, k agents.Key, in execInput, cop
 			if e != nil {
 				return sandbox.Request{}, errors.New("selected game's achievements unavailable")
 			}
-			raw, e := json.Marshal(report)
+			raw, e := encodeAchievements(report, in.AchievementOffset)
 			if e != nil {
-				return sandbox.Request{}, errors.New("invalid achievements")
+				return sandbox.Request{}, e
 			}
 			files["connections/steam/achievements.json"] = raw
 			remaining -= len(raw)
 		}
-		files["connections/steam/library.json"], err = json.Marshal(struct {
-			library
-			DraftRevision string `json:"draft_revision,omitempty"`
-		}{lib, revision})
-		if err != nil {
-			return sandbox.Request{}, errors.New("library unavailable")
-		}
-		remaining -= len(files["connections/steam/library.json"])
-		guide += "connections/steam/library.json is a private, dated snapshot. Null minutes are unknown. Source changes are never sent upstream.\n"
+		guide += "connections/steam/library.json is a private, dated snapshot. Null minutes are unknown. With steam_offset or achievement_offset, check total and offset before ranking the selected page. Verify updated across library pages. Source changes are never sent upstream.\n"
 	}
 	if len(s.toolbox) != 0 {
 		remaining -= len(s.toolbox)

@@ -18,6 +18,8 @@ tar -xzf poketto-linux-amd64.tar.gz -C release
 
 [发布包](../scripts/package-web.sh)包含 `poketto`、`poketto-tools` 和独立运行的 `web/`，已带上公共资源和 `.next/static`。主机需要安装 Node.js 24.19.0 和 Git。另行保留同一提交的已审核源码，以便使用备份工具。[发布包检查脚本](../scripts/test-web-release.sh)使用一次性数据库，请勿在运行中的试点实例上执行。
 
+更换配置名称、套接字或存储目录前，先停止接收新请求，让原配置下的副本过期并完成清理。确认 `poketto_agent_copies` 表已清空再切换。切换到其他配置后，原先的临时卷将无法由新配置清理。
+
 ## 应用与存储
 
 用服务管理器启动两个非特权进程，工作目录均为 `release/`。先用独立身份启动 `HOSTNAME=127.0.0.1 PORT=3188 NODE_ENV=production node web/server.js`，不给它应用凭据、数据目录访问权或环境变量文件。外部流量只经 HTTPS 代理转发给 Go。使用下表配置启动 `./poketto`，确保其 PATH 中有可信的 Git。只有 Go 需要访问私有数据目录，所在的本地文件系统须支持硬链接。只运行一个 Go 写入进程。服务账号、数据库、代理和备份目录由运维人员管理。

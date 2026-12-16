@@ -36,6 +36,27 @@ Supply title, description, 1-12 app_ids from your library, and optional reviews 
 	return guide
 }
 
+// File input bypasses MCP schema validation. All five strings must be present,
+// including those the caller intentionally clears with an empty string.
+func decodeProfileDraft(data []byte) (profileInput, bool) {
+	var fields map[string]*string
+	var profile profileInput
+	required := map[string]*string{
+		"display_name": &profile.Name, "bio": &profile.Bio, "world_intro": &profile.Intro,
+		"theme": &profile.Theme, "order": &profile.Order,
+	}
+	if json.Unmarshal(data, &fields) != nil || len(fields) != len(required) {
+		return profileInput{}, false
+	}
+	for key, dst := range required {
+		if fields[key] == nil {
+			return profileInput{}, false
+		}
+		*dst = *fields[key]
+	}
+	return profile, true
+}
+
 func (s *site) preparePresentation(ctx context.Context, k agents.Key, d draftSelection, data []byte) (responseMap, error) {
 	if !d.allowed(k) || !k.Execute || !k.Retain || !s.executionCurrent(ctx, k, d.Kind == "showcase") {
 		return nil, agents.ErrDenied
@@ -45,8 +66,8 @@ func (s *site) preparePresentation(ctx context.Context, k agents.Key, d draftSel
 		return nil, invalid
 	}
 	if d.Kind == "profile" {
-		var profile profileInput
-		if json.Unmarshal(data, &profile, json.RejectUnknownMembers(true)) != nil {
+		profile, ok := decodeProfileDraft(data)
+		if !ok {
 			return nil, invalid
 		}
 		_, out, err := s.agentProfile(ctx, nil, profile)
