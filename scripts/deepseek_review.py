@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import re
 
-from deepseek import REPO, complete, paid_main, require
+from deepseek import MAX_OUTPUT, MAX_REQUEST, REPO, TOKEN_BUDGET, complete, encode_request, paid_main, require, usage
 
 LIMIT = 24000
 FILE_LIMIT = 256 * 1024
@@ -30,6 +30,11 @@ TOOLS = [{"type": "function", "function": {
                        "view": {"type": "string", "enum": ["patch", "head"]},
                        "path": {"type": "string"}, "start": {"type": "integer"}, "end": {"type": "integer"}}},
 }}]
+FINISH = {"role": "user", "content": "Review budget reached. Conclude from the evidence already read. Identify gaps."}
+
+
+def remaining_tokens():
+    return TOKEN_BUDGET - usage.prompt - 4 * (usage.completion + MAX_OUTPUT)
 
 
 def fetch(route):
@@ -141,25 +146,45 @@ def review(number, expected_head):
     seen = {p: set() for p in patches}
     reads = []
     rounds = 0
+    full = False
     while True:
+        # Retain enough budget for an answer even if the next turn requests more files.
+        size = len(encode_request(messages, TOOLS))
+        if full or (rounds and size + MAX_REQUEST + 4 * MAX_OUTPUT > remaining_tokens()):
+            reads.append("Concluded at the context or usage threshold.")
+            reply = complete(messages + [FINISH])
+            rounds += 1
+            require(not reply.get("tool_calls"))
+            break
         reply = complete(messages, TOOLS)
         rounds += 1
         if not (calls := reply.get("tool_calls")):
             break
         check_text(json.dumps(calls))
         messages.append({"role": "assistant", "tool_calls": calls, "content": ""})
-        for call in calls:
+        results = [{"role": "tool", "tool_call_id": c["id"], "content": "No room for this read."} for c in calls]
+        messages.extend(results)
+        for call, result in zip(calls, results):
             try:
                 view, path, indices, header, content = read_lines(call, patches, blobs)
             except ReadRequestError as error:
                 print("Read declined:", error, flush=True)
-                messages.append({"role": "tool", "tool_call_id": call["id"], "content": str(error)})
+                result["content"] = str(error)
+                view = None
+            else:
+                result["content"] = header + "\n" + content
+            if len(encode_request(messages + [FINISH])) > min(MAX_REQUEST, remaining_tokens()):
+                result["content"] = "No room for this read."
+                print("Read declined: context budget.", flush=True)
+                full = True
+                break
+            if view is None:
                 continue
             print("Read", header, flush=True)
             reads.append(header)
             if view == "patch":
                 seen[path].update(indices)
-            messages.append({"role": "tool", "tool_call_id": call["id"], "content": header + "\n" + content})
+        full = full or len(encode_request(messages, TOOLS)) > MAX_REQUEST * 0.85
 
     print("Checking review evidence and pinned revisions.", flush=True)
     require(any(patches[p][i].startswith(("+", "-")) for p in patches for i in seen[p]))
