@@ -33,6 +33,7 @@ Create a dedicated PostgreSQL 17 database with no unrelated objects. Give the ap
 | `POKETTO_DATA_DIR` | Absolute path to a private writable directory, for example `/var/lib/poketto-go`. |
 | `DATABASE_URL` | DSN for this dedicated database. Supply credentials through the protected environment. |
 | `POKETTO_STEAM_API_KEY` | Optional server-side Steam key. An unset key leaves the demo available and real Steam linking unavailable. |
+| `POKETTO_COPY_STORAGE` | Set to `on` only with native storage enabled and a dedicated Sandcrab installation. Allow 64 MiB and 4096 inodes per volume. Use a separate empty scratch store on restore. The collector retries interrupted deletions at startup and every minute. |
 | `POKETTO_SANDCRAB_SOCKET` and `POKETTO_SANDCRAB_PROFILE` | Optional absolute Unix socket path and profile name. Set both to enable agent execution. |
 | `POKETTO_SB_PATH` | Optional path to the verified Sandcrab toolbox file described below. |
 

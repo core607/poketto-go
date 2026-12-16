@@ -64,6 +64,7 @@ func run() error {
 	}
 	log.Printf("Poketto http://%s", listener.Addr())
 	done := make(chan error, 1)
+	go h.CollectCopies(ctx)
 	go func() { done <- srv.Serve(listener) }()
 	select {
 	case err := <-done:

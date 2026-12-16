@@ -11,7 +11,7 @@ The [browser client](../web/lib/client.ts) calls same-origin JSON APIs. Go check
 | Save or restore a note | [Notebook API](../internal/site/api_notes.go), [notes](../internal/notes), [media](../internal/media) | Each account's local Git history references immutable originals on disk. |
 | Publish, read or interact | [Community API](../internal/site/api_community.go), [community](../internal/community) | PostgreSQL owns snapshots, profiles and interactions. A public image request checks the active publication before opening the original. |
 | Connect Steam or prepare a showcase | [Steam](../internal/steam), [showcase routes](../internal/site/api_steam.go) | PostgreSQL holds the current connection, private snapshot and selection. |
-| Run an offline command | [MCP execution](../internal/site/mcp_exec.go), [Sandcrab](../internal/sandbox) | The guest is temporary. A selected result can become a private save through the note store. |
+| Run an offline command | [MCP execution](../internal/site/mcp_exec.go), [Sandcrab](../internal/sandbox) | The shell is temporary. An optional native volume preserves temporary files for one active grant and its working copy. A selected result can become a private save through the note store. |
 
 The [editor](../web/components/Editor.tsx) can cache unsaved text in the current tab. Only a successful server save creates a private revision. The [built-in picker](../web/components/public/Reader.tsx) draws in the reader’s browser. Using their own library requires confirmation and supplies only game IDs and names for that view.
 

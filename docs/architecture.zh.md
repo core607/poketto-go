@@ -11,7 +11,7 @@
 | 保存或恢复笔记 | [笔记 API](../internal/site/api_notes.go)、[版本管理](../internal/notes)、[媒体](../internal/media) | 每个账号的本地 Git 历史引用磁盘上不可变的原图。 |
 | 发布、阅读或互动 | [社区 API](../internal/site/api_community.go)、[社区](../internal/community) | PostgreSQL 存储作品快照、个人资料和互动记录。读取公开图片前要确认作品仍在发布且版本匹配。 |
 | 连接 Steam 或准备展柜 | [Steam](../internal/steam)、[展柜路由](../internal/site/api_steam.go) | PostgreSQL 存储当前连接、私有快照和选中的游戏。 |
-| 离线运行命令 | [MCP 执行](../internal/site/mcp_exec.go)、[Sandcrab](../internal/sandbox) | 临时运行环境用完即销毁。明确选中的结果可通过笔记模块保存为私稿。 |
+| 离线运行命令 | [MCP 执行](../internal/site/mcp_exec.go)、[Sandcrab](../internal/sandbox) | 终端在每次执行后销毁。获授权的工作副本可以通过独立存储卷临时保留文件。明确选中的结果可通过笔记模块保存为私稿。 |
 
 [编辑器](../web/components/Editor.tsx)可以在当前标签页暂存未保存的文字，服务端保存成功后才产生私稿版本。[内置抽签器](../web/components/public/Reader.tsx)在读者浏览器中抽取结果。读者确认使用自己的游戏库后，页面仅获取本次使用的游戏编号和名称。
 

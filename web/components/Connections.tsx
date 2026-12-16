@@ -23,6 +23,10 @@ const scopes = {
   steam: ["读取游戏库", "仅限当前连接的游戏、时长和成就"],
   draft: ["起草游戏展柜", "需先允许读取游戏库"],
   execute: ["隔离执行", "在离线沙箱内运行命令，其他数据权限仍需单独开启"],
+  retain: [
+    "跨步骤保留文件",
+    "让 AI 接着上次的工作继续。闲置 30 分钟后清理未保存的文件",
+  ],
 } as const;
 type Scope = keyof typeof scopes;
 type Grants = Record<Scope, boolean>;
@@ -39,6 +43,7 @@ type Settings = {
   link: string;
   demo: boolean;
   execution: boolean;
+  copies: boolean;
 };
 type Action = { type: "issue" } | { type: "update" | "revoke"; key: Agent };
 const scopeNames = Object.keys(scopes) as Scope[];
@@ -121,12 +126,14 @@ function Permissions({
     media: !!agent?.media,
     profile: !!agent?.profile,
     execute: !!agent?.execute,
+    retain: settings.copies && !!agent?.retain,
     steam: !!agent?.steam,
     draft: !!agent?.draft,
   }));
   function toggle(scope: Scope) {
     const next = { ...grants, [scope]: !grants[scope] };
     if (!next.read) next.write = next.media = false;
+    if (!next.execute) next.retain = false;
     if (!next.steam) next.draft = false;
     setGrants(next);
   }
@@ -168,6 +175,8 @@ function Permissions({
         </p>
       )}
       {scopeNames.map((scope) => {
+        if (scope === "retain" && (!settings.copies || !grants.execute))
+          return null;
         const [label, hint] = scopes[scope];
         const disabled =
           ((scope === "write" || scope === "media") && !grants.read) ||

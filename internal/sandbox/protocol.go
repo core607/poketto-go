@@ -52,6 +52,7 @@ func unixProtocol(socketPath string) protocol {
 }
 
 type profileLimits struct {
+	volumes          bool
 	Network          json.RawMessage `json:"network"`
 	HostCalls        *bool           `json:"hostCalls"`
 	SessionTTLMillis int             `json:"sessionTtlMillis"`
@@ -85,6 +86,7 @@ func (c *Client) discover(ctx context.Context) (string, profileLimits, error) {
 	if profile.SessionTTLMillis < 100 || profile.TimeoutMillis < 1 || profile.OutputLimitBytes < 1 || profile.TransferBytes < 1 {
 		return "", profileLimits{}, errors.New("Sandcrab profile reports invalid limits")
 	}
+	profile.volumes = slices.Contains(info.Capabilities, "volumes")
 	return info.ServerID, profile, nil
 }
 

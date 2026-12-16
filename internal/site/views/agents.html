@@ -33,6 +33,7 @@
     <a href="/steam">先连接 Steam，再授权它布置展柜 →</a>
     {{end}}
     {{if $a.Execution}}<label><input type="checkbox" name="execute">在隔离环境里运行代码</label>{{end}}
+    {{if $a.Copies}}<label><input type="checkbox" name="retain">允许隔离执行保留临时文件，闲置 30 分钟后清理</label>{{end}}
    </fieldset>
    <small>所选数据会交给你配置的 AI 服务。钥匙有效期 90 天，可随时调整或撤销。</small>
    <button type="submit" class="button button-primary">创建钥匙</button>
@@ -74,6 +75,7 @@
       <label><input type="checkbox" name="draft" {{if and .Draft (eq .SteamID $a.Link)}}checked{{end}}>帮我布置游戏展柜</label>
       {{else}}<a href="/steam">连接 Steam</a>{{end}}
       {{if $a.Execution}}<label><input type="checkbox" name="execute" {{if .Execute}}checked{{end}}>在隔离环境里运行代码</label>{{end}}
+      {{if $a.Copies}}<label><input type="checkbox" name="retain" {{if .Retain}}checked{{end}}>允许隔离执行保留临时文件，闲置 30 分钟后清理</label>{{end}}
      </fieldset>
      <button type="submit" class="button button-secondary">保存权限</button>
      <button type="submit" class="ai-revoke" formaction="/agents/revoke">撤销这把钥匙</button>

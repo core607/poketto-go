@@ -49,6 +49,7 @@ type site struct {
 	steam              *steam.Store
 	keys               *agents.Store
 	runner             *sandbox.Client
+	copies             bool
 	publicHost         string
 	registrationClosed bool
 	toolbox            []byte
@@ -72,7 +73,12 @@ type page struct {
 	Expected, Message                   string
 }
 
-func New(ctx context.Context, pool *pgxpool.Pool, root string) (http.Handler, error) {
+type Server struct {
+	http.Handler
+	site *site
+}
+
+func New(ctx context.Context, pool *pgxpool.Pool, root string) (*Server, error) {
 	ns, err := notes.New(root)
 	if err != nil {
 		return nil, err
@@ -120,6 +126,15 @@ func New(ctx context.Context, pool *pgxpool.Pool, root string) (http.Handler, er
 			return nil, errors.New("invalid Sandcrab socket or profile")
 		}
 	}
+	if option := os.Getenv("POKETTO_COPY_STORAGE"); option != "" {
+		if option != "on" || s.runner == nil {
+			return nil, errors.New("POKETTO_COPY_STORAGE needs on and a Sandcrab profile")
+		}
+		if err := s.runner.CheckCopies(ctx); err != nil {
+			return nil, err
+		}
+		s.copies = true
+	}
 	if raw := os.Getenv("POKETTO_PUBLIC_URL"); raw != "" {
 		u, e := url.Parse(raw)
 		if e != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || strings.TrimSuffix(raw, "/") != "https://"+u.Host {
@@ -163,7 +178,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, root string) (http.Handler, er
 	if err != nil {
 		return nil, err
 	}
-	return s.headers(http.NewCrossOriginProtection().Handler(handler)), nil
+	return &Server{s.headers(http.NewCrossOriginProtection().Handler(handler)), s}, nil
 }
 
 func (s *site) headers(next http.Handler) http.Handler {

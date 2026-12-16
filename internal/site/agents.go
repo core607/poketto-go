@@ -17,9 +17,9 @@ import (
 const agentConflict = "这把钥匙的权限已更改。请重新查看权限后再保存。"
 
 type agentPage struct {
-	Keys                 []agents.Key
-	Origin, Secret, Link string
-	Demo, Execution      bool
+	Keys                    []agents.Key
+	Origin, Secret, Link    string
+	Demo, Execution, Copies bool
 }
 
 type agentContext struct{}
@@ -34,7 +34,7 @@ func (s *site) registerAgents(mux *http.ServeMux) {
 	mcp.AddTool(server, &mcp.Tool{Name: "notebook", Description: "List private notes by title, read Markdown, retrieve an image with read_images, or explicitly save a note. Use the current revision for edits. Images and credit are preserved."}, s.agentNotes)
 	mcp.AddTool(server, &mcp.Tool{Name: "showcase", Description: "Read the linked Steam library or a game’s achievements, or prepare a private game showcase for review. Never publishes. Only use returned app IDs."}, s.agentShowcase)
 	mcp.AddTool(server, &mcp.Tool{Name: "profile_draft", Description: "Prepare a private profile and share card design. Ask the owner to review /profile?draft=1. Never enables a link or publishes a draft."}, s.agentProfile)
-	mcp.AddTool(server, &mcp.Tool{Name: "repo_exec", Description: "Run Bash in a fresh offline guest. Set note_index to discover IDs, then select note_ids. Read README.md or run sb status if available. Request one inline artifact or explicitly save a private Markdown file with an optional generated image. Scratch changes expire on exit."}, s.agentExec)
+	mcp.AddTool(server, &mcp.Tool{Name: "repo_exec", Description: "Run offline Bash. With retain, request copy=new and reuse the returned copy ID for this task. Read AGENTS.md. Unsaved copies expire after 30 idle minutes. Without copy, files expire on exit. Save finished work privately with save. Ask before starting if human approval will be needed. Never publish."}, s.agentExec)
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
 		Stateless: true, JSONResponse: true,
 		// The outer headers middleware admits only the one configured TLS origin
@@ -76,7 +76,7 @@ func unauthorized(w http.ResponseWriter) {
 
 func (s *site) agentPage(w http.ResponseWriter, r *http.Request, u account.User, p page) {
 	ctx := r.Context()
-	v := agentPage{Origin: s.origin(r), Execution: s.runner != nil}
+	v := agentPage{Origin: s.origin(r), Execution: s.runner != nil, Copies: s.copies}
 	link, err := s.steam.Connection(ctx, u.ID)
 	if err == nil {
 		v.Link = link.ID
@@ -89,7 +89,7 @@ func (s *site) agentPage(w http.ResponseWriter, r *http.Request, u account.User,
 	if r.Method == http.MethodPost {
 		form := r.PostForm
 		active := func(name string) bool { return form.Get(name) == "on" }
-		grant := agents.Permissions{Read: active("read"), Media: active("media"), Write: active("write"), Execute: active("execute"), Profile: active("profile")}
+		grant := agents.Permissions{Read: active("read"), Media: active("media"), Write: active("write"), Execute: active("execute"), Retain: active("retain"), Profile: active("profile")}
 		if r.PathValue("action") != "revoke" && active("steam") {
 			if v.Link == "" || form.Get("link") != v.Link {
 				http.Error(w, "连接已改变，请刷新页面后重新选择。", http.StatusConflict)
@@ -98,6 +98,10 @@ func (s *site) agentPage(w http.ResponseWriter, r *http.Request, u account.User,
 			grant.SteamID = v.Link
 		}
 		grant.Draft = active("draft")
+		if r.PathValue("action") != "revoke" && grant.Retain && (!s.copies || !grant.Execute) {
+			http.Error(w, "请先启用隔离执行和临时文件留存。", http.StatusBadRequest)
+			return
+		}
 		if r.PathValue("action") != "revoke" && grant.Execute && s.runner == nil {
 			http.Error(w, "当前未启用隔离执行。", http.StatusBadRequest)
 			return

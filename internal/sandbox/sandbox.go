@@ -198,7 +198,7 @@ func validPath(name string) bool {
 		return false
 	}
 	for component := range strings.SplitSeq(name, "/") {
-		if !segmentRE.MatchString(component) {
+		if component != ".tmp" && !segmentRE.MatchString(component) {
 			return false
 		}
 	}
