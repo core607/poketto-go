@@ -19,6 +19,17 @@ def workflow(name):
 
 
 class QualityChecks(unittest.TestCase):
+    def test_database_jobs_use_the_same_postgres_17_digest(self):
+        images = []
+        for path in WORKFLOWS.glob("*.yml"):
+            for job in workflow(path.name)["jobs"].values():
+                service = job.get("services", {}).get("postgres")
+                if service:
+                    images.append(service["image"])
+        image = workflow("recovery.yml")["jobs"]["restore"]["container"]
+        self.assertRegex(image, r"^public\.ecr\.aws/docker/library/postgres:17@sha256:[a-f0-9]{64}$")
+        self.assertEqual(set(images), {image})
+
     def test_pr_size_uses_both_event_revisions(self):
         steps = workflow("check.yml")["jobs"]["check"]["steps"]
         checkout, = (s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
