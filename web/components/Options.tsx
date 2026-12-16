@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Check, ChevronRight, Gamepad2, LogOut, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { useApp } from "@/lib/client";
-import { Avatar } from "./Avatar";
+import { AccountName, Avatar } from "./Avatar";
 
 export default function Options() {
   const { user, ready, login, logout, prefs, setPrefs, toast } = useApp();
@@ -29,7 +29,9 @@ export default function Options() {
           <Link href={"/u/" + user.username} className="account-route">
             <Avatar {...user} />
             <span className="who">
-              <b>{user.displayName || user.username}</b>
+              <b>
+                <AccountName account={user} />
+              </b>
               <small>查看社区主页</small>
             </span>
             <ChevronRight size={18} />

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, Search as Magnifier } from "lucide-react";
 import { api, useApp, useData } from "@/lib/client";
 import type { Author, Inbox, Notice, Page, Search } from "@/lib/community";
-import { Avatar } from "@/components/Avatar";
+import { AccountName, Avatar } from "@/components/Avatar";
 import { Doors } from "./Landing";
 import {
   Art,
@@ -166,7 +166,9 @@ export function Lookup() {
                 {people.map((author) => (
                   <Link key={author.username} href={"/u/" + author.username}>
                     <Avatar {...author} />
-                    <b>{author.displayName}</b>
+                    <b>
+                      <AccountName account={author} />
+                    </b>
                   </Link>
                 ))}
               </div>
@@ -295,7 +297,7 @@ export function Messages() {
           <Avatar {...n.actor} />
           <span className="who">
             <b>
-              {n.actor.displayName} <em>{verbs[n.kind]}</em>
+              <AccountName account={n.actor} /> <em>{verbs[n.kind]}</em>
             </b>
             <span>
               {n.title && "《" + n.title + "》"} {n.body}

@@ -34,7 +34,7 @@ import { api, useApp, useData } from "@/lib/client";
 import type { Detail, Kind, ProfileEditor, Publication } from "@/lib/community";
 import { status, type NoteSummary } from "@/lib/notes";
 import type { SteamState } from "./Steam";
-import { Avatar } from "./Avatar";
+import { AccountName, Avatar } from "./Avatar";
 import {
   Art,
   Empty,
@@ -631,7 +631,9 @@ export default function Library({ album }: { album: boolean }) {
         <Link className="byline" href={home}>
           <Avatar {...user} />
           <span className="who">
-            <b>{user.displayName || user.username}</b>
+            <b>
+              <AccountName account={user} />
+            </b>
             <small>@{user.username}</small>
           </span>
         </Link>
@@ -693,7 +695,9 @@ export default function Library({ album }: { album: boolean }) {
         <div className="libprofile onPhone">
           <Link href={home}>
             <Avatar {...user} />
-            <b>{user.displayName || user.username}</b>
+            <b>
+              <AccountName account={user} />
+            </b>
             <ChevronRight size={14} />
           </Link>
           <Link href="/agents" className="pill soft">

@@ -1,8 +1,9 @@
 "use client";
 import { createContext, useContext, useEffect, useState } from "react";
+import type { Account } from "./community";
 export type Preferences = { night: boolean; large: boolean; color: number };
 export type Session = {
-  user: { username: string; displayName: string } | null;
+  user: Account | null;
   csrf: string;
   registration: boolean;
 };

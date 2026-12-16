@@ -59,6 +59,182 @@ async function layout(page: Page) {
   expect(overflow).toEqual([]);
 }
 
+test("only the marked account gets a Bot badge, even with identical names", async ({
+  page,
+  baseURL,
+}) => {
+  const displayName = "岛屿 Bot · " + "海边的观测站".repeat(4);
+  const author = { username: "island", displayName, isBot: true };
+  const reader = { username: "island_bot", displayName, isBot: false };
+  const post = {
+    id: "a".repeat(32),
+    kind: "note",
+    title: "潮汐表",
+    body: "清晨涨潮",
+    media: [],
+    games: [],
+    publishedAt: "2026-01-01T00:00:00Z",
+    author,
+    reposter: reader,
+  };
+  const comment = { body: "明天呢？", createdAt: post.publishedAt };
+  await page.route(baseURL + "/api/feed?*", (route) =>
+    route.fulfill({ json: { items: [post] } }),
+  );
+  await page.route(baseURL + "/api/posts/" + post.id + "?*", (route) =>
+    route.fulfill({
+      json: {
+        post,
+        comments: {
+          items: [
+            { ...comment, id: "1", author: reader },
+            { ...comment, id: "2", author },
+          ],
+        },
+      },
+    }),
+  );
+  const badge = page.getByRole("img", { name: "Bot 账号" });
+  await page.goto("/discover");
+  await expect(badge).toHaveText("Bot");
+  await expect(badge).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator(".riverAuthor .byline")).toHaveAccessibleName(
+    /Bot 账号/,
+  );
+  await expect(page.locator(".riverPost .quiet")).toContainText(displayName);
+  await layout(page);
+  await page.getByRole("heading", { name: post.title }).click();
+  await expect(page.locator("#discussion .byline")).toHaveCount(2);
+  await expect(
+    page.locator("#discussion .byline").filter({ has: badge }),
+  ).toHaveAttribute("href", "/u/island");
+  await expect(
+    page.locator("article.article .byline").first(),
+  ).toHaveAccessibleName(/Bot 账号/);
+  await layout(page);
+  await page.goBack();
+  await expect(page.locator(".riverAuthor .byline")).toHaveAccessibleName(
+    /Bot 账号/,
+  );
+  [post.author, post.reposter] = [reader, author];
+  await page.reload();
+  await expect(page.locator(".riverPost .quiet")).toHaveAccessibleName(
+    /Bot 账号.*转发/,
+  );
+  await expect(badge).toHaveCount(1);
+  post.author = { ...reader, displayName: "原作站", isBot: true };
+  await page.reload();
+  await expect(badge).toHaveCount(2);
+  await expect(page.locator(".riverPost .quiet")).toHaveAccessibleName(
+    /岛屿.*Bot 账号.*转发/,
+  );
+  await expect(page.locator(".riverAuthor .byline")).toHaveAccessibleName(
+    /原作站.*Bot 账号/,
+  );
+
+  await page.route(baseURL + "/api/search?*", (route) =>
+    route.fulfill({
+      json: {
+        authors: { items: [reader, author] },
+        games: { items: [] },
+        posts: { items: [] },
+      },
+    }),
+  );
+  await page.goto("/search?q=Bot");
+  await expect(page.locator(".people a")).toHaveCount(2);
+  await expect(
+    page.locator(".people a").filter({ has: badge }),
+  ).toHaveAttribute("href", "/u/island");
+  await expect(badge).toBeInViewport({ ratio: 0.99 });
+  await layout(page);
+  await page.route(baseURL + "/api/authors", (route) =>
+    route.fulfill({
+      json: { items: [{ ...author, displayName: "", works: 1 }] },
+    }),
+  );
+  await page.goto("/welcome");
+  await expect(page.locator(".oneDoor")).toHaveAccessibleName(
+    "查看 island（Bot 账号） 的主页",
+  );
+  await expect(page.locator(".doorSig b")).toContainText("island");
+});
+
+test("the profile and share card keep the account badge across themes", async ({
+  page,
+  baseURL,
+}) => {
+  const { username } = await register(page.request, baseURL!);
+  const profile = await (
+    await page.request.get("/api/users/" + username)
+  ).json();
+  expect(profile.isBot).toBe(false);
+  await page.goto("/options");
+  const account = page.locator(`.account-route[href="/u/${username}"]`);
+  await expect(account).toContainText(username);
+  const badge = page.getByRole("img", { name: "Bot 账号" });
+  await expect(badge).toHaveCount(0);
+  await page.getByRole("switch", { name: "深色模式" }).click();
+  await page.route(baseURL + "/api/session", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.user.isBot = true;
+    await route.fulfill({ response, json });
+  });
+  await page.reload();
+  await expect(account.getByRole("img", { name: "Bot 账号" })).toBeInViewport({
+    ratio: 0.99,
+  });
+  const bot = { ...profile, displayName: "观测站", isBot: true };
+  await page.route(baseURL + "/api/users/" + username + "?*", (route) =>
+    route.fulfill({ json: bot }),
+  );
+  await account.click();
+  await expect(page.locator("h1").filter({ has: badge })).toContainText(
+    "观测站",
+  );
+  await page.route(baseURL + "/api/world/" + username + "?*", (route) =>
+    route.fulfill({ json: bot }),
+  );
+  for (const theme of ["sea", "print", "tools", "night", "fern", "peach"]) {
+    bot.worldTheme = theme;
+    await page.goto("/world/" + username);
+    await expect(page.locator("h1").filter({ has: badge })).toContainText(
+      "观测站",
+    );
+    await layout(page);
+  }
+  await page.route(baseURL + "/api/inbox?*", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: "1",
+            kind: "follow",
+            actor: bot,
+            read: true,
+            createdAt: "2026-01-01T00:00:00Z",
+          },
+          {
+            id: "2",
+            kind: "follow",
+            actor: { ...profile, displayName: "北岸" },
+            read: true,
+            createdAt: "2026-01-01T00:00:00Z",
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/inbox");
+  const notices = page.locator(".notification");
+  await expect(notices.first()).toHaveAccessibleName(
+    /观测站.*Bot 账号.*关注了你/,
+  );
+  await expect(notices.nth(1)).toHaveAccessibleName(/^北岸\s*关注了你/);
+  await expect(notices.nth(1).locator(".botBadge")).toHaveCount(0);
+});
+
 test("a reader finds and follows a writer while later edits remain private", async ({
   request,
   page,

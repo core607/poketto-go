@@ -8,7 +8,7 @@ import {
   Smartphone,
   Monitor,
 } from "lucide-react";
-import { Avatar } from "@/components/Avatar";
+import { AccountName, Avatar } from "@/components/Avatar";
 import { api, useApp, useData } from "@/lib/client";
 import type {
   Profile,
@@ -337,7 +337,9 @@ function Editor({ data, reload }: { data: ProfileEditor; reload: () => void }) {
           <div className="shareFace">
             <Avatar {...p} />
             <div>
-              <h3>{p.displayName}</h3>
+              <h3>
+                <AccountName account={p} />
+              </h3>
               <small>
                 {data.picks?.length ?? choices.length} 件公开作品 ·{" "}
                 {data.picks ? "手动选择" : "自动更新"}

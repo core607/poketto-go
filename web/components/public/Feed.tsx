@@ -12,6 +12,7 @@ import {
   Sun,
   Ticket,
 } from "lucide-react";
+import { AccountName } from "@/components/Avatar";
 import { api, useApp, useData } from "@/lib/client";
 import type { Feed, Kind, Post } from "@/lib/community";
 import {
@@ -164,7 +165,7 @@ export function Actions({ post, reload, detail = false }: Props) {
           onClose={dismiss}
         >
           <p>
-            {post.author.displayName} 的《{post.title}》
+            <AccountName account={post.author} /> 的《{post.title}》
           </p>
           <button
             className="pill accent wide"
@@ -198,7 +199,7 @@ export function Actions({ post, reload, detail = false }: Props) {
       {modal === "repost" && (
         <Modal title="署名转发" onClose={dismiss}>
           <p>
-            把 {post.author.displayName} 的《{post.title}
+            把 <AccountName account={post.author} /> 的《{post.title}
             》转发到你的公开主页。作者撤回作品后，转发也会隐藏。
           </p>
           <button
@@ -322,7 +323,7 @@ function Card({ post, reload }: Props) {
       {post.reposter && (
         <Link className="quiet" href={"/u/" + post.reposter.username}>
           <Repeat2 size={16} />
-          {post.reposter.displayName} 转发
+          <AccountName account={post.reposter} /> 转发
         </Link>
       )}
       <div className="riverAuthor">
