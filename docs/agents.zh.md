@@ -24,7 +24,7 @@
 
 ## 离线命令
 
-`repo_exec` 需要执行权限和 [Linux Sandcrab](deployment.zh.md)。每次调用都从全新的离线 `/workspace` 开始。用 `access.sb` 判断能否使用 `sb status`、`sb notes` 和 `sb games --limit 5`。隔离环境的 `README.md` 列出可用文件。命令无法使用宿主机终端或远程抓取文件。
+`repo_exec` 需要执行权限和 [Linux Sandcrab](deployment.zh.md)。每次调用都从 `/workspace` 启动新的离线终端。未选择工作副本时，退出即清理文件。用 `access.sb` 判断能否使用 `sb status`、`sb notes` 和 `sb games --limit 5`。隔离环境的 `README.md` 列出可用文件。命令无法使用宿主机终端或远程抓取文件。
 
 1. 有阅读笔记权限时，以 `{"note_index":true,"command":"cat index.json"}` 调用 `repo_exec`，用 `offset` 翻页。索引只含摘要。
 2. 下次调用用 `note_ids` 指定至多 16 个 ID，正文会出现在 `notes/ID.md`。有图片权限时，用 `note_image` 指定 `id`、当前 `revision` 和 `image_index`，将一张原图载入 `input/image`。有 Steam 权限时，`steam: true` 会载入 `connections/steam/library.json`。
@@ -36,4 +36,12 @@
 
 `artifact` 可在本次回复中返回一份 UTF-8 文本或通过校验的 PNG、JPEG、GIF 文件。图片使用 `.png`、`.jpg`、`.jpeg` 或 `.gif` 扩展名。用 `save.file` 选择一份私人 Markdown 输出，可用 `save.image` 附加一张通过校验的图片。编辑已有笔记还需 `save.id` 和 `save.revision`。每项输出和每张请求的原图均限 1 MiB。每篇笔记至多八张图。隔离环境的输入含工具箱和说明，总计限 8 MiB，单文件限 2 MiB。命令最多运行 10 秒。
 
-执行和清理都成功后才能取回输出。命令失败、缺失文件、返回文件校验失败或清理失败时，不会执行请求的保存。未选中的文件会消失。随回复送达的结果没有后续下载链接。撤销授权无法收回已经送达的字节。
+执行和清理都成功后才能取回输出。命令失败、缺失文件、返回文件校验失败或清理失败时，不会执行请求的保存。未使用工作副本时，未选中的文件会消失。随回复送达的结果没有后续下载链接。撤销授权无法收回已经送达的字节。
+
+## 接着上次的任务做
+
+在同一把钥匙上勾选「隔离执行」和「跨步骤保留文件」，用 `access.retain` 检查。工作副本只属于创建它的钥匙。更改授权后旧副本失效，断开 Steam 也会让带有游戏库的副本失效。每个账号最多保留四份，每份按 64 MiB、4,096 个文件系统节点定期检查用量。闲置 30 分钟后副本过期。如果需要主人先审阅，请在开始前询问。任务完成后及时保存私人版本，公开仍要主人确认。
+
+1. 发送 `{"copy":"new","command":"cat AGENTS.md; ls -a"}`。有阅读权限时，默认载入最近 50 篇以内的笔记正文和索引。用 `offset` 换页。笔记较大时，使用 `note_index` 仅加载索引，或用 `note_ids` 缩小范围。Steam 和图片输入也在创建时选择。
+2. 后续命令带上返回的 `copy` 编号。临时文件放在 `.tmp/`。每次命令都会重启终端，变量、进程和 `/tmp` 不保留。命令中断后先查看原副本和私人历史，再决定如何继续。
+3. 用 `{"copy":"编号","discard":true}` 提前放弃副本。放弃后立即失去访问权，后台负责清理文件。

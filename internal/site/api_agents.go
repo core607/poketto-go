@@ -28,21 +28,21 @@ func (s *site) agentSettings(w http.ResponseWriter, r *http.Request, u account.U
 	items := make([]responseMap, 0, len(keys))
 	for _, k := range keys {
 		linked := k.SteamID != "" && k.SteamID == link.ID
-		items = append(items, responseMap{"id": k.ID, "revision": k.Revision, "name": k.Name, "expires": k.Expires, "read": k.Read, "media": k.Media, "write": k.Write, "profile": k.Profile, "execute": k.Execute, "steam": linked, "draft": linked && k.Draft, "stale": k.SteamID != "" && !linked})
+		items = append(items, responseMap{"id": k.ID, "revision": k.Revision, "name": k.Name, "expires": k.Expires, "read": k.Read, "media": k.Media, "write": k.Write, "profile": k.Profile, "execute": k.Execute, "retain": k.Retain, "steam": linked, "draft": linked && k.Draft, "stale": k.SteamID != "" && !linked})
 	}
-	writeJSON(w, 200, responseMap{"keys": items, "origin": s.origin(r), "link": link.ID, "demo": link.Demo, "execution": s.runner != nil})
+	writeJSON(w, 200, responseMap{"keys": items, "origin": s.origin(r), "link": link.ID, "demo": link.Demo, "execution": s.runner != nil, "copies": s.copies})
 }
 func (s *site) changeAgent(w http.ResponseWriter, r *http.Request, u account.User) {
 	var in struct {
-		Revision                                           int64
-		ID, Name, Link                                     string
-		Read, Media, Write, Execute, Profile, Steam, Draft bool
+		Revision                                                   int64
+		ID, Name, Link                                             string
+		Read, Media, Write, Execute, Retain, Profile, Steam, Draft bool
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
 	action := r.PathValue("action")
-	grant := agents.Permissions{Read: in.Read, Media: in.Media, Write: in.Write, Execute: in.Execute, Profile: in.Profile, Draft: in.Draft}
+	grant := agents.Permissions{Read: in.Read, Media: in.Media, Write: in.Write, Execute: in.Execute, Retain: in.Retain, Profile: in.Profile, Draft: in.Draft}
 	if action != "revoke" {
 		if in.Steam {
 			link, err := s.steam.Connection(r.Context(), u.ID)
@@ -51,6 +51,10 @@ func (s *site) changeAgent(w http.ResponseWriter, r *http.Request, u account.Use
 				return
 			}
 			grant.SteamID = link.ID
+		}
+		if in.Retain && (!s.copies || !in.Execute) {
+			apiError(w, 409, "请先启用隔离执行和临时文件留存。")
+			return
 		}
 		if in.Execute && s.runner == nil {
 			apiError(w, 409, "当前服务未启用隔离执行。")

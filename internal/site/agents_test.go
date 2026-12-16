@@ -240,6 +240,7 @@ func TestNativeAgentExecution(t *testing.T) {
 	t.Setenv("POKETTO_SANDCRAB_SOCKET", socket)
 	t.Setenv("POKETTO_SANDCRAB_PROFILE", os.Getenv("POKETTO_TEST_SANDCRAB_PROFILE"))
 	t.Setenv("POKETTO_SB_PATH", os.Getenv("POKETTO_TEST_SB_PATH"))
+	t.Setenv("POKETTO_COPY_STORAGE", "on")
 	owner, _ := agentBrowser(t)
 	owner.form(t, "/steam/demo", formFields(t, owner.get(t, "/steam", 200).body, "csrf"), 303)
 	_, client := grantAgent(t, owner, "read", "write", "execute", "steam", "media")
@@ -284,6 +285,29 @@ func TestNativeAgentExecution(t *testing.T) {
 	_, restricted := grantAgent(t, owner, "execute")
 	invoke(t, restricted, "repo_exec", args{"note_index": true, "command": "cat index.json"}, true)
 	invoke(t, restricted, "repo_exec", request, true)
+	t.Run("resume a private copy", func(t *testing.T) {
+		_, one := grantAgent(t, owner, "read", "execute", "retain", "write", "steam")
+		_, two := grantAgent(t, owner, "execute", "retain", "read")
+		open := args{"copy": "new", "steam": true, "command": "set -e; test -f AGENTS.md; test -f notes/AGENTS.md; test -f connections/steam/library.json; grep -l 'private work' notes/*.md; printf 'fresh draft' >.tmp/a.md"}
+		invoke(t, client, "repo_exec", open, true)
+		includes(t, invoke(t, one, "access", args{}, false), `"retain":true`)
+		answer := invoke(t, one, "repo_exec", open, false)
+		var copy struct{ Copy, State, Expires string }
+		if json.Unmarshal([]byte(answer), &copy) != nil || copy.State != "succeeded" || copy.Copy == "" || copy.Expires == "" {
+			t.Fatal(answer)
+		}
+		cont := args{"copy": copy.Copy, "command": "cat .tmp/a.md"}
+		invoke(t, two, "repo_exec", cont, true)
+		invoke(t, one, "repo_exec", args{"copy": copy.Copy, "command": "true", "steam": true}, true)
+		includes(t, invoke(t, two, "repo_exec", args{"copy": "new", "command": "test ! -f .tmp/a.md && test ! -d connections && echo isolated"}, false), "isolated")
+		cont["save"] = args{"file": ".tmp/a.md", "title": "Resumed private draft"}
+		includes(t, invoke(t, one, "repo_exec", cont, false), "fresh draft", "saved", copy.Copy)
+		includes(t, invoke(t, client, "notebook", args{"action": "list"}, false), "Resumed private draft")
+		discard := args{"copy": copy.Copy, "discard": true}
+		invoke(t, two, "repo_exec", discard, true)
+		includes(t, invoke(t, one, "repo_exec", discard, false), "discarded")
+		invoke(t, one, "repo_exec", cont, true)
+	})
 }
 
 func TestAgentEscapedMarkdown(t *testing.T) {

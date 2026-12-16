@@ -24,7 +24,7 @@ For a replacement draft, pass the latest `draft_revision` from `library` to `pre
 
 ## Offline commands
 
-`repo_exec` needs execution permission and [Linux Sandcrab](deployment.md). Every invocation starts in a fresh offline `/workspace`. Check `access.sb` for the optional commands `sb status`, `sb notes` and `sb games --limit 5`. The guest's `README.md` lists available files. No host shell or remote file fetch is available.
+`repo_exec` needs execution permission and [Linux Sandcrab](deployment.md). Each command starts in a fresh offline shell at `/workspace`. Files are disposable unless you opt into a working copy. Check `access.sb` for the optional commands `sb status`, `sb notes` and `sb games --limit 5`. The guest's `README.md` lists available files. No host shell or remote file fetch is available.
 
 1. With note reading enabled, call `repo_exec` with `{"note_index":true,"command":"cat index.json"}`. Page with `offset`. Only summaries enter the index.
 2. On the next call, select up to 16 IDs with `note_ids`. Their bodies appear at `notes/ID.md`. With image permission, `note_image` accepts `id`, current `revision` and `image_index` and loads one original at `input/image`. With Steam permission, `steam: true` loads `connections/steam/library.json`.
@@ -36,4 +36,12 @@ For a replacement draft, pass the latest `draft_revision` from `library` to `pre
 
 `artifact` returns one UTF-8 text or validated PNG, JPEG or GIF file inline. Use `.png`, `.jpg`, `.jpeg` or `.gif` for images. `save.file` selects one private Markdown output. An optional `save.image` attaches one validated image. Existing note edits also need `save.id` and `save.revision`. Each output and each requested original is limited to 1 MiB. A note holds up to eight images. Guest inputs including the toolbox and guide are limited to 8 MiB total and 2 MiB per file. The command runs for up to 10 seconds.
 
-Outputs require successful execution and cleanup. A failed command, missing file, rejected artifact or failed cleanup prevents the requested save. Unselected files disappear. Inline results have no later download link. Revocation cannot retract bytes already delivered.
+Outputs require successful execution and cleanup. A failed command, missing file, rejected artifact or failed cleanup prevents the requested save. Unselected files disappear on disposable runs. Inline results have no later download link. Revocation cannot retract bytes already delivered.
+
+## Continue a task
+
+Enable execution and **跨步骤保留文件** on one key. Check `access.retain`. A copy belongs to that key and grant revision. Replacing the linked Steam account invalidates any copy containing its snapshot. An account can keep up to four copies. Each has a 64 MiB and 4,096 entry budget with periodic accounting. Files expire after 30 idle minutes. Ask about review before starting and save completed work privately before expiry. Publication still requires owner confirmation.
+
+1. Send `{"copy":"new","command":"cat AGENTS.md; ls -a"}`. With read access this includes up to 50 recent bodies and their index. Use `offset` for another page. For large notes request the index alone with `note_index` or select a smaller set with `note_ids`. Choose Steam and image inputs at creation.
+2. Use the returned `copy` ID for subsequent commands. Keep temporary files in `.tmp/`. A new shell forgets variables, processes and `/tmp`. On failure inspect the same copy and private history before writing again.
+3. Send `{"copy":"ID","discard":true}` to retire it early. A retired copy cannot be reopened. Cleanup runs in the background.

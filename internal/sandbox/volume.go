@@ -12,6 +12,17 @@ const (
 	CopyInodes = 4096
 )
 
+func (c *Client) CheckCopies(ctx context.Context) error {
+	_, p, err := c.discover(ctx)
+	if err != nil {
+		return err
+	}
+	if !p.volumes {
+		return errors.New("Sandcrab storage is not enabled")
+	}
+	return nil
+}
+
 // NewVolumeID gives the caller an opaque handle to journal before any remote
 // allocation. An abandoned creation can then be collected after a restart.
 func NewVolumeID() string { return newID() }

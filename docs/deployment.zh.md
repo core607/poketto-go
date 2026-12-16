@@ -33,6 +33,7 @@ tar -xzf poketto-linux-amd64.tar.gz -C release
 | `POKETTO_DATA_DIR` | 私有可写目录的绝对路径，例如 `/var/lib/poketto-go`。 |
 | `DATABASE_URL` | 专用数据库的连接串。通过受保护的环境变量提供凭据。 |
 | `POKETTO_STEAM_API_KEY` | 可选的服务端 Steam 密钥。留空时仍可使用演示，真实 Steam 连接不可用。 |
+| `POKETTO_COPY_STORAGE` | 仅在独立的 Sandcrab 实例启用原生存储后设为 `on`。每卷允许 64 MiB 和 4096 个文件系统节点。恢复备份时使用独立的空临时存储。清理程序在启动时及之后每分钟检查未完成的删除。 |
 | `POKETTO_SANDCRAB_SOCKET` 和 `POKETTO_SANDCRAB_PROFILE` | 可选的 Unix 套接字绝对路径与配置名称。启用代理执行须同时设置。 |
 | `POKETTO_SB_PATH` | 可选的 Sandcrab 工具箱路径。按下文校验文件。 |
 

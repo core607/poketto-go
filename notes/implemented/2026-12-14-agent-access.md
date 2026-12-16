@@ -14,7 +14,9 @@ Browser consent binds the Steam grant to the local link ID. The verified Steam i
 
 The [Sandcrab adapter](../../internal/sandbox/sandbox.go) opens a fresh offline session on a trusted local service. The caller selects the note index, individual bodies, a current attachment or a Steam snapshot for each invocation. The application authorizes each input separately. A note can contain private originals with embedded metadata, so a Markdown grant alone cannot read them. Image access requires explicit opt-in, including on existing keys. The current note revision and attachment position bind the selection.
 
-After successful execution and cleanup, a caller can receive one bounded artifact inline and explicitly save one private note with an optional generated image. The reply creates no reusable download authority. Edits retain the expected revision, existing attachments and source credit. A command without a save has no persistence. An unavailable service cannot cause a host shell to run.
+After successful execution and cleanup, a caller can receive one bounded artifact inline and explicitly save one private note with an optional generated image. The reply creates no reusable download authority. Edits retain the expected revision, existing attachments and source credit. Without retention, a command without a save has no persistence. An unavailable service cannot cause a host shell to run.
+
+Retention requires independent consent on each executing key. The [copy ledger](../../internal/agents/copies.go) binds one disposable volume to an account, key, revision and selected Steam link. A reused shell could share processes and variables across commands. Fresh shells over the same private volume keep files alone. A copy never confers publication or write authority. Its expiry and a separate cleanup record make denial independent of disk availability. Restores exclude scratch data and start with fresh keys and storage. [Copy tests](../../internal/agents/copies_test.go) cover revision changes, restart and cleanup.
 
 ## Alternatives
 

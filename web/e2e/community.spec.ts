@@ -555,6 +555,35 @@ test("the owner reads before editing, restores a version and selects a single pu
   await expect(reader.locator("img")).toHaveCount(2);
 });
 
+test("temporary files require a deliberate execution grant", async ({
+  page,
+  baseURL,
+}) => {
+  await register(page.request, baseURL!);
+  await page.route("**/api/agents", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...(await response.json()), execution: true, copies: true },
+    });
+  });
+  await page.goto("/agents");
+  await page.getByRole("button", { name: "创建钥匙" }).click();
+  const dialog = page.getByRole("dialog");
+  const execute = dialog.getByRole("switch", { name: "隔离执行" });
+  const retain = dialog.getByRole("switch", { name: "跨步骤保留文件" });
+  await expect(retain).toHaveCount(0);
+  await execute.click();
+  await expect(retain).not.toBeChecked();
+  await retain.click();
+  await expect(retain).toBeChecked();
+  await layout(page);
+  await execute.click();
+  await expect(retain).toHaveCount(0);
+  await execute.click();
+  await expect(retain).not.toBeChecked();
+});
+
 test("appearance persists and AI keys stay scoped, editable and revocable", async ({
   page,
   baseURL,

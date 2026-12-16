@@ -8,9 +8,9 @@ The [personal agent contract](../implemented/2026-12-14-agent-access.md) support
 
 ## Proposal
 
-Pending [owner decision](https://github.com/core607/poketto-go/issues/14).
+[Issue 14](https://github.com/core607/poketto-go/issues/14) settled opt-in working copies. The [agent contract](../implemented/2026-12-14-agent-access.md) owns that behavior.
 
-Evaluate `repo_exec` as the primary interface for multi-step work. Keep typed calls available until clients can discover, inspect and save their authorized data without accepting new permissions. Decide separately whether to replace any tool, retain a workspace between calls, introduce deferred downloads or admit network or host operations. Each needs explicit approval and its own authorization and recovery contract. Existing credentials must gain none of these powers implicitly.
+Evaluate `repo_exec` as the primary interface for multi-step work. Keep typed calls available until clients can discover, inspect and save their authorized data without accepting new permissions. Decide separately whether to replace any tool, introduce deferred downloads or admit network or host operations. Each needs explicit approval and its own authorization and recovery contract. Existing credentials must gain none of these powers implicitly.
 
 ## Alternatives
 
@@ -18,7 +18,7 @@ The [Java file entrance](../../history/java/notes/implemented/2026-09-10-codeact
 
 ## Consequences
 
-Keeping the existing paths preserves small clients and explicit per-call data selection. It costs repeated preparation and limits transfers to a single reply. Persistent execution would need separate storage budgets, deletion guarantees and isolation from [participant programs](2026-12-14-sharing-and-interaction.md).
+Keeping the existing paths preserves small clients and explicit per-call data selection. It costs repeated preparation and limits transfers to a single reply. Retention requires separate storage budgets, deletion guarantees and isolation from [participant programs](2026-12-14-sharing-and-interaction.md).
 
 ## Acceptance criteria
 
