@@ -18,7 +18,8 @@ const saveGuide = `Use sb save --help for a private batch of Markdown files. Eac
 For loaded or previously saved paths use the original path to edit the same note.
 Select exactly one batch per command. Use either sb save or repo_exec save, never both.
 A staged reply only confirms file selection. Check the final MCP saved receipt for commit IDs.
-On conflict, preserve your draft and read the latest private revision before reconciling.
+On conflict send only the copy ID to repo_exec. Read the latest note with note_ids and no copy.
+Merge it into your draft, then use repo_exec save with file, title, id and that latest revision on this copy.
 `
 
 type saveSelection struct {
@@ -94,7 +95,7 @@ func (s *site) commitSelection(ctx context.Context, k agents.Key, c *agents.Copy
 		if exists {
 			current, err := s.notes.Get(ctx, k.Owner, base.ID, "")
 			if err != nil || current.Revision != base.Revision {
-				return nil, errors.New("private note changed; inspect the latest version before saving")
+				return nil, errors.New("private note changed; send only the copy ID for conflicts, then read the latest note with note_ids and no copy")
 			}
 			n = current
 		} else {
@@ -136,7 +137,7 @@ func (s *site) commitSelection(ctx context.Context, k agents.Key, c *agents.Copy
 		return nil, err
 	}
 	if errors.Is(err, notes.ErrConflict) {
-		return nil, errors.New("private note changed; no drafts saved")
+		return nil, errors.New("private note changed; no drafts saved. Send only the copy ID for conflicts")
 	}
 	if err != nil {
 		return nil, errors.New("private save uncertain; inspect history before retrying")

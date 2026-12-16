@@ -1,0 +1,62 @@
+package site
+
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+
+	"github.com/core607/poketto-go/internal/agents"
+)
+
+type draftSelection struct {
+	Kind string `json:"kind" jsonschema:"profile or showcase"`
+	File string `json:"file" jsonschema:"Relative JSON file in this working copy"`
+}
+
+func (d draftSelection) allowed(k agents.Key) bool {
+	return d.Kind == "profile" && k.Profile || d.Kind == "showcase" && k.Draft && k.SteamID != ""
+}
+
+func draftGuide(k agents.Key) string {
+	var guide string
+	if k.Profile {
+		guide += `For a profile draft use repo_exec draft={"kind":"profile","file":"profile.json"}.
+Supply display_name, bio, world_intro, theme (sea, print, tools, night, fern or peach), and order (recent, games or writing).
+`
+	}
+	if k.SteamID != "" {
+		guide += `Request steam=true on a new copy for connections/steam/library.json. Use achievements=APP_ID alongside steam for achievements.json.
+`
+	}
+	if k.Draft {
+		guide += `For a showcase draft use repo_exec draft={"kind":"showcase","file":"showcase.json"}.
+Supply title, description, 1-12 app_ids from your library, and optional reviews (app_id, review). To replace an existing draft pass draft_revision from the library. Include show_playtime only when asked.
+`
+	}
+	return guide
+}
+
+func (s *site) preparePresentation(ctx context.Context, k agents.Key, d draftSelection, data []byte) (responseMap, error) {
+	if !d.allowed(k) || !k.Execute || !k.Retain || !s.executionCurrent(ctx, k, d.Kind == "showcase") {
+		return nil, agents.ErrDenied
+	}
+	invalid := errors.New("check draft JSON and AGENTS.md, maximum 32 KiB")
+	if len(data) > 32<<10 || len(data) == 0 {
+		return nil, invalid
+	}
+	if d.Kind == "profile" {
+		var profile profileInput
+		if json.Unmarshal(data, &profile, json.RejectUnknownMembers(true)) != nil {
+			return nil, invalid
+		}
+		_, out, err := s.agentProfile(ctx, nil, profile)
+		return out, err
+	}
+	var selection showcaseInput
+	if json.Unmarshal(data, &selection, json.RejectUnknownMembers(true)) != nil || selection.Action != "" || selection.AppID != 0 || selection.Offset != 0 {
+		return nil, invalid
+	}
+	selection.Action = "prepare"
+	_, out, err := s.agentShowcase(ctx, nil, selection)
+	return out, err
+}

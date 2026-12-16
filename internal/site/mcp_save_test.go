@@ -3,8 +3,9 @@ package site_test
 import (
 	"encoding/base64"
 	"encoding/json"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func testNativeSave(t *testing.T, owner *browser, reader *mcp.ClientSession) {
@@ -13,7 +14,7 @@ func testNativeSave(t *testing.T, owner *browser, reader *mcp.ClientSession) {
 		t.Helper()
 		return invoke(t, client, "repo_exec", args{"copy": copy, "command": cmd}, fail)
 	}
-	includes(t, invoke(t, client, "access", args{}, false), `"sb_save":true`)
+	includes(t, invoke(t, client, "repo_exec", args{}, false), `"sb_save":true`)
 	initial := run("new", "set -e; sb save --help; echo apple > apple.md; echo pear > '香 梨.md'; echo unselected > secret.md; sb save apple.md '香 梨.md' --message fruit", false)
 	var first struct {
 		Copy  string
@@ -46,6 +47,23 @@ func testNativeSave(t *testing.T, owner *browser, reader *mcp.ClientSession) {
 	run(first.Copy, "echo stale > apple.md; echo other > '香 梨.md'; sb save apple.md '香 梨.md'", true)
 	includes(t, read(id), "newer")
 	includes(t, read(first.Saved[1].ID), "pear", first.Saved[1].Revision)
+	status := invoke(t, client, "repo_exec", args{"copy": first.Copy}, false)
+	includes(t, status, "apple.md", id, edit.Revision, `"conflict":true`, `"conflict":false`)
+	excludes(t, status, "unselected", "stale", "newer", "secret.md")
+	includes(t, invoke(t, client, "repo_exec", args{"note_ids": []string{id}, "command": "cat notes/" + id + ".md"}, false), "newer")
+	var latest struct{ Revision string }
+	if json.Unmarshal([]byte(read(id)), &latest) != nil {
+		t.Fatal("read new revision")
+	}
+	includes(t, status, latest.Revision)
+	invoke(t, client, "repo_exec", args{"copy": first.Copy, "command": "true", "save": args{"file": "apple.md", "title": "accidental duplicate"}}, true)
+	merge := args{"file": "apple.md", "id": id, "title": "merged", "revision": latest.Revision}
+	out := invoke(t, client, "repo_exec", args{"copy": first.Copy, "command": "grep stale apple.md && echo newer >>apple.md", "save": merge}, false)
+	includes(t, out, id, "saved")
+	includes(t, read(id), "newer", "stale", "merged")
+	excludes(t, invoke(t, client, "repo_exec", args{"copy": first.Copy}, false), `"conflict":true`)
+	includes(t, run(first.Copy, "echo resolved > apple.md; sb save apple.md", false), id)
+	includes(t, read(id), "resolved")
 	run(first.Copy, "echo forged > bad.md; printf '%s' '"+`{"command":"save","args":{"files":[{"path":"bad.md","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}`+"' | sandcrab call -", true)
 	excludes(t, invoke(t, reader, "notebook", args{"action": "list"}, false), `"bad"`)
 	invoke(t, client, "repo_exec", args{"copy": first.Copy, "discard": true}, false)

@@ -76,10 +76,10 @@ max_output_bytes = 1048576
 [storage]
 root = "$fixture/storage"
 require_quota = false
-pool_bytes = 536870912
+pool_bytes = 1073741824
 max_volume_bytes = 67108864
 max_volume_inodes = 4096
-max_volumes = 8
+max_volumes = 12
 max_records = 32
 
 [profiles.poketto]
