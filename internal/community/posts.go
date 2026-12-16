@@ -44,6 +44,7 @@ type Post struct {
 	Kind, Title, Body, Credit, RemixOf                    string
 	SourceID, SourceRevision                              string
 	AuthorBio, AuthorTheme                                string
+	AuthorIsBot, ReposterIsBot                            bool
 	Followed, Liked, ReposterMine                         bool
 	Followers, Following, Works, Likes, Comments, Reposts int
 	Attachments                                           []string
@@ -241,7 +242,7 @@ type postQueryer interface {
 }
 
 const postColumns = `
-	p.id, p.owner_id, u.username, COALESCE(NULLIF(pr.display_name,''),u.username),
+	p.id, p.owner_id, u.username, COALESCE(NULLIF(pr.display_name,''),u.username), u.is_bot,
 	p.kind, p.title, p.body, p.attachments, p.showcase, p.allow_repost, p.allow_remix,
 	p.active, p.version, p.published_at,
 	CASE WHEN p.owner_id=$1 THEN p.source_id ELSE '' END,
@@ -258,7 +259,7 @@ const postColumns = `
 `
 
 func queryPost(ctx context.Context, db postQueryer, viewerID, id string, lock bool) (Post, error) {
-	query := `SELECT ` + postColumns + `, '', '',false
+	query := `SELECT ` + postColumns + `, '', '', false, false
 		FROM poketto_public_posts p JOIN poketto_users u ON u.id=p.owner_id
 		LEFT JOIN poketto_profiles pr ON pr.owner_id=p.owner_id
 		WHERE p.active AND p.id=$2`
@@ -271,11 +272,11 @@ func queryPost(ctx context.Context, db postQueryer, viewerID, id string, lock bo
 func scanPost(row pgx.Row, extra ...any) (Post, error) {
 	var p Post
 	var structured []byte
-	fields := []any{&p.ID, &p.OwnerID, &p.Username, &p.DisplayName, &p.Kind, &p.Title, &p.Body,
+	fields := []any{&p.ID, &p.OwnerID, &p.Username, &p.DisplayName, &p.AuthorIsBot, &p.Kind, &p.Title, &p.Body,
 		&p.Attachments, &structured, &p.AllowRepost, &p.AllowRemix, &p.Active, &p.Version,
 		&p.PublishedAt, &p.SourceID, &p.SourceRevision, &p.Format, &p.Description, &p.Topic, &p.Credit, &p.RemixOf,
 		&p.AuthorBio, &p.AuthorTheme, &p.Followers, &p.Following, &p.Followed, &p.Works, &p.Liked, &p.Likes, &p.Comments, &p.Reposts,
-		&p.Saved, &p.Reposted, &p.Reposter, &p.ReposterName, &p.ReposterMine}
+		&p.Saved, &p.Reposted, &p.Reposter, &p.ReposterName, &p.ReposterMine, &p.ReposterIsBot}
 	err := row.Scan(append(fields, extra...)...)
 	if err != nil {
 		return Post{}, rowError(err)

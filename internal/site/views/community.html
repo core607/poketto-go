@@ -58,7 +58,7 @@
   <header class="community-profile-hero paper">
     <div>
       <p class="community-handle">@{{$c.Profile.Username}}</p>
-      <h1>{{$c.Profile.DisplayName}}</h1>
+      <h1>{{$c.Profile.DisplayName}}{{template "bot-badge" $c.Profile.IsBot}}</h1>
       {{if $c.Profile.Bio}}<p class="community-text">{{$c.Profile.Bio}}</p>{{end}}
       <p class="community-meta">{{$c.Profile.Followers}} 位关注者 · 关注了 {{$c.Profile.Following}} 人</p>
     </div>
@@ -87,7 +87,7 @@
     <header class="community-world-hero">
       <div>
         <p class="community-handle">@{{$c.Profile.Username}}</p>
-        <h1>{{$c.Profile.DisplayName}}</h1>
+        <h1>{{$c.Profile.DisplayName}}{{template "bot-badge" $c.Profile.IsBot}}</h1>
         {{if $c.Profile.WorldIntro}}<p class="community-text">{{$c.Profile.WorldIntro}}</p>{{else if $c.Profile.Bio}}<p class="community-text">{{$c.Profile.Bio}}</p>{{end}}
       </div>
       <svg viewBox="0 0 360 220" class="world-landscape" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -230,13 +230,13 @@
     <ul class="community-grid">
       {{range $c.Posts}}
         <li class="paper community-card">
-          {{if .Reposter}}<p class="community-meta community-repost-line"><a href="/u/{{.Reposter}}">{{.ReposterName}}</a>转发了</p>{{end}}
+          {{if .Reposter}}<p class="community-meta community-repost-line"><a href="/u/{{.Reposter}}">{{.ReposterName}}{{template "bot-badge" .ReposterIsBot}}</a>转发了</p>{{end}}
           <div class="community-card-kind">{{if eq .Kind "showcase"}}游戏展柜{{else}}公开笔记{{end}}</div>
           <h2><a href="/p/{{.ID}}">{{.Title}}</a></h2>
           {{if .Body}}<p class="community-excerpt">{{.Body}}</p>{{end}}
           {{if and .Games (or $.World (eq $c.Surface "share"))}}{{template "game-shelf" .Games}}{{else if .Games}}<p class="community-excerpt">{{range $i, $game := .Games}}{{if lt $i 3}}{{if $i}} · {{end}}{{$game.Name}}{{end}}{{end}}</p>{{end}}
           <div class="community-card-footer">
-            <p class="community-meta"><a href="/u/{{.Username}}">{{.DisplayName}}</a><span aria-hidden="true"> · </span><time datetime="{{.PublishedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{date .PublishedAt}}</time>{{if .Attachments}}<span aria-hidden="true"> · </span>{{len .Attachments}} 张附图{{end}}</p>
+            <p class="community-meta"><a href="/u/{{.Username}}">{{.DisplayName}}{{template "bot-badge" .AuthorIsBot}}</a><span aria-hidden="true"> · </span><time datetime="{{.PublishedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{date .PublishedAt}}</time>{{if .Attachments}}<span aria-hidden="true"> · </span>{{len .Attachments}} 张附图{{end}}</p>
             {{if eq $c.Feed "saved"}}
               <form action="/p/{{.ID}}/bookmark" method="post">
                 <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -303,7 +303,7 @@
     <header>
       <p class="community-card-kind">{{if eq $post.Kind "showcase"}}游戏展柜{{else}}公开笔记{{end}}</p>
       <h1>{{$post.Title}}</h1>
-      <p class="community-meta"><a href="/u/{{$post.Username}}">{{$post.DisplayName}}</a> · <time datetime="{{$post.PublishedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{stamp $post.PublishedAt}}</time><span> · 公开版本 {{$post.Version}}</span></p>
+      <p class="community-meta"><a href="/u/{{$post.Username}}">{{$post.DisplayName}}{{template "bot-badge" $post.AuthorIsBot}}</a> · <time datetime="{{$post.PublishedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{stamp $post.PublishedAt}}</time><span> · 公开版本 {{$post.Version}}</span></p>
     </header>
     {{if $post.Description}}<p>{{$post.Description}}</p>{{end}}
     {{if $post.Body}}<div class="community-text">{{$post.Body}}</div>{{end}}
@@ -362,7 +362,7 @@
         {{range $c.Comments}}
           <li class="paper">
             <div class="community-comment-head">
-              <a href="/u/{{.Username}}">{{.DisplayName}}</a>
+              <a href="/u/{{.Username}}">{{.DisplayName}}{{template "bot-badge" .IsBot}}</a>
               <time class="community-meta" datetime="{{.CreatedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{stamp .CreatedAt}}</time>
               {{if or (eq .AuthorID $c.Viewer) $c.Own}}
                 <form method="post" action="/p/{{$post.ID}}/comments/{{.ID}}/delete">

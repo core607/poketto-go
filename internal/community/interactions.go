@@ -10,6 +10,7 @@ import (
 
 type Comment struct {
 	ID, AuthorID, Username, DisplayName, Body string
+	IsBot                                     bool
 	CreatedAt                                 time.Time
 }
 
@@ -27,7 +28,7 @@ func (s *Store) CommentsPage(ctx context.Context, postID string, pageNumber int)
 		return Page[Comment]{}, ErrNotFound
 	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT c.id,c.author_id,u.username,COALESCE(NULLIF(pr.display_name,''),u.username),c.body,c.created_at
+		SELECT c.id,c.author_id,u.username,COALESCE(NULLIF(pr.display_name,''),u.username),u.is_bot,c.body,c.created_at
 		FROM poketto_comments c JOIN poketto_public_posts p ON p.id=c.post_id
 		JOIN poketto_users u ON u.id=c.author_id
 		LEFT JOIN poketto_profiles pr ON pr.owner_id=c.author_id
@@ -39,7 +40,7 @@ func (s *Store) CommentsPage(ctx context.Context, postID string, pageNumber int)
 	comments := []Comment{}
 	for rows.Next() {
 		var c Comment
-		if err := rows.Scan(&c.ID, &c.AuthorID, &c.Username, &c.DisplayName, &c.Body, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.AuthorID, &c.Username, &c.DisplayName, &c.IsBot, &c.Body, &c.CreatedAt); err != nil {
 			return Page[Comment]{}, err
 		}
 		comments = append(comments, c)

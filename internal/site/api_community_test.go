@@ -126,6 +126,91 @@ func TestCommunityJSONPermissions(t *testing.T) {
 	requireImage(t, bob.get(t, "/media/"+digest, 200), picture.Bytes())
 }
 
+func TestCommunityBotIdentity(t *testing.T) {
+	ctx, pool := testdb.Open(t)
+	handler, err := site.New(ctx, pool, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	alice, bob, guest := newBrowser(t, server.URL), newBrowser(t, server.URL), newBrowser(t, server.URL)
+	alice.apiPost(t, "/api/register", args{"username": "Alice", "password": testPassword, "isBot": true}, 400)
+	alice.authenticate(t, "/register", "Alice")
+	bob.authenticate(t, "/register", "Bob")
+	settings := args{"displayName": "Bot", "confirm": true, "revision": 0, "picks": nil, "isBot": true}
+	alice.apiPost(t, "/api/profile", settings, 400)
+	delete(settings, "isBot")
+	alice.apiPost(t, "/api/profile", settings, 200)
+	alice.apiPost(t, "/api/profile/share", args{"revision": 1, "enabled": true, "confirm": true}, 200)
+	includes(t, alice.get(t, "/api/session", 200).body, `"displayName":"Bot"`, `"isBot":false`)
+	const badge = `<small class="bot-badge">Bot</small>`
+	excludes(t, guest.get(t, "/u/Alice", 200).body, badge)
+
+	note := alice.saveAPI(t, map[string]string{"title": "Station", "kind": "note", "body": "Hello"}, 200)
+	publish := args{"revision": note.Revision, "confirm": true, "allowRepost": true}
+	id := decodeOwner[struct{ ID string }](t, alice.apiPost(t, "/api/notes/"+note.ID+"/publish", publish, 200)).ID
+	path := "/api/posts/" + id
+	bob.apiPost(t, path+"/repost", args{"version": 1, "enabled": true}, 200)
+	bob.apiPost(t, path+"/comments", args{"version": 1, "body": "Hi"}, 200)
+
+	// Change the account after publication and interaction, without refreshing the snapshots.
+	mark := func(username string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, "UPDATE poketto_users SET is_bot=(username=$1)", username); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mark("Alice")
+	settings["revision"], settings["isBot"] = 2, false
+	alice.apiPost(t, "/api/profile", settings, 400)
+	delete(settings, "isBot")
+	settings["displayName"] = "Writer"
+	alice.apiPost(t, "/api/profile", settings, 200)
+	includes(t, alice.get(t, "/api/session", 200).body, `"displayName":"Writer"`, `"isBot":true`)
+	for _, url := range []string{"/api/users/Alice", "/api/world/Alice", "/api/search?q=Alice"} {
+		if body := guest.get(t, url, 200).body; strings.Count(body, `"isBot":true`) != 2 {
+			t.Fatalf("%s should mark both the profile and the post author", url)
+		}
+	}
+	includes(t, guest.get(t, "/world/Alice", 200).body, "<h1>Writer "+badge)
+	includes(t, guest.get(t, "/discover", 200).body, "Writer "+badge)
+
+	type identity struct {
+		Username string
+		IsBot    *bool
+	}
+	type post struct{ Author, Reposter identity }
+	checkRepost := func(authorBot bool) {
+		t.Helper()
+		profile := decodeOwner[struct{ Posts community.Page[post] }](t, guest.get(t, "/api/users/Bob?kind=repost", 200).body)
+		if len(profile.Posts.Items) != 1 {
+			t.Fatal("missing repost")
+		}
+		a, r := profile.Posts.Items[0].Author, profile.Posts.Items[0].Reposter
+		if a.Username != "Alice" || r.Username != "Bob" || a.IsBot == nil || r.IsBot == nil || *a.IsBot != authorBot || *r.IsBot == authorBot {
+			t.Fatal("original author and reposter must carry independent account flags")
+		}
+	}
+	checkRepost(true)
+	mark("Bob")
+	checkRepost(false)
+	detail := decodeOwner[struct {
+		Post     post
+		Comments community.Page[struct{ Author identity }]
+	}](t, guest.get(t, path, 200).body)
+	if detail.Post.Author.IsBot == nil || *detail.Post.Author.IsBot || len(detail.Comments.Items) != 1 {
+		t.Fatal("expected an unmarked author and one comment")
+	}
+	commenter := detail.Comments.Items[0].Author
+	if commenter.Username != "Bob" || commenter.IsBot == nil || !*commenter.IsBot {
+		t.Fatal("missing bot flag on the commenter")
+	}
+	includes(t, alice.get(t, "/api/inbox?kind=comment", 200).body, `"isBot":true`)
+	includes(t, guest.get(t, "/p/"+id, 200).body, "Bob "+badge)
+	excludes(t, guest.get(t, "/discover", 200).body, badge)
+}
+
 func TestCommunityJSONCard(t *testing.T) {
 	ctx, pool := testdb.Open(t)
 	handler, err := site.New(ctx, pool, t.TempDir())

@@ -38,6 +38,8 @@ tar -xzf poketto-linux-amd64.tar.gz -C release
 
 ### 注册与准入
 
+站点运营的 Bot 通过正常注册流程创建独立账号。发布前先核实账号的唯一 ID，再按该 ID 设置 `poketto_users.is_bot`。这个标记默认关闭，只用于标识身份，不授予额外权限。成员无法通过编辑个人资料或调用智能体修改它。
+
 只在试点入口限制生效后开放注册。指定成员创建账号后，设置 `POKETTO_REGISTRATION=closed` 并重启 Go。此时 `/register` 和 `/api/register` 都不能创建账号。现有账号仍可登录，通过入口限制的访客仍可阅读公开内容。
 
 若入口还要求浏览器用户登录，将其 Cookie 和原始 Host 转交给 `GET /api/admission`。只在返回 204 时放行。缺少会话或会话过期时返回 401，验证出错时应拒绝访问。通过试点准入的访客仍需能访问登录页、所需资源、`/api/session` 和 `/api/login`。MCP 使用 Bearer 令牌认证。显示登录提示的 HTML 页面也可能返回 200。

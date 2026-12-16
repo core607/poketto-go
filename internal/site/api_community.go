@@ -147,7 +147,8 @@ func (s *site) apiPost(w http.ResponseWriter, r *http.Request, u account.User) {
 	}
 	result := community.Page[commentJSON]{Items: make([]commentJSON, len(comments.Items)), More: comments.More}
 	for i, c := range comments.Items {
-		result.Items[i] = commentJSON{c.ID, identityJSON{c.Username, c.DisplayName, c.AuthorID == u.ID}, c.Body, c.CreatedAt, c.AuthorID == u.ID || post.OwnerID == u.ID}
+		author := identityJSON{Username: c.Username, DisplayName: c.DisplayName, Mine: c.AuthorID == u.ID, IsBot: c.IsBot}
+		result.Items[i] = commentJSON{c.ID, author, c.Body, c.CreatedAt, author.Mine || post.OwnerID == u.ID}
 	}
 	writeJSON(w, 200, responseMap{"post": publicPost(post, u.ID), "comments": result})
 }
@@ -235,7 +236,8 @@ func (s *site) apiInbox(w http.ResponseWriter, r *http.Request, u account.User) 
 	}
 	items := make([]noticeJSON, len(notices.Items))
 	for i, n := range notices.Items {
-		items[i] = noticeJSON{n.ID, n.Kind, identityJSON{n.Username, n.DisplayName, false}, n.PostID, n.Title, n.Body, n.CreatedAt, n.Read}
+		actor := identityJSON{Username: n.Username, DisplayName: n.DisplayName, IsBot: n.IsBot}
+		items[i] = noticeJSON{n.ID, n.Kind, actor, n.PostID, n.Title, n.Body, n.CreatedAt, n.Read}
 	}
 	writeJSON(w, 200, responseMap{"items": items, "more": notices.More, "unread": unread})
 }

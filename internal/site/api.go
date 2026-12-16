@@ -162,7 +162,7 @@ func (s *site) sessionJSON(w http.ResponseWriter, r *http.Request, u account.Use
 			apiError(w, 503, "个人资料暂时不可用。")
 			return
 		}
-		user = responseMap{"username": u.Username, "displayName": p.DisplayName}
+		user = responseMap{"username": u.Username, "displayName": p.DisplayName, "isBot": p.IsBot}
 	}
 	writeJSON(w, 200, responseMap{"user": user, "csrf": csrf(token), "registration": !s.registrationClosed})
 }

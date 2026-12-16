@@ -103,7 +103,7 @@ func (s *Store) feed(ctx context.Context, viewerID, order string, pageNumber int
 		return Page[Post]{}, ErrInvalid
 	}
 	query := `WITH events(id,reposter,happened) AS (` + events + `)
-		SELECT ` + previewColumns + `,COALESCE(ru.username,''),COALESCE(NULLIF(rp.display_name,''),ru.username,''),e.reposter<>'' AND e.reposter=$1
+		SELECT ` + previewColumns + `,COALESCE(ru.username,''),COALESCE(NULLIF(rp.display_name,''),ru.username,''),e.reposter<>'' AND e.reposter=$1,COALESCE(ru.is_bot,false)
 		FROM events e JOIN poketto_public_posts p ON p.id=e.id
 		JOIN poketto_users u ON u.id=p.owner_id
 		LEFT JOIN poketto_profiles pr ON pr.owner_id=p.owner_id

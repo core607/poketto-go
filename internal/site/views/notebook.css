@@ -204,7 +204,20 @@ img { max-inline-size: 100%; }
 }
 
 .account-badge svg { inline-size: 1.05rem; block-size: 1.05rem; }
-.account-name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bot-badge {
+  display: inline-block;
+  flex: none;
+  padding: .1rem .35rem;
+  border: 1px solid currentColor;
+  border-radius: .35rem;
+  font-size: .75rem;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: normal;
+  vertical-align: middle;
+}
+
+.account-name > span:last-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .sign-out {
   white-space: nowrap;
