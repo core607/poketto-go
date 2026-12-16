@@ -39,7 +39,9 @@ var (
 
 type Request struct {
 	// Command is Bash source executed from /workspace. Files and Capture are
-	// application-selected, workspace-relative names. Files are not retained.
+	// application-selected, workspace-relative names. An empty Volume is disposable.
+	// Volume is a server-issued ID selected by an authorized caller, never an MCP field.
+	Volume  string
 	Command string
 	Files   map[string][]byte
 	Capture []string
@@ -125,7 +127,7 @@ func (c *Client) Run(ctx context.Context, request Request) (result Result, err e
 			result.Files = nil
 		}
 	}()
-	if err = work.open(ctx, bounds); err != nil {
+	if err = work.open(ctx, bounds, request.Volume); err != nil {
 		return Result{}, err
 	}
 	for _, name := range paths {
@@ -158,6 +160,9 @@ func (c *Client) Run(ctx context.Context, request Request) (result Result, err e
 }
 
 func validate(r Request) ([]string, error) {
+	if r.Volume != "" && !serverIDRE.MatchString(r.Volume) {
+		return nil, errors.New("invalid sandbox volume")
+	}
 	if strings.TrimSpace(r.Command) == "" || len(r.Command) > MaxCommandBytes ||
 		!utf8.ValidString(r.Command) || strings.ContainsRune(r.Command, 0) {
 		return nil, errors.New("sandbox command is empty, too large or invalid UTF-8")

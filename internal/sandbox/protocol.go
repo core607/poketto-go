@@ -173,6 +173,7 @@ type record struct {
 	ID        string `json:"id"`
 	ServerID  string `json:"serverId"`
 	SessionID string `json:"sessionId"`
+	VolumeID  string `json:"volumeId"`
 	State     string `json:"state"`
 	Result    struct {
 		Code      string `json:"code"`
@@ -193,13 +194,14 @@ type session struct {
 func (s session) route() string    { return "/v1/sessions/" + s.id }
 func (s session) runRoute() string { return "/v1/runs/" + s.runID }
 
-func (s session) open(ctx context.Context, limits profileLimits) error {
+func (s session) open(ctx context.Context, limits profileLimits, volume string) error {
 	admission := struct {
 		ID       string `json:"id"`
 		ServerID string `json:"serverId"`
 		Profile  string `json:"profile"`
 		TTL      int    `json:"ttlMillis"`
-	}{s.id, s.serverID, s.client.profile, min(limits.SessionTTLMillis, int(sessionTTL.Milliseconds()))}
+		VolumeID string `json:"volumeId,omitempty"`
+	}{s.id, s.serverID, s.client.profile, min(limits.SessionTTLMillis, int(sessionTTL.Milliseconds())), volume}
 	var state record
 	if err := s.client.json(ctx, http.MethodPost, "/v1/sessions", admission, http.StatusAccepted, &state); err != nil {
 		return fmt.Errorf("open sandbox: %w", err)
@@ -207,7 +209,7 @@ func (s session) open(ctx context.Context, limits profileLimits) error {
 	if err := s.wait(ctx, s.route(), &state, func(state string) bool { return state == "starting" }); err != nil {
 		return fmt.Errorf("wait for sandbox: %w", err)
 	}
-	if state.State != "ready" {
+	if state.State != "ready" || state.VolumeID != volume {
 		return errors.New("Sandcrab could not prepare the sandbox workspace")
 	}
 	return nil

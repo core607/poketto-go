@@ -45,7 +45,7 @@ unzip -p "$archive" sandcrab > "$staging/sandcrab"
 unzip -p "$archive" bwrap > "$staging/bwrap"
 sudo chmod 0755 "$fixture"
 sudo install -m 0755 "$staging/sandcrab" "$staging/bwrap" "$fixture/"
-sudo install -d -m 0755 "$fixture/tools"
+sudo install -d -m 0755 "$fixture/tools" "$fixture/storage" "$fixture/storage/data"
 printf 'host fixture\n' | sudo tee "$fixture/host-sentinel" >/dev/null
 sudo chmod 0644 "$fixture/host-sentinel"
 sudo -u nobody cat "$fixture/host-sentinel" >/dev/null
@@ -70,13 +70,22 @@ max_sandboxes = 2
 max_records = 32
 max_output_bytes = 1048576
 
+[storage]
+root = "$fixture/storage"
+require_quota = false
+pool_bytes = 268435456
+max_volume_bytes = 67108864
+max_volume_inodes = 4096
+max_volumes = 4
+max_records = 32
+
 [profiles.poketto]
 exec_user = "nobody"
 tools = "$fixture/tools"
 read_only = [$mount_list]
 memory_bytes = 67108864
-temporary_bytes = 16777216
-temporary_inodes = 2048
+temporary_bytes = 67108864
+temporary_inodes = 4096
 transfer_bytes = 2097152
 tasks_max = 64
 cpu_quota_percent = 50
