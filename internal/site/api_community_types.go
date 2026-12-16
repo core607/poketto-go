@@ -44,6 +44,7 @@ type identityJSON struct {
 	Username    string `json:"username"`
 	DisplayName string `json:"displayName"`
 	Mine        bool   `json:"mine"`
+	IsBot       bool   `json:"isBot"`
 }
 
 type authorJSON struct {
@@ -98,8 +99,11 @@ func publicPost(p community.Post, viewerID string) postJSON {
 	mine := p.OwnerID == viewerID && viewerID != ""
 	result := postJSON{
 		ID: p.ID, Version: p.Version, Kind: workKind(p),
-		Author: authorJSON{identityJSON{p.Username, p.DisplayName, mine}, p.AuthorBio, p.AuthorTheme, p.Followers, p.Following, p.Followed, p.Works},
-		Title:  p.Title, Body: strings.TrimSuffix(p.Body, p.Credit), Description: p.Description,
+		Author: authorJSON{
+			identityJSON{Username: p.Username, DisplayName: p.DisplayName, Mine: mine, IsBot: p.AuthorIsBot},
+			p.AuthorBio, p.AuthorTheme, p.Followers, p.Following, p.Followed, p.Works,
+		},
+		Title: p.Title, Body: strings.TrimSuffix(p.Body, p.Credit), Description: p.Description,
 		Source: p.RemixOf, Credit: p.Credit, PublishedAt: p.PublishedAt, Media: []string{}, Games: []publicGameJSON{}, Demo: p.Demo,
 		Topic: p.Topic, AllowRepost: p.AllowRepost, AllowRemix: p.AllowRemix, Liked: p.Liked, Saved: p.Saved, Reposted: p.Reposted,
 		Likes: p.Likes, Comments: p.Comments, Reposts: p.Reposts,
@@ -108,7 +112,7 @@ func publicPost(p community.Post, viewerID string) postJSON {
 		result.SourceID = p.SourceID
 	}
 	if p.Reposter != "" {
-		result.Reposter = &identityJSON{p.Reposter, p.ReposterName, p.ReposterMine}
+		result.Reposter = &identityJSON{Username: p.Reposter, DisplayName: p.ReposterName, Mine: p.ReposterMine, IsBot: p.ReposterIsBot}
 	}
 	for i := range p.Attachments {
 		result.Media = append(result.Media, fmt.Sprintf("/api/posts/%s/image/%d?v=%d", p.ID, i, p.Version))
@@ -128,7 +132,10 @@ func publicPosts(posts community.Page[community.Post], viewerID string) communit
 }
 
 func publicAuthor(p community.Profile, viewerID string) authorJSON {
-	return authorJSON{identityJSON{p.Username, p.DisplayName, p.ID == viewerID}, p.Bio, p.PublicTheme, p.Followers, p.Following, p.Followed, p.Works}
+	return authorJSON{
+		identityJSON{Username: p.Username, DisplayName: p.DisplayName, Mine: p.ID == viewerID, IsBot: p.IsBot},
+		p.Bio, p.PublicTheme, p.Followers, p.Following, p.Followed, p.Works,
+	}
 }
 
 func publicAuthors(authors community.Page[community.Profile], viewerID string) community.Page[authorJSON] {

@@ -53,6 +53,8 @@
 </body>
 </html>
 
+{{define "bot-badge"}}{{if .}} <small class="bot-badge">Bot</small>{{end}}{{end}}
+
 {{define "shell-app"}}
   <div class="notebook">
     <aside class="sidebar">
@@ -91,11 +93,11 @@
       </nav>
       {{if .Username}}
         <div class="account">
-          <a class="account-name" href="/u/{{.Username}}" aria-label="{{.Username}} 的主页">
+          <a class="account-name" href="/u/{{.Username}}" aria-label="{{.Username}}{{if .IsBot}} Bot{{end}} 的主页">
             <span class="account-badge" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="8.6" r="3.2"/><path d="M5.8 19v-.7a4.7 4.7 0 0 1 4.7-4.7h3a4.7 4.7 0 0 1 4.7 4.7v.7" stroke-linecap="round"/></svg>
             </span>
-            <span>{{.Username}}</span>
+            <span>{{.Username}}</span>{{template "bot-badge" .IsBot}}
           </a>
           <form action="/logout" method="post">
             <input type="hidden" name="csrf" value="{{.CSRF}}">

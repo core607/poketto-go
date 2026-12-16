@@ -37,7 +37,7 @@ func (s *Store) Authors(ctx context.Context, viewerID, q string, number int, fol
 		return Page[Profile]{}, ErrInvalid
 	}
 	rows, err := s.pool.Query(ctx, `
- SELECT u.id,u.username,COALESCE(NULLIF(pr.display_name,''),u.username),COALESCE(pr.bio,''),
+ SELECT u.id,u.username,COALESCE(NULLIF(pr.display_name,''),u.username),u.is_bot,COALESCE(pr.bio,''),
  COALESCE(pr.public_theme,'sea'),`+authorCounts+`
  FROM poketto_users u LEFT JOIN poketto_profiles pr ON pr.owner_id=u.id
  WHERE CASE WHEN $5 THEN EXISTS(SELECT FROM poketto_follows f WHERE f.follower_id=$1 AND f.target_id=u.id)
@@ -51,7 +51,7 @@ func (s *Store) Authors(ctx context.Context, viewerID, q string, number int, fol
 	out := []Profile{}
 	for rows.Next() {
 		var p Profile
-		if err := rows.Scan(&p.ID, &p.Username, &p.DisplayName, &p.Bio, &p.PublicTheme, &p.Followers, &p.Following, &p.Followed, &p.Works); err != nil {
+		if err := rows.Scan(&p.ID, &p.Username, &p.DisplayName, &p.IsBot, &p.Bio, &p.PublicTheme, &p.Followers, &p.Following, &p.Followed, &p.Works); err != nil {
 			return Page[Profile]{}, err
 		}
 		out = append(out, p)
@@ -102,7 +102,7 @@ func (s *Store) GamePosts(ctx context.Context, viewerID string, appID uint32, nu
 }
 
 func (s *Store) CardPosts(ctx context.Context, ownerID string) ([]Post, []string, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+previewColumns+`, '', '', false,
+	rows, err := s.pool.Query(ctx, `SELECT `+previewColumns+`, '', '', false, false,
  array_position(pr.card_picks,p.id) IS NOT NULL FROM poketto_public_posts p
  JOIN poketto_users u ON u.id=p.owner_id LEFT JOIN poketto_profiles pr ON pr.owner_id=p.owner_id
  WHERE p.active AND p.owner_id=$1 ORDER BY array_position(pr.card_picks,p.id) NULLS LAST,p.published_at DESC,p.id`, ownerID)

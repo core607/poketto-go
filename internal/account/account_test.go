@@ -40,6 +40,35 @@ func TestInputValidation(t *testing.T) {
 	}
 }
 
+func TestUpgradeAccountBotFlag(t *testing.T) {
+	ctx, pool := testdb.Open(t)
+	store, err := New(ctx, pool, nil)
+	requireDBOK(t, "initialize accounts", err)
+	user, token, err := store.Register(ctx, "Alice", "a-long-password")
+	requireDBOK(t, "register Alice", err)
+	_, err = pool.Exec(ctx, "ALTER TABLE poketto_users DROP COLUMN is_bot")
+	requireDBOK(t, "restore the old account schema", err)
+
+	store, err = New(ctx, pool, nil)
+	requireDBOK(t, "upgrade existing accounts", err)
+	owner, err := store.Session(ctx, token)
+	requireDBOK(t, "resolve pre-upgrade session", err)
+	if owner != user || owner.IsBot {
+		t.Fatal("upgrade changed the existing account")
+	}
+	_, err = pool.Exec(ctx, "UPDATE poketto_users SET is_bot=true WHERE id=$1", user.ID)
+	requireDBOK(t, "mark account", err)
+	store, err = New(ctx, pool, nil)
+	requireDBOK(t, "restart with a marked account", err)
+	owner, err = store.Session(ctx, token)
+	requireDBOK(t, "resolve existing session", err)
+	loggedIn, _, err := store.Login(ctx, user.Username, "a-long-password")
+	requireDBOK(t, "log in again", err)
+	if !owner.IsBot || loggedIn != owner {
+		t.Fatal("existing session and login must reflect the current bot flag")
+	}
+}
+
 func TestAccountSessionLifecycle(t *testing.T) {
 	ctx, pool := testdb.Open(t)
 	store, err := New(ctx, pool, nil)

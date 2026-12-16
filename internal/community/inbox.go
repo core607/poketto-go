@@ -10,7 +10,7 @@ import (
 type Notice struct {
 	ID, Kind, Username, DisplayName, PostID, Title, Body string
 	CreatedAt                                            time.Time
-	Read                                                 bool
+	Read, IsBot                                          bool
 }
 
 func (s *Store) SetLike(ctx context.Context, actorID, postID string, expected int64, enabled bool) error {
@@ -68,7 +68,7 @@ func (s *Store) Inbox(ctx context.Context, ownerID, kind string, number int) (Pa
 		return Page[Notice]{}, 0, err
 	}
 	rows, err := s.pool.Query(ctx, notices+`
- SELECT e.id,e.kind,u.username,COALESCE(NULLIF(pr.display_name,''),u.username),e.post_id,e.title,
+ SELECT e.id,e.kind,u.username,COALESCE(NULLIF(pr.display_name,''),u.username),u.is_bot,e.post_id,e.title,
  e.body,e.created_at,n.notice_id IS NOT NULL
  FROM events e JOIN poketto_users u ON e.actor=u.id
  LEFT JOIN poketto_profiles pr ON pr.owner_id=u.id
@@ -81,7 +81,7 @@ func (s *Store) Inbox(ctx context.Context, ownerID, kind string, number int) (Pa
 	out := []Notice{}
 	for rows.Next() {
 		var n Notice
-		if err := rows.Scan(&n.ID, &n.Kind, &n.Username, &n.DisplayName, &n.PostID, &n.Title, &n.Body, &n.CreatedAt, &n.Read); err != nil {
+		if err := rows.Scan(&n.ID, &n.Kind, &n.Username, &n.DisplayName, &n.IsBot, &n.PostID, &n.Title, &n.Body, &n.CreatedAt, &n.Read); err != nil {
 			return Page[Notice]{}, 0, err
 		}
 		out = append(out, n)

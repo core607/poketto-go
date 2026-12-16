@@ -63,7 +63,7 @@ type site struct {
 type page struct {
 	Origin, Nav, Title                 string
 	Community, Steam, Agents, Personal any
-	World                              bool
+	World, IsBot                       bool
 
 	Page, Username, CSRF, Error, Notice string
 	Notes                               []notes.Note
@@ -349,7 +349,7 @@ func (s *site) private(next privateHandler) http.HandlerFunc {
 				return
 			}
 		}
-		next(w, r, u, page{Username: u.Username, CSRF: csrf(token), Origin: s.origin(r)})
+		next(w, r, u, page{Username: u.Username, IsBot: u.IsBot, CSRF: csrf(token), Origin: s.origin(r)})
 	}
 }
 
@@ -383,6 +383,6 @@ func (s *site) optional(next privateHandler) http.HandlerFunc {
 			internalError(w)
 			return
 		}
-		next(w, r, u, page{Username: u.Username, CSRF: csrf(token), Origin: s.origin(r)})
+		next(w, r, u, page{Username: u.Username, IsBot: u.IsBot, CSRF: csrf(token), Origin: s.origin(r)})
 	}
 }

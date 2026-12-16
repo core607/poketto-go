@@ -18,7 +18,7 @@ type ProfileSettings struct {
 type Profile struct {
 	ID, Username, PublicTheme string
 	ProfileSettings
-	WorldEnabled                bool
+	WorldEnabled, IsBot         bool
 	Revision                    int64
 	Manual                      bool
 	Followers, Following, Works int
@@ -53,7 +53,7 @@ func (s *Store) Profile(ctx context.Context, viewerID, username string) (Profile
 	}
 	var p Profile
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.id,u.username,COALESCE(NULLIF(pr.display_name,''),u.username),COALESCE(pr.bio,''),
+		SELECT u.id,u.username,COALESCE(NULLIF(pr.display_name,''),u.username),u.is_bot,COALESCE(pr.bio,''),
 		       COALESCE(pr.public_theme,'sea'),COALESCE(pr.revision,0), pr.card_picks IS NOT NULL, COALESCE(pr.world_enabled,false),COALESCE(pr.world_intro,''),
 		       COALESCE(pr.world_theme,'fern'),COALESCE(pr.world_order,'recent'),
 		       `+authorCounts+`
@@ -67,7 +67,7 @@ func (s *Store) Profile(ctx context.Context, viewerID, username string) (Profile
 			          WHERE r.user_id=u.id AND p.active AND p.allow_repost)
 			OR EXISTS(SELECT 1 FROM poketto_comments c JOIN poketto_public_posts p ON p.id=c.post_id
 			          WHERE c.author_id=u.id AND p.active)
-		)`, viewerID, username).Scan(&p.ID, &p.Username, &p.DisplayName, &p.Bio,
+		)`, viewerID, username).Scan(&p.ID, &p.Username, &p.DisplayName, &p.IsBot, &p.Bio,
 		&p.PublicTheme, &p.Revision, &p.Manual, &p.WorldEnabled, &p.WorldIntro, &p.WorldTheme, &p.WorldOrder, &p.Followers, &p.Following, &p.Followed, &p.Works)
 	if !p.WorldEnabled && p.ID != viewerID {
 		p.WorldIntro, p.WorldTheme, p.WorldOrder = "", "", ""

@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS poketto_users (
 	password_salt bytea NOT NULL CHECK (octet_length(password_salt) = 16),
 	password_hash bytea NOT NULL CHECK (octet_length(password_hash) = 32)
 );
+ALTER TABLE poketto_users ADD COLUMN IF NOT EXISTS is_bot boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS poketto_sessions (
 	token_digest bytea PRIMARY KEY CHECK (octet_length(token_digest) = 32),
 	user_id text NOT NULL REFERENCES poketto_users (id) ON DELETE CASCADE,
@@ -51,6 +52,7 @@ CREATE INDEX IF NOT EXISTS poketto_sessions_user_expiry ON poketto_sessions (use
 type User struct {
 	ID       string
 	Username string
+	IsBot    bool
 }
 
 // Store manages accounts and sessions using a caller-owned connection pool.
@@ -135,9 +137,9 @@ func (s *Store) Login(ctx context.Context, username, password string) (User, str
 	var user User
 	var salt, storedHash []byte
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, username, password_salt, password_hash
+		SELECT id, username, is_bot, password_salt, password_hash
 		FROM poketto_users WHERE username_key = $1
-	`, strings.ToLower(username)).Scan(&user.ID, &user.Username, &salt, &storedHash)
+	`, strings.ToLower(username)).Scan(&user.ID, &user.Username, &user.IsBot, &salt, &storedHash)
 	missing := errors.Is(err, pgx.ErrNoRows)
 	if err != nil && !missing {
 		return User{}, "", fmt.Errorf("look up account: %w", err)
@@ -170,10 +172,10 @@ func (s *Store) Session(ctx context.Context, token string) (User, error) {
 	digest := sha256.Sum256([]byte(token))
 	var user User
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.id, u.username
+		SELECT u.id, u.username, u.is_bot
 		FROM poketto_sessions s JOIN poketto_users u ON u.id = s.user_id
 		WHERE s.token_digest = $1 AND s.expires_at > statement_timestamp()
-	`, digest[:]).Scan(&user.ID, &user.Username)
+	`, digest[:]).Scan(&user.ID, &user.Username, &user.IsBot)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrSession
 	}

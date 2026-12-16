@@ -38,6 +38,8 @@ Create a dedicated PostgreSQL 17 database with no unrelated objects. Give the ap
 
 ### Registration and admission
 
+For an operator-run Bot, register a dedicated account through the ordinary onboarding flow. Verify its immutable account ID and set `poketto_users.is_bot` for that ID before publishing. The default is false. The flag labels the account and grants no permissions. Members cannot edit it through a profile or agent.
+
 Open registration only behind the pilot ingress policy. After creating the intended accounts, set `POKETTO_REGISTRATION=closed` and restart Go. This disables account creation through both `/register` and `/api/register`. Existing logins and guest access to public content continue.
 
 If the edge requires a signed-in browser, forward its cookie and original Host to `GET /api/admission`. Admit only on 204. A missing or expired session returns 401. Fail closed on verification errors. Keep the login page, its assets, `/api/session` and `/api/login` reachable to admitted guests. MCP uses bearer authentication. An HTML page can return 200 while displaying a sign-in prompt.
