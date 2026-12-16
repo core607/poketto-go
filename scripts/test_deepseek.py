@@ -141,6 +141,21 @@ class ReportTests(unittest.TestCase):
 
     @patch("deepseek_review.complete")
     @patch("deepseek_review.fetch")
+    def test_large_parallel_read_keeps_room_for_conclusion_and_counts_only_delivered_lines(self, fetch, model):
+        files = {"files": [{"filename": "internal/x.go", "patch": "+ok\n+" + "界" * 5000, "changes": 2}]}
+        fetch.side_effect = [pull(), files, TREE, pull(), pull()]
+        calls = [read(end=1), read(start=2, end=2)]
+        model.side_effect = [{"tool_calls": [r["tool_calls"][0] for r in calls]}, {"content": "Partial review"}]
+        with patch("deepseek_review.MAX_REQUEST", 4096):
+            report = review.review("12", None)
+        final, = model.call_args.args
+        self.assertLessEqual(len(deepseek.encode_request(final)), 4096)
+        self.assertNotIn("界", str(final))
+        self.assertIn("Concluded at", report)
+        self.assertIn("internal/x.go (1 lines)", report)
+
+    @patch("deepseek_review.complete")
+    @patch("deepseek_review.fetch")
     def test_long_review_ends_on_final_reply_and_rechecks_revision(self, fetch, model):
         for head in ("a", "c"):
             fetch.side_effect = [pull(), PATCHES, TREE, pull(), pull(head=head)]
