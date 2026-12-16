@@ -33,6 +33,7 @@ Create a dedicated PostgreSQL 17 database with no unrelated objects. Give the ap
 | `POKETTO_DATA_DIR` | Absolute path to a private writable directory, for example `/var/lib/poketto-go`. |
 | `DATABASE_URL` | DSN for this dedicated database. Supply credentials through the protected environment. |
 | `POKETTO_STEAM_API_KEY` | Optional server-side Steam key. An unset key leaves the demo available and real Steam linking unavailable. |
+| `POKETTO_SB_SAVES` | Optional `on` for private file selection by authorized working copies. Requires copy storage, the native toolbox and an offline profile with host calls enabled. |
 | `POKETTO_COPY_STORAGE` | Set to `on` only with native storage enabled and a dedicated Sandcrab installation. Allow 64 MiB and 4096 inodes per volume. Use a separate empty scratch store on restore. The collector retries interrupted deletions at startup and every minute. |
 | `POKETTO_SANDCRAB_SOCKET` and `POKETTO_SANDCRAB_PROFILE` | Optional absolute Unix socket path and profile name. Set both to enable agent execution. |
 
@@ -100,7 +101,7 @@ The limits in this example apply to each direct client IP. If another trusted pr
 
 ## Optional offline execution
 
-Use the official Sandcrab `v0.5.0` release on a Linux host with systemd and cgroup v2. Use a dedicated profile and restrict its Unix socket to the Poketto service identity. Run guest commands as an unprivileged user. Mount only the read-only guest runtime and required tools. Keep application data, sockets, database access, and secrets outside guest mounts. Configure `network = "none"` and `host_calls = false`. Keep finite CPU, memory, process, temporary disk, transfer, output, and time limits. The adapter checks the release, session and file capabilities, and offline profile at admission. [Adapter checks](../internal/sandbox/protocol.go) and [tested profile](../scripts/test-sandcrab-release.sh)
+Use the official Sandcrab `v0.5.0` release on a Linux host with systemd and cgroup v2. Use a dedicated profile and restrict its Unix socket to the Poketto service identity. Run guest commands as an unprivileged user. Mount only the read-only guest runtime and required tools. Keep application data, sockets, database access, and secrets outside guest mounts. Configure `network = "none"` and `host_calls = false` by default. A dedicated staging profile must instead set `host_calls = true` when `POKETTO_SB_SAVES=on`. Keep finite CPU, memory, process, temporary disk, transfer, output, and time limits. The adapter checks the release, session and file capabilities, and offline profile at admission. [Adapter checks](../internal/sandbox/protocol.go) and [tested profile](../scripts/test-sandcrab-release.sh)
 
 The archive includes `poketto-tools`. Install it as an executable in the profile's read-only tools directory before opening the pilot. Only the guest needs that executable. Sandcrab supplies the native `sb` binary. Keep the matching `sandcrab-native`, `sandcrab-agent`, `sb` and `bwrap` binaries alongside the service. Verify the pinned archive and a real [agent command](../.github/workflows/sandcrab.yml) after installation.
 

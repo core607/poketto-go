@@ -49,3 +49,9 @@ Enable execution and **跨步骤保留文件** on one key. Check `access.retain`
 1. Send `{"copy":"new","command":"cat AGENTS.md; ls -a"}`. With read access this includes up to 50 recent bodies and their index. Use `offset` for another page. For large notes request the index alone with `note_index` or select a smaller set with `note_ids`. Choose Steam and image inputs at creation.
 2. Use the returned `copy` ID for subsequent commands. Keep temporary files in `.tmp/`. A new shell forgets variables, processes and `/tmp`. On failure inspect the same copy and private history before writing again.
 3. Send `{"copy":"ID","discard":true}` to retire it early. A retired copy cannot be reopened. Cleanup runs in the background.
+
+### Private batch saves
+
+When `access.sb_save` is true, use `sb save report.md notes/ID.md --message "Review two drafts"` inside a copy. Use `--title` or `--image cover.png` with a single file. The host verifies up to 16 distinct Markdown files against their requested hashes. Each file may contain up to 1 MiB, with 4 MiB total including the optional image. A previously loaded or saved path updates the same note. A new path creates one.
+
+A staged response is provisional. Wait for the MCP `saved` receipt. A stale edit, failed command or unconfirmed cleanup prevents publication of the batch to private history. Never combine `sb save` and the MCP `save` argument. If the reply is lost, inspect history before retrying.

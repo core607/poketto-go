@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"slices"
 	"time"
+
+	sandcrab "github.com/core607/sandcrab/sdk/go"
 )
 
 const (
@@ -80,8 +82,8 @@ func (c *Client) discover(ctx context.Context) (string, profileLimits, error) {
 		return "", profileLimits{}, errors.New("Sandcrab sessions or file transfers are unavailable")
 	}
 	profile, ok := info.Profiles[c.profile]
-	if !ok || string(profile.Network) != `"none"` || profile.HostCalls == nil || *profile.HostCalls {
-		return "", profileLimits{}, errors.New("Sandcrab profile must disable network and host calls")
+	if !ok || string(profile.Network) != `"none"` || profile.HostCalls == nil || *profile.HostCalls != (c.calls != nil) || c.calls != nil && !slices.Contains(info.Capabilities, "calls") {
+		return "", profileLimits{}, errors.New("Sandcrab profile must disable network and match the selected host-call mode")
 	}
 	if profile.SessionTTLMillis < 100 || profile.TimeoutMillis < 1 || profile.OutputLimitBytes < 1 || profile.TransferBytes < 1 {
 		return "", profileLimits{}, errors.New("Sandcrab profile reports invalid limits")
@@ -240,7 +242,7 @@ func (s session) preload(ctx context.Context, name string, content []byte) error
 	return nil
 }
 
-func (s *session) command(ctx context.Context, limits profileLimits, command string) (Result, error) {
+func (s *session) command(ctx context.Context, limits profileLimits, command string, onCall CallHandler) (Result, error) {
 	s.runID = newID()
 	request := struct {
 		ID          string `json:"id"`
@@ -252,6 +254,30 @@ func (s *session) command(ctx context.Context, limits profileLimits, command str
 	var state record
 	if err := s.client.json(ctx, http.MethodPost, s.route()+"/commands", request, http.StatusAccepted, &state); err != nil {
 		return Result{}, fmt.Errorf("start sandbox command: %w", err)
+	}
+	if onCall != nil {
+		if state.ServerID != s.serverID || state.ID != s.runID || state.SessionID != s.id {
+			return Result{}, errors.New("unexpected Sandcrab call identity")
+		}
+		remaining, files := MaxCaptureBytes, 0
+		read := func(ctx context.Context, name string) ([]byte, error) {
+			if !validPath(name) || files >= 17 || remaining <= 0 {
+				return nil, errors.New("file outside staging budget")
+			}
+			files++
+			data, err := s.capture(ctx, name, min(remaining, 1<<20, limits.TransferBytes))
+			remaining -= len(data)
+			return data, err
+		}
+		d, err := sandcrab.NewDispatcher(s.client.calls, sandcrab.Ref{ID: s.runID, ServerID: s.serverID}, func(ctx context.Context, c sandcrab.Call) ([]byte, error) {
+			return onCall(ctx, c.Payload, read)
+		})
+		if err != nil {
+			return Result{}, err
+		}
+		if _, err = d.Drive(ctx); err != nil {
+			return Result{}, fmt.Errorf("observe staging calls: %w", err)
+		}
 	}
 	if err := s.wait(ctx, s.runRoute(), &state, func(state string) bool { return state == "queued" || state == "running" }); err != nil {
 		return Result{}, fmt.Errorf("wait for sandbox command: %w", err)

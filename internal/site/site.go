@@ -47,6 +47,7 @@ type site struct {
 	keys               *agents.Store
 	runner             *sandbox.Client
 	copies             bool
+	stageSaves         bool
 	publicHost         string
 	registrationClosed bool
 	toolbox            []byte
@@ -101,13 +102,27 @@ func New(ctx context.Context, pool *pgxpool.Pool, root string) (*Server, error) 
 		return nil, err
 	}
 	s := &site{executions: make(chan struct{}, 2), pool: pool, steam: sea, community: public, keys: keys, accounts: users, notes: ns, media: images, uploads: make(chan struct{}, 2)}
+	switch os.Getenv("POKETTO_SB_SAVES") {
+	case "":
+	case "on":
+		if os.Getenv("POKETTO_COPY_STORAGE") != "on" {
+			return nil, errors.New("sb saves require working copies")
+		}
+		s.stageSaves = true
+	default:
+		return nil, errors.New("invalid POKETTO_SB_SAVES")
+	}
 	if socket := os.Getenv("POKETTO_SANDCRAB_SOCKET"); socket != "" {
 		tools, e := guestcmd.Registry()
 		if e != nil {
 			return nil, e
 		}
 		s.toolbox = tools.Manifest()
-		s.runner, err = sandbox.New(socket, os.Getenv("POKETTO_SANDCRAB_PROFILE"))
+		connect := sandbox.New
+		if s.stageSaves {
+			connect = sandbox.NewStagingClient
+		}
+		s.runner, err = connect(socket, os.Getenv("POKETTO_SANDCRAB_PROFILE"))
 		if err != nil {
 			return nil, errors.New("invalid Sandcrab socket or profile")
 		}

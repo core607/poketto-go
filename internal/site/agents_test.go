@@ -240,6 +240,7 @@ func TestNativeAgentExecution(t *testing.T) {
 	t.Setenv("POKETTO_SANDCRAB_SOCKET", socket)
 	t.Setenv("POKETTO_SANDCRAB_PROFILE", os.Getenv("POKETTO_TEST_SANDCRAB_PROFILE"))
 	t.Setenv("POKETTO_COPY_STORAGE", "on")
+	t.Setenv("POKETTO_SB_SAVES", os.Getenv("POKETTO_TEST_HOST_CALLS"))
 	owner, _ := agentBrowser(t)
 	owner.form(t, "/steam/demo", formFields(t, owner.get(t, "/steam", 200).body, "csrf"), 303)
 	_, client := grantAgent(t, owner, "read", "write", "execute", "steam", "media")
@@ -277,6 +278,9 @@ func TestNativeAgentExecution(t *testing.T) {
 	_, restricted := grantAgent(t, owner, "execute")
 	invoke(t, restricted, "repo_exec", args{"note_index": true, "command": "cat index.json"}, true)
 	invoke(t, restricted, "repo_exec", request, true)
+	if os.Getenv("POKETTO_TEST_HOST_CALLS") == "on" {
+		t.Run("native selective saves", func(t *testing.T) { testNativeSave(t, owner, client) })
+	}
 	t.Run("resume a private copy", func(t *testing.T) {
 		_, one := grantAgent(t, owner, "read", "execute", "retain", "write", "steam")
 		_, two := grantAgent(t, owner, "execute", "retain", "read")

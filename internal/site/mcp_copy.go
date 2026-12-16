@@ -107,7 +107,27 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 			return nil, nil, errors.New("cannot allocate working copy; try again later")
 		}
 	}
+	if in.Save != nil && len(c.Baseline) >= 256 {
+		if _, ok := c.Baseline[in.Save.File]; !ok {
+			return nil, nil, errors.New("working copy path limit reached")
+		}
+	}
 	req.Volume = c.Volume
+	var staged *saveSelection
+	if s.stageSaves && k.Read && k.Write {
+		staged = &saveSelection{}
+		registry, err := staged.tools()
+		if err != nil {
+			return nil, nil, err
+		}
+		if fresh {
+			req.Files[".sb/commands.json"] = registry.Manifest()
+			req.Files["AGENTS.md"] = append(req.Files["AGENTS.md"], []byte(saveGuide)...)
+		}
+		if in.Save == nil {
+			req.OnCall = staged.observer(registry, func(ctx context.Context) bool { return s.executionCurrent(ctx, k, usesSteam) })
+		}
+	}
 	result, err := s.runner.Run(ctx, req)
 	if err != nil {
 		return nil, nil, errors.New("working copy command interrupted; inspect before retrying, no private save confirmed")
@@ -121,7 +141,17 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 	if err != nil {
 		return nil, nil, err
 	}
-	if in.Save != nil && len(c.Baseline) < 256 {
+	if staged != nil && len(staged.Files) > 0 {
+		if result.State != "succeeded" || result.ExitCode == nil || *result.ExitCode != 0 || result.Truncated {
+			return nil, nil, errors.New("command failed after staging; no drafts saved")
+		}
+		saved, e := s.commitSelection(ctx, k, &c, *staged)
+		if e != nil {
+			return nil, nil, e
+		}
+		out["saved"] = saved
+	}
+	if in.Save != nil {
 		dest := in.Save
 		saved := out["saved"].(responseMap)
 		c.Baseline[dest.File] = agents.Baseline{ID: saved["id"].(string), Revision: saved["revision"].(string), SHA256: fmt.Sprintf("%x", sha256.Sum256(result.Files[dest.File])), Title: dest.Title}
