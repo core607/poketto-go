@@ -567,6 +567,40 @@ main.arrive > * {
   padding: 26px 0 22px;
   border-bottom: 1px solid var(--line);
 }
+.accountName {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+}
+.accountName > bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+h1 .accountName {
+  display: inline;
+}
+h1 .accountName > bdi {
+  white-space: normal;
+}
+.accountName > .botBadge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  margin-inline-start: 5px;
+  vertical-align: middle;
+  padding: 1px 5px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  background: light-dark(#e7f1ff, #1c355a);
+  color: light-dark(#214f93, #c7dfff);
+  font: 700 11px/14px var(--en);
+  letter-spacing: 0.015em;
+  text-shadow: none;
+}
 .byline {
   gap: 11px;
   text-align: left;

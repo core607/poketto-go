@@ -16,7 +16,7 @@ import {
   Users,
 } from "lucide-react";
 import { api, useApp, useData, safeReturn } from "@/lib/client";
-import { Avatar, Logo } from "./Avatar";
+import { AccountName, Avatar, Logo } from "./Avatar";
 import { endSession } from "./AppProvider";
 import Public from "./public/Public";
 import { Empty, Loading, Modal } from "./public/Shared";
@@ -251,7 +251,10 @@ function Auth({
         <div>
           {user ? (
             <>
-              <h1>你好，{user.displayName || user.username}</h1>
+              <h1>
+                你好，
+                <AccountName account={user} />
+              </h1>
               <Link className="pill warm wide" href={next}>
                 继续
               </Link>

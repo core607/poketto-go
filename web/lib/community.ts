@@ -22,9 +22,12 @@
 export type Page<T> = { items: T[]; more: boolean };
 export type Kind = "note" | "album" | "audio" | "interactive" | "showcase";
 export type Theme = "sea" | "print" | "tools" | "night" | "fern" | "peach";
-export interface Identity {
+export interface Account {
   username: string;
   displayName: string;
+  isBot: boolean;
+}
+export interface Identity extends Account {
   mine: boolean;
 }
 export interface Author extends Identity {

@@ -19,7 +19,7 @@ import {
   type Choice,
 } from "@/lib/picker";
 import type { Detail, Feed, Game, GamePage, Post } from "@/lib/community";
-import { Avatar } from "@/components/Avatar";
+import { AccountName, Avatar } from "@/components/Avatar";
 import Markdown from "@/components/Markdown";
 import Sound from "@/components/Sound";
 import { Actions } from "./Feed";
@@ -636,7 +636,7 @@ export default function Reader({ id }: { id: string }) {
                 <Avatar {...other.author} />
                 <span className="who">
                   <small>
-                    {other.author.displayName} ·{" "}
+                    <AccountName account={other.author} /> ·{" "}
                     {sharedGames(other)
                       .map((g) => g.name)
                       .join("、")}

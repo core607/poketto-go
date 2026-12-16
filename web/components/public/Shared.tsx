@@ -19,7 +19,7 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { Avatar } from "@/components/Avatar";
+import { AccountName, Avatar } from "@/components/Avatar";
 import { api, useApp } from "@/lib/client";
 import type { Author, Identity, Kind, Post } from "@/lib/community";
 
@@ -151,7 +151,7 @@ export function Mini({ post }: { post: Post }) {
         <b>{post.title}</b>
         <small>
           {post.reposter ? "转发自 " : ""}
-          {post.author.displayName} ·{" "}
+          <AccountName account={post.author} /> ·{" "}
           {post.demo ? "示例展柜" : labels[post.kind]}
         </small>
       </span>
@@ -163,9 +163,11 @@ export function Mini({ post }: { post: Post }) {
 export function Byline({ author, hint }: { author: Identity; hint?: string }) {
   return (
     <Link href={"/u/" + author.username} className="byline">
-      <Avatar username={author.username} displayName={author.displayName} />
+      <Avatar username={author.username} />
       <span className="who">
-        <b>{author.displayName}</b>
+        <b>
+          <AccountName account={author} />
+        </b>
         {hint && <small>{hint}</small>}
       </span>
     </Link>
@@ -244,7 +246,7 @@ export function Follow({
       {resume && (
         <Modal title="关注创作者" onClose={dismiss}>
           <p>
-            关注 {author.displayName}{" "}
+            关注 <AccountName account={author} />{" "}
             后，你可以在「关注」里看到这位作者的新作品。
           </p>
           <button className="pill accent wide" disabled={busy} onClick={toggle}>

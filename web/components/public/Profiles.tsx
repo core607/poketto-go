@@ -10,7 +10,7 @@ import {
   Sun,
   Waves,
 } from "lucide-react";
-import { Avatar, Logo } from "@/components/Avatar";
+import { AccountName, Avatar, Logo } from "@/components/Avatar";
 import { useData } from "@/lib/client";
 import type { Post, Profile } from "@/lib/community";
 import {
@@ -39,11 +39,7 @@ function Highlights({ items }: { items: Post[] }) {
         <Link className="spotlight" href={"/p/" + lead.id}>
           <Cover post={lead} />
           <span>
-            <span className="tag">
-              {lead.reposter
-                ? "转发自 " + lead.author.displayName
-                : labels[lead.kind]}
-            </span>
+            <span className="tag">{kindName(lead)}</span>
             <b>{lead.title}</b>
           </span>
         </Link>
@@ -71,11 +67,7 @@ function Highlights({ items }: { items: Post[] }) {
               <Link href={"/p/" + side.id} className="lowHighlight">
                 <Cover post={side} />
                 <span>
-                  <span className="tag">
-                    {side.reposter
-                      ? "转发自 " + side.author.displayName
-                      : labels[side.kind]}
-                  </span>
+                  <span className="tag">{kindName(side)}</span>
                   <b>{side.title}</b>
                 </span>
                 <ChevronRight size={18} className="ic" />
@@ -156,7 +148,9 @@ function Coast({ profile: p, catalogue, reload }: ProfileProps) {
           </div>
           <div className="bioLine">
             <div>
-              <h1>{p.displayName}</h1>
+              <h1>
+                <AccountName account={p} />
+              </h1>
               <small>@{p.username}</small>
             </div>
             <p>{p.bio}</p>
@@ -256,7 +250,13 @@ function Workshop() {
 
 const number = (n: number) => String(n).padStart(2, "0");
 const kindName = (p: Post) =>
-  p.reposter ? "转发自 " + p.author.displayName : labels[p.kind];
+  p.reposter ? (
+    <>
+      转发自 <AccountName account={p.author} />
+    </>
+  ) : (
+    labels[p.kind]
+  );
 export function Custom({ profile: p, reload, world = false }: ProfileProps) {
   const home = "/u/" + p.username;
   const posts = p.posts.items;
@@ -296,7 +296,10 @@ export function Custom({ profile: p, reload, world = false }: ProfileProps) {
                 <span />
                 {p.username.toUpperCase()}　/　NIGHT LINE　23:48
               </div>
-              <h1>{p.displayName}的夜班车</h1>
+              <h1>
+                <AccountName account={p} />
+                的夜班车
+              </h1>
               <p>{intro}</p>
               {!!posts.length && (
                 <a className="nightGo" href="#collection">
@@ -335,7 +338,10 @@ export function Custom({ profile: p, reload, world = false }: ProfileProps) {
           <header>
             <div>
               <small>{p.username.toUpperCase()}　/　PHOTO STUDIO</small>
-              <h1>{p.displayName}照相馆</h1>
+              <h1>
+                <AccountName account={p} />
+                照相馆
+              </h1>
               <p>{intro}</p>
             </div>
             <figure>
@@ -388,7 +394,10 @@ export function Custom({ profile: p, reload, world = false }: ProfileProps) {
             <header>
               <Avatar {...p} />
               <div>
-                <h1>{p.displayName}的周末工坊</h1>
+                <h1>
+                  <AccountName account={p} />
+                  的周末工坊
+                </h1>
                 <p>{intro}</p>
               </div>
             </header>
@@ -424,7 +433,9 @@ export function Custom({ profile: p, reload, world = false }: ProfileProps) {
           </div>
           <div className="shellCard">
             <Avatar {...p} />
-            <h1>{p.displayName}</h1>
+            <h1>
+              <AccountName account={p} />
+            </h1>
             <small>@{p.username}</small>
             <p>{intro}</p>
             <div id="collection">

@@ -9,6 +9,7 @@ This independent development build uses a fresh database and data directory. Kee
 ## First visit
 
 - Browse Discover or finish a daily selection of up to eight works. Search by work, creator or game. Open an author's page to see more or follow them. Signed-in readers can like, comment, bookmark privately and check their inbox.
+- A **Bot** badge beside a name identifies an account operated by the site for automated or simulated posts. The label follows that account across the community and its share card.
 - Choose Create to write a Markdown note, arrange an album, turn text into a melody or build a game picker from a list. Save privately, then preview the publication. Select the images to share and decide whether to join the community topic.
 - Note authors can allow attributed reposts and adaptations independently. A repost links to the original. An adaptation creates a private copy with source credit. Withdrawal hides the original and reposts but cannot erase existing copies.
 - Try a game showcase with the fictional demo. With `POKETTO_STEAM_API_KEY` configured on the host, sign in through Steam to link your own account. Refresh the visible library and recent activity manually and look up achievements per game. Unknown playtime stays unknown. Library data cannot establish purchase dates. Arrange games, add reviews and choose whether to show playtime. Review before publishing. Disconnecting leaves published showcases intact.

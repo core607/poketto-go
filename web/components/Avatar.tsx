@@ -1,11 +1,27 @@
 import Link from "next/link";
+import { Bot } from "lucide-react";
+import type { Account } from "@/lib/community";
+
+export function AccountName({ account }: { account: Account }) {
+  const name = account.displayName || account.username;
+  if (account.isBot !== true) return name;
+  return (
+    <span className="accountName">
+      <bdi>{name}</bdi>
+      <span className="botBadge" role="img" aria-label="Bot 账号">
+        <Bot aria-hidden="true" size={13} />
+        Bot
+      </span>
+    </span>
+  );
+}
+
 export function Avatar({
   username,
   size,
   className = "",
 }: {
   username: string;
-  displayName?: string;
   size?: number;
   className?: string;
 }) {

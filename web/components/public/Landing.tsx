@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useData } from "@/lib/client";
 import type { Author, Feed, Page } from "@/lib/community";
-import { Avatar, Logo } from "@/components/Avatar";
+import { AccountName, Avatar, Logo } from "@/components/Avatar";
 import { Art, Cover, Ribbon } from "./Shared";
 
 export function Doors({ authors }: { authors: Author[] }) {
@@ -46,7 +46,7 @@ export function Doors({ authors }: { authors: Author[] }) {
             href={"/u/" + author.username}
             key={author.username}
             className="oneDoor"
-            aria-label={"查看 " + author.displayName + " 的主页"}
+            aria-label={`查看 ${author.displayName}${author.isBot === true ? "（Bot 账号）" : ""} 的主页`}
           >
             <span className={"doorArt doorArt" + art}>
               {art === 4 && work ? (
@@ -67,7 +67,9 @@ export function Doors({ authors }: { authors: Author[] }) {
             <span className="doorSig">
               <Avatar {...author} />
               <span className="who">
-                <b>{author.displayName}</b>
+                <b>
+                  <AccountName account={author} />
+                </b>
                 <small>{author.bio || "@" + author.username}</small>
               </span>
               <ArrowRight className="ic" size={19} />
