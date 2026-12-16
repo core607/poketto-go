@@ -66,21 +66,24 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 	}
 	retire := fresh || in.Discard
 	released := false
-	defer func() {
-		if released {
-			return
-		}
+	// Git can finish updating its reference after the caller disconnects.
+	// Checkpoint the new baseline independently of reply delivery.
+	finish := func(remove bool) error {
 		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 4*time.Second)
 		defer stop()
-		if err := s.keys.FinishCopy(cleanup, &c, retire); err != nil {
+		err := s.keys.FinishCopy(cleanup, &c, remove)
+		released = err == nil
+		return err
+	}
+	defer func() {
+		if !released && finish(retire) != nil {
 			log.Print("temporary copy release incomplete")
 		}
 	}()
 	if in.Discard {
-		if err = s.keys.FinishCopy(ctx, &c, true); err != nil {
+		if err = finish(true); err != nil {
 			return nil, nil, err
 		}
-		released = true
 		return nil, responseMap{"discarded": true}, nil
 	}
 	if inspect {
@@ -88,8 +91,7 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 		if err != nil {
 			return nil, nil, err
 		}
-		released = true
-		if err = s.keys.FinishCopy(ctx, &c, false); err != nil {
+		if err = finish(false); err != nil {
 			return nil, nil, err
 		}
 		if !s.executionCurrent(ctx, k, c.SteamID != "") {
@@ -151,6 +153,9 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 			req.OnCall = staged.observer(registry, func(ctx context.Context) bool { return s.executionCurrent(ctx, k, usesSteam) })
 		}
 	}
+	if fresh && !s.executionCurrent(ctx, k, usesSteam) {
+		return nil, nil, agents.ErrDenied
+	}
 	result, err := s.runner.Run(ctx, req)
 	if err != nil {
 		return nil, nil, errors.New("working copy command interrupted; inspect before retrying, no private save confirmed")
@@ -162,6 +167,7 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 	in.Steam = usesSteam
 	reply, out, err := s.finishGuest(ctx, k, in, result)
 	if err != nil {
+		retire = retire || errors.Is(err, errSaveUnconfirmed) || errors.Is(err, agents.ErrDenied)
 		return nil, nil, err
 	}
 	if staged != nil && len(staged.Files) > 0 {
@@ -170,6 +176,7 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 		}
 		saved, e := s.commitSelection(ctx, k, &c, *staged)
 		if e != nil {
+			retire = retire || errors.Is(e, errSaveUnconfirmed) || errors.Is(e, agents.ErrDenied)
 			return nil, nil, e
 		}
 		out["saved"] = saved
@@ -179,8 +186,8 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 		saved := out["saved"].(responseMap)
 		c.Baseline[dest.File] = agents.Baseline{ID: saved["id"].(string), Revision: saved["revision"].(string), SHA256: fmt.Sprintf("%x", sha256.Sum256(result.Files[dest.File])), Title: dest.Title}
 	}
-	released = true
-	if err = s.keys.FinishCopy(ctx, &c, false); err != nil {
+	retire = false
+	if err = finish(false); err != nil {
 		return nil, nil, errors.New("copy result uncertain; verify private history before retrying")
 	}
 	if !s.executionCurrent(ctx, k, usesSteam) {
