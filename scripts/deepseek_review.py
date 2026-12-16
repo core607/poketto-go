@@ -97,14 +97,20 @@ def source(sha):
     return text.removesuffix("\n").split("\n")
 
 
+class ReadRequestError(ValueError):
+    """Only static tool hints may be returned to the model."""
+
+
 def read_lines(call, patches, blobs):
     fn = call["function"]
     require(call["type"] == "function" and fn["name"] == "read_lines")
     args = json.loads(fn["arguments"])
     require(set(args) == {"view", "path", "start", "end"})
     view, path, start, end = (args[k] for k in ("view", "path", "start", "end"))
-    require(type(start) is type(end) is int and 1 <= start <= end < start + 200)
-    require(view in ("patch", "head") and path in (patches if view == "patch" else blobs))
+    if not (type(start) is type(end) is int and 1 <= start <= end < start + 200):
+        raise ReadRequestError("Use a positive, inclusive range of at most 200 lines.")
+    if view not in ("patch", "head") or path not in (patches if view == "patch" else blobs):
+        raise ReadRequestError("Choose a file from the index for the requested view.")
     lines = patches[path] if view == "patch" else source(blobs[path])
     size, page = 0, []
     for line in lines[start - 1:end]:
@@ -112,7 +118,8 @@ def read_lines(call, patches, blobs):
         if size > LIMIT:
             break
         page.append(line)
-    require(page)
+    if not page:
+        raise ReadRequestError("Outside file or line too long. Choose a different range.")
     end = start + len(page) - 1
     header = f"{view} {path} {start}-{end}/{len(lines)}"
     return view, path, range(start - 1, end), header, "\n".join(page)
@@ -142,12 +149,19 @@ def review(number, expected_head):
         check_text(json.dumps(calls))
         messages.append({"role": "assistant", "tool_calls": calls, "content": ""})
         for call in calls:
-            view, path, indices, header, content = read_lines(call, patches, blobs)
+            try:
+                view, path, indices, header, content = read_lines(call, patches, blobs)
+            except ReadRequestError as error:
+                print("Read declined:", error, flush=True)
+                messages.append({"role": "tool", "tool_call_id": call["id"], "content": str(error)})
+                continue
+            print("Read", header, flush=True)
             reads.append(header)
             if view == "patch":
                 seen[path].update(indices)
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": header + "\n" + content})
 
+    print("Checking review evidence and pinned revisions.", flush=True)
     require(any(patches[p][i].startswith(("+", "-")) for p in patches for i in seen[p]))
     require(revisions(fetch(route)) == (base, head))
     # Restrict output to a single code block, without markup, mentions or control sequences.
