@@ -11,6 +11,7 @@ This is the independent Go application. The deployed Java site, its repositories
 
 ## Verification and delivery
 
+- Before coding or delegating, split a large goal into independently testable PRs using [pre-push checks](.agents/skills/pre-push-checks/SKILL.md). Keep each change with its regression tests and deliver the remaining slices in order.
 - Use Go 1.27, Git and an isolated PostgreSQL database. [Pilot operations](docs/deployment.md) covers the optional Linux runtime, explicit origins and offline recovery. Use `go test ./...` for a fast pass and `go vet ./...` for static checks. Set `POKETTO_TEST_DATABASE_URL` for database and end-to-end tests. A skipped suite provides no evidence.
 - [Pre-push checks](.agents/skills/pre-push-checks/SKILL.md) owns delivery verification. Never replace an explicitly required check with a manual equivalent. A failed or unavailable check blocks claims and actions that depend on it.
 - Work on short-lived branches. Never push directly to main. For assigned changes, use small conventional commits, open a pull request, answer review and drive it to merge after the checks pass. Stop for destructive operations or decisions that need the owner.

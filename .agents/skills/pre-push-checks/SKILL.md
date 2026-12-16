@@ -1,11 +1,19 @@
 ---
 name: pre-push-checks
-description: Use when preparing a push or pull request, or assessing delivery readiness. Reporting an individual test result does not require this workflow.
+description: Use before splitting or delegating a large goal, when preparing a push or pull request, or when assessing delivery readiness.
 ---
 
 # Pre-Push Checks
 
 Run the checks affected by the change. Report which commands ran and what they verified; a CI job that was skipped supplies no evidence.
+
+## Plan one reviewable outcome per PR
+
+Before parallel work, assign each PR a purpose, base and acceptance check. Split unrelated behavior, mechanical edits and infrastructure onto separate branches. Keep the code, tests and documentation needed for one working change together. A dependent PR can target its predecessor. Describe only what each PR changes relative to its base and recheck the diff when the base changes.
+
+The [size check](../../../scripts/check_pr_size.py) measures the whole PR from its merge base. It warns above 500 review lines or 25 files and fails above 1,000 review lines. Additions and deletions count, including CSS, tests and docs. A whole text file deletion counts as one line. Binary files, `go.sum` and `web/package-lock.json` count toward file totals only.
+
+At a warning, split separable work or explain in the PR why it belongs together. At a failure, split before pushing. Extra commits on the same branch do not reduce the diff. Keep the tests that prove each outcome.
 
 ## Inspect the outgoing change
 
@@ -15,6 +23,8 @@ Confirm the repository, branch, and worktree state, then read the complete diff 
 git rev-parse --show-toplevel
 git status --short --branch
 ```
+
+Stage the intended files, including new files. Run `python3 scripts/check_pr_size.py origin/main --cached` before committing and `python3 scripts/check_pr_size.py origin/main HEAD` before pushing. Substitute the fetched target for a different base. Use `python` on Windows.
 
 ## Evidence
 
