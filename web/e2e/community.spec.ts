@@ -122,6 +122,15 @@ test("only the marked account gets a Bot badge, even with identical names", asyn
     /Bot 账号.*转发/,
   );
   await expect(badge).toHaveCount(1);
+  post.author = { ...reader, displayName: "原作站", isBot: true };
+  await page.reload();
+  await expect(badge).toHaveCount(2);
+  await expect(page.locator(".riverPost .quiet")).toHaveAccessibleName(
+    /岛屿.*Bot 账号.*转发/,
+  );
+  await expect(page.locator(".riverAuthor .byline")).toHaveAccessibleName(
+    /原作站.*Bot 账号/,
+  );
 
   await page.route(baseURL + "/api/search?*", (route) =>
     route.fulfill({
@@ -139,6 +148,16 @@ test("only the marked account gets a Bot badge, even with identical names", asyn
   ).toHaveAttribute("href", "/u/island");
   await expect(badge).toBeInViewport({ ratio: 0.99 });
   await layout(page);
+  await page.route(baseURL + "/api/authors", (route) =>
+    route.fulfill({
+      json: { items: [{ ...author, displayName: "", works: 1 }] },
+    }),
+  );
+  await page.goto("/welcome");
+  await expect(page.locator(".oneDoor")).toHaveAccessibleName(
+    "查看 island（Bot 账号） 的主页",
+  );
+  await expect(page.locator(".doorSig b")).toContainText("island");
 });
 
 test("the profile and share card keep the account badge across themes", async ({
@@ -196,14 +215,24 @@ test("the profile and share card keep the account badge across themes", async ({
             read: true,
             createdAt: "2026-01-01T00:00:00Z",
           },
+          {
+            id: "2",
+            kind: "follow",
+            actor: { ...profile, displayName: "北岸" },
+            read: true,
+            createdAt: "2026-01-01T00:00:00Z",
+          },
         ],
       },
     }),
   );
   await page.goto("/inbox");
-  await expect(page.locator(".notification")).toHaveAccessibleName(
+  const notices = page.locator(".notification");
+  await expect(notices.first()).toHaveAccessibleName(
     /观测站.*Bot 账号.*关注了你/,
   );
+  await expect(notices.nth(1)).toHaveAccessibleName(/^北岸\s*关注了你/);
+  await expect(notices.nth(1).locator(".botBadge")).toHaveCount(0);
 });
 
 test("a reader finds and follows a writer while later edits remain private", async ({

@@ -25,6 +25,7 @@ export function Doors({ authors }: { authors: Author[] }) {
   return (
     <div className="doors">
       {featured.map((author) => {
+        const name = author.displayName || author.username;
         const theme = author.worldTheme;
         const primary =
           theme === "night"
@@ -46,7 +47,7 @@ export function Doors({ authors }: { authors: Author[] }) {
             href={"/u/" + author.username}
             key={author.username}
             className="oneDoor"
-            aria-label={`查看 ${author.displayName}${author.isBot === true ? "（Bot 账号）" : ""} 的主页`}
+            aria-label={`查看 ${name}${author.isBot === true ? "（Bot 账号）" : ""} 的主页`}
           >
             <span className={"doorArt doorArt" + art}>
               {art === 4 && work ? (
@@ -62,7 +63,7 @@ export function Doors({ authors }: { authors: Author[] }) {
                   <Clock3 className="ic" />
                 </>
               ) : null}
-              <b>{work?.title || author.displayName + "的作品"}</b>
+              <b>{work?.title || name + "的作品"}</b>
             </span>
             <span className="doorSig">
               <Avatar {...author} />
