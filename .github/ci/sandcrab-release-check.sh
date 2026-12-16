@@ -7,8 +7,10 @@ set -euo pipefail
 digest=$(awk '$1 == "SHA256:" {print $2}' .github/workflows/sandcrab.yml)
 [[ $digest =~ ^[0-9a-f]{64}$ ]]
 printf '%s  %s\n' "$digest" "$SANDCRAB_BUNDLE" | sha256sum --check --strict -
+image=$(awk '$1 == "image:" {print $2}' .github/workflows/sandcrab.yml)
+[[ $image =~ ^public\.ecr\.aws/docker/library/postgres:17@sha256:[0-9a-f]{64}$ ]]
 db=$(docker run --detach --rm --env POSTGRES_HOST_AUTH_METHOD=trust --env POSTGRES_DB=poketto_test \
-  --publish 127.0.0.1::5432 postgres:17)
+  --publish 127.0.0.1::5432 "$image")
 trap 'docker stop --timeout 5 "$db" >/dev/null' EXIT
 port=$(docker port "$db" 5432/tcp)
 [[ $port =~ ^127\.0\.0\.1:[0-9]+$ ]]
