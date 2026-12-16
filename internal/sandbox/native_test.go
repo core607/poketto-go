@@ -95,6 +95,32 @@ PY`, controlSocket, hostSentinel, port)
 	if err == nil || result.State != "succeeded" || result.Files != nil {
 		t.Fatalf("symlink or partial capture accepted: %+v (%v)", result, err)
 	}
+	t.Run("persistent files and fresh process state", func(t *testing.T) {
+		id := NewVolumeID()
+		if err := client.CreateVolume(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		result, err := client.Run(ctx, Request{Volume: id, Command: "mkdir .tmp && printf hello >.tmp/draft && touch /tmp/transient && export POKETTO_X=1"})
+		if err != nil || result.State != "succeeded" {
+			t.Fatalf("stage: %v %v", result, err)
+		}
+		result, err = client.Run(ctx, Request{Volume: id, Command: "test ! -e /tmp/transient && test -z \"$POKETTO_X\" && cat .tmp/draft"})
+		if err != nil || result.Stdout != "hello" {
+			t.Fatalf("reuse: %v %v", result, err)
+		}
+		result, err = client.Run(ctx, Request{Command: "test ! -e .tmp/draft"})
+		if err != nil || result.State != "succeeded" {
+			t.Fatalf("leak: %v %v", result, err)
+		}
+		for range 2 {
+			if err := client.DeleteVolume(ctx, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := client.Run(ctx, Request{Volume: id, Command: "true"}); err == nil {
+			t.Fatal("attached a deleted volume")
+		}
+	})
 	t.Run("toolbox", func(t *testing.T) {
 		modulePath := os.Getenv("POKETTO_TEST_SB_PATH")
 		if modulePath == "" {
