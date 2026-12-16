@@ -14,6 +14,9 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	sandcrab "github.com/core607/sandcrab/sdk/go"
+	"github.com/core607/sandcrab/sdk/go/sb"
 )
 
 const (
@@ -37,7 +40,12 @@ var (
 	segmentRE = regexp.MustCompile(`^[\pL\pN_][\pL\pN\pM_ .-]{0,119}$`)
 )
 
+// CallHandler receives an untrusted message and a file reader scoped to
+// this run. Effects may only be staged until Run has confirmed cleanup.
+type CallHandler func(context.Context, []byte, sb.ReadFile) ([]byte, error)
+
 type Request struct {
+	OnCall CallHandler
 	// Command is Bash source executed from /workspace. Files and Capture are
 	// application-selected, workspace-relative names. An empty Volume is disposable.
 	// Volume is a server-issued ID selected by an authorized caller, never an MCP field.
@@ -61,6 +69,7 @@ type Result struct {
 
 type Client struct {
 	protocol
+	calls   *sandcrab.Client
 	profile string
 	slots   chan struct{}
 }
@@ -77,6 +86,19 @@ func New(socketPath, profile string) (*Client, error) {
 		return nil, errors.New("invalid Sandcrab profile name")
 	}
 	return &Client{protocol: unixProtocol(socketPath), profile: profile, slots: make(chan struct{}, 2)}, nil
+}
+
+// NewStagingClient requires an operator-enabled, offline host-call profile.
+func NewStagingClient(socketPath, profile string) (*Client, error) {
+	c, err := New(socketPath, profile)
+	if err != nil {
+		return nil, err
+	}
+	c.calls, err = sandcrab.NewClient(socketPath)
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 // Check verifies the supported release and profile configuration without
@@ -127,6 +149,9 @@ func (c *Client) Run(ctx context.Context, request Request) (result Result, err e
 			result.Files = nil
 		}
 	}()
+	if request.OnCall != nil && (c.calls == nil || request.Volume == "") {
+		return Result{}, errors.New("host staging needs an authorized copy")
+	}
 	if err = work.open(ctx, bounds, request.Volume); err != nil {
 		return Result{}, err
 	}
@@ -135,7 +160,7 @@ func (c *Client) Run(ctx context.Context, request Request) (result Result, err e
 			return Result{}, fmt.Errorf("prepare sandbox file %q: %w", name, err)
 		}
 	}
-	result, err = work.command(ctx, bounds, request.Command)
+	result, err = work.command(ctx, bounds, request.Command, request.OnCall)
 	if err != nil || result.State != "succeeded" {
 		return result, err
 	}

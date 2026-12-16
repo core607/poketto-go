@@ -76,10 +76,10 @@ max_output_bytes = 1048576
 [storage]
 root = "$fixture/storage"
 require_quota = false
-pool_bytes = 268435456
+pool_bytes = 536870912
 max_volume_bytes = 67108864
 max_volume_inodes = 4096
-max_volumes = 4
+max_volumes = 8
 max_records = 32
 
 [profiles.poketto]
@@ -97,6 +97,22 @@ session_ttl_millis = 60000
 output_limit_bytes = 32768
 network = "none"
 host_calls = false
+
+[profiles.pokettocalls]
+exec_user = "nobody"
+tools = "$fixture/tools"
+read_only = [$mount_list]
+memory_bytes = 67108864
+temporary_bytes = 67108864
+temporary_inodes = 4096
+transfer_bytes = 2097152
+tasks_max = 64
+cpu_quota_percent = 50
+timeout_millis = 10000
+session_ttl_millis = 60000
+output_limit_bytes = 32768
+network = "none"
+host_calls = true
 EOF
 
 apparmor=()
@@ -141,4 +157,7 @@ grep -q -- '--- PASS: TestNativeRelease/toolbox ' "$staging/native.log"
 if [[ -n ${POKETTO_TEST_DATABASE_URL:-} ]]; then
   go test -count=1 -run '^TestNativeAgentExecution$' -v ./internal/site | tee "$staging/site.log"
   grep -q '^--- PASS: TestNativeAgentExecution ' "$staging/site.log"
+  export POKETTO_TEST_SANDCRAB_PROFILE=pokettocalls POKETTO_TEST_HOST_CALLS=on
+  go test -count=1 -run '^TestNativeAgentExecution$' -v ./internal/site | tee "$staging/site.log"
+  grep -q -- '--- PASS: TestNativeAgentExecution/native_selective_saves ' "$staging/site.log"
 fi

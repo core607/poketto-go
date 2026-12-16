@@ -35,7 +35,7 @@ func (s *site) access(ctx context.Context, _ *mcp.CallToolRequest, _ noArgs) (*m
 	}
 	_, err := s.linkedLibrary(ctx, k)
 	return nil, responseMap{
-		"profile_draft": k.Profile, "read_notes": k.Read, "read_images": k.Media && k.Read, "write_notes": k.Write, "execute": k.Execute && s.runner != nil, "retain": k.Execute && k.Retain && s.copies, "sb": k.Execute && s.runner != nil && len(s.toolbox) > 0,
+		"profile_draft": k.Profile, "read_notes": k.Read, "read_images": k.Media && k.Read, "write_notes": k.Write, "execute": k.Execute && s.runner != nil, "retain": k.Execute && k.Retain && s.copies, "sb_save": k.Execute && k.Retain && k.Write && s.stageSaves, "sb": k.Execute && s.runner != nil && len(s.toolbox) > 0,
 		"steam": err == nil, "prepare_showcase": err == nil && k.Draft,
 		"settings": "/agents", "link_steam": "/steam", "expires": k.Expires.UTC(),
 	}, nil

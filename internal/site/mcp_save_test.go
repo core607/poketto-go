@@ -1,0 +1,52 @@
+package site_test
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"testing"
+)
+
+func testNativeSave(t *testing.T, owner *browser, reader *mcp.ClientSession) {
+	_, client := grantAgent(t, owner, "read", "write", "execute", "retain")
+	run := func(copy, cmd string, fail bool) string {
+		t.Helper()
+		return invoke(t, client, "repo_exec", args{"copy": copy, "command": cmd}, fail)
+	}
+	includes(t, invoke(t, client, "access", args{}, false), `"sb_save":true`)
+	initial := run("new", "set -e; sb save --help; echo apple > apple.md; echo pear > '香 梨.md'; echo unselected > secret.md; sb save apple.md '香 梨.md' --message fruit", false)
+	var first struct {
+		Copy  string
+		Saved []struct{ ID, Revision string }
+	}
+	if err := json.Unmarshal([]byte(initial), &first); err != nil || first.Copy == "" || len(first.Saved) != 2 || first.Saved[0].Revision == "" || first.Saved[0].Revision != first.Saved[1].Revision {
+		t.Fatal("incomplete save receipt", initial, err)
+	}
+	id := first.Saved[0].ID
+	read := func(id string) string {
+		t.Helper()
+		return invoke(t, reader, "notebook", args{"action": "read", "id": id}, false)
+	}
+	list := invoke(t, reader, "notebook", args{"action": "list"}, false)
+	includes(t, list, "apple", "香 梨")
+	excludes(t, list, "secret.md", "unselected")
+	includes(t, read(id), "apple", first.Saved[0].Revision)
+	run(first.Copy, "echo failure > bad.md; sb save bad.md; exit 1", true)
+	excludes(t, invoke(t, reader, "notebook", args{"action": "list"}, false), "bad.md", `"bad"`)
+	picture := agentImageFixture(t)
+	second := run(first.Copy, "echo orange > apple.md; printf '%s' '"+base64.StdEncoding.EncodeToString(picture)+"' | base64 -d > cover.png; sb save apple.md --title citrus --image cover.png", false)
+	includes(t, second, id)
+	includes(t, read(id), "orange", "citrus")
+	var edit struct{ Revision string }
+	if json.Unmarshal([]byte(read(id)), &edit) != nil || edit.Revision == "" {
+		t.Fatal("read revision")
+	}
+	requireAgentImage(t, reader, "notebook", args{"action": "image", "id": id, "revision": edit.Revision, "image_index": 0}, picture)
+	invoke(t, reader, "notebook", args{"action": "save", "title": "changed", "body": "newer", "id": id, "revision": edit.Revision}, false)
+	run(first.Copy, "echo stale > apple.md; echo other > '香 梨.md'; sb save apple.md '香 梨.md'", true)
+	includes(t, read(id), "newer")
+	includes(t, read(first.Saved[1].ID), "pear", first.Saved[1].Revision)
+	run(first.Copy, "echo forged > bad.md; printf '%s' '"+`{"command":"save","args":{"files":[{"path":"bad.md","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}`+"' | sandcrab call -", true)
+	excludes(t, invoke(t, reader, "notebook", args{"action": "list"}, false), `"bad"`)
+	invoke(t, client, "repo_exec", args{"copy": first.Copy, "discard": true}, false)
+}

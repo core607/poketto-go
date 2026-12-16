@@ -34,7 +34,7 @@ func TestOfflineRecovery(t *testing.T) {
 			t.Fatalf("unset %s for the recovery drill", key)
 		}
 	}
-	for _, key := range []string{"POKETTO_PUBLIC_URL", "POKETTO_SANDCRAB_SOCKET", "POKETTO_COPY_STORAGE"} {
+	for _, key := range []string{"POKETTO_PUBLIC_URL", "POKETTO_SANDCRAB_SOCKET", "POKETTO_COPY_STORAGE", "POKETTO_SB_SAVES"} {
 		t.Setenv(key, "")
 	}
 	python := "python3"
