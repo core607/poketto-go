@@ -161,31 +161,65 @@ class ReportTests(unittest.TestCase):
             connect.return_value.getresponse.side_effect = responses
             agent.verify_guest(guest, "/notes/abc", "日落铁路")
 
-        trial(redirect, empty, response(404, ""))
-        trial(redirect, empty, response(200, '{"items":[]}'))
+        denied = response(401, "Sign in")
+        trial(redirect, empty, denied, response(200, '{"items":[]}'))
         for responses in [(response(303, "", "/p/leak"),),
-                          (response(303, "日落铁路", "/login"), empty),
-                          (redirect, response(200, "Recent")),
-                          (redirect, empty, response(200, '{"items":[{}]}'))]:
+                          (response(303, "日落铁路", "/login"), empty, denied),
+                          (redirect, response(200, agent.TITLE), denied),
+                          (redirect, empty, response(200, "")),
+                          (redirect, empty, denied, response(200, '{"items":[{}]}'))]:
             with self.assertRaises(ValueError):
                 trial(*responses)
 
-    def test_refuse_unapproved_tool_parallel_calls_and_unsupported_claims(self):
+    def test_refuse_unapproved_calls_and_unsupported_claims(self):
         client = Mock()
         client.tools.return_value = [{"function": {"name": n}} for n in ("showcase", "notebook")]
-        call = agent.scripted([{}], [])["tool_calls"][0]
-        for reply in ({"content": "Done"}, {"tool_calls": [call, call]},
-                      {"tool_calls": [{"type": "function", "function": {"name": "repo_exec"}}]}):
-            with self.assertRaises((KeyError, ValueError)):
-                agent.evaluate(client, Mock(return_value=reply))
+        with self.assertRaises(ValueError):
+            agent.evaluate(client, Mock(return_value={"content": "Done"}))
+        for name, args in [("repo_exec", {"action": "list"}), ("showcase", {"action": "prepare"}),
+                           ("notebook", {"action": "image"}), ("notebook", {"action": "save", "owner": "other"})]:
+            call = {"id": "test", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
+            with self.assertRaises(ValueError):
+                agent.evaluate(client, Mock(return_value={"tool_calls": [call]}))
         client.rpc.assert_not_called()
 
-    def test_model_success_without_private_write_fails(self):
+    @patch("deepseek_eval.verify_guest")
+    def test_independent_save_verification(self, guest):
+        client = Mock()
+        library = dict(demo=True, recent="available", games=[{"name": "unknown"}, {"name": "A", "recent_minutes": 2}])
+        saved = dict(title=agent.TITLE, body="A｜2分钟", publication=dict(active=False, version=0))
+
+        def verify(items, **changes):
+            client.request.side_effect = map(json.dumps, [{"connection": library}, {"items": items}, {**saved, **changes}])
+            agent.verify(client, "A")
+
+        items = [{"id": "a" * 32}]
+        for entries in ([], items * 2):
+            with self.assertRaises(ValueError):
+                verify(entries)
+        for changes in ({"body": "A｜3分钟"}, {"title": "B"}, {"publication": {"version": 1, "active": False}}):
+            with self.assertRaises(ValueError):
+                verify(items, **changes)
+        guest.assert_not_called()
+        verify(items)
+        guest.assert_called_once()
+
+    @patch("deepseek_eval.verify")
+    def test_agent_can_revisit_tools_before_finishing(self, verify):
         client = Mock()
         client.tools.return_value = [{"function": {"name": n}} for n in ("showcase", "notebook")]
-        library = {"demo": True, "games": [{"name": "日落铁路", "recent_minutes": 140}], "total": 1}
-        client.rpc.side_effect = [{"structuredContent": {"library": library}}, {"structuredContent": {"saved": True}}]
-        client.request.return_value = "No saved notes"
-        with self.assertRaises(ValueError):
-            agent.evaluate(client, agent.scripted)
-        client.request.assert_called_once_with("/")
+        library = {"demo": True, "games": [{"name": "A", "recent_minutes": 2}], "total": 1}
+        client.rpc.return_value = {"structuredContent": dict(library=library, notes=[], id="abc", revision="r",
+                                                             secret="never forward")}
+        query = agent.scripted([{}], [])
+        save = agent.scripted([{}, {"tool_call_id": "library"}], [])
+        model = Mock(side_effect=[query] * 13 + [save, {"content": "A"}])
+        with patch("builtins.print") as log:
+            agent.evaluate(client, model)
+        self.assertIn("notebook.save", str(log.call_args_list))
+        self.assertNotIn("never forward", str(log.call_args_list))
+        messages, _ = model.call_args.args
+        self.assertEqual([m["tool_call_id"] for m in messages if m["role"] == "tool"],
+                         ["list", "library"] * 13 + ["save"])
+        self.assertNotIn("never forward", str(messages))
+        verify.assert_called_once_with(client, "A")
