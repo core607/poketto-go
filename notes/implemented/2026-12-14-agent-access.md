@@ -30,4 +30,4 @@ Small typed tools keep notes and built-in drafts usable on hosts without Sandcra
 
 ## Verification
 
-[Key lifecycle](../../internal/agents/store_test.go), [provider contracts](../../internal/steam/steam_test.go), [HTTP boundaries](../../internal/site/security_test.go), [MCP workflow](../../internal/site/agents_test.go), [image access](../../internal/site/mcp_media_test.go), [output handling](../../internal/site/mcp_exec_test.go), [offline protocol](../../internal/sandbox/protocol_test.go) and [native release](../../.github/workflows/sandcrab.yml) cover these decisions.
+[Key lifecycle](../../internal/agents/store_test.go), [provider contracts](../../internal/steam/steam_test.go), [HTTP boundaries](../../internal/site/security_test.go), [MCP workflow](../../internal/site/agents_test.go), [image access and owner publication](../../internal/site/mcp_acceptance_test.go), [output handling](../../internal/site/mcp_exec_test.go), [offline protocol](../../internal/sandbox/protocol_test.go) and [native release](../../.github/workflows/sandcrab.yml) cover these decisions.

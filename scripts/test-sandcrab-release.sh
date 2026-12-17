@@ -159,5 +159,7 @@ if [[ -n ${POKETTO_TEST_DATABASE_URL:-} ]]; then
   grep -q '^--- PASS: TestNativeAgentExecution ' "$staging/site.log"
   export POKETTO_TEST_SANDCRAB_PROFILE=pokettocalls POKETTO_TEST_HOST_CALLS=on
   go test -count=1 -run '^TestNativeAgentExecution$' -v ./internal/site | tee "$staging/site.log"
+  grep -q -- '--- PASS: TestNativeAgentExecution/owner_publication ' "$staging/site.log"
+  grep -q -- '--- PASS: TestNativeAgentExecution/image_permissions ' "$staging/site.log"
   grep -q -- '--- PASS: TestNativeAgentExecution/native_selective_saves ' "$staging/site.log"
 fi
