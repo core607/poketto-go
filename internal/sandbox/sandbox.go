@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"net/http"
 	"path"
 	"regexp"
 	"slices"
@@ -35,9 +36,10 @@ const (
 
 var (
 	// ErrBusy means this process is already using its permitted sandbox slots.
-	ErrBusy   = errors.New("all local sandbox slots are occupied")
-	profileRE = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$`)
-	segmentRE = regexp.MustCompile(`^[\pL\pN_][\pL\pN\pM_ .-]{0,119}$`)
+	ErrVolumeMissing = errors.New("sandbox volume no longer exists")
+	ErrBusy          = errors.New("all local sandbox slots are occupied")
+	profileRE        = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$`)
+	segmentRE        = regexp.MustCompile(`^[\pL\pN_][\pL\pN\pM_ .-]{0,119}$`)
 )
 
 // DeliverFile refreshes an application-selected input in the active session.
@@ -59,6 +61,7 @@ type Request struct {
 }
 
 type Result struct {
+	Prepared  bool // All initial files are present even if command or artifact collection later fails.
 	State     string
 	Code      string
 	Stdout    string
@@ -156,14 +159,26 @@ func (c *Client) Run(ctx context.Context, request Request) (result Result, err e
 		return Result{}, errors.New("host staging needs an authorized copy")
 	}
 	if err = work.open(ctx, bounds, request.Volume); err != nil {
+		// Session admission can fail asynchronously without the storage
+		// error. Only retire a previous workspace after a confirmed absence.
+		if request.Volume != "" && ctx.Err() == nil {
+			var state volume
+			probe := c.json(ctx, http.MethodGet, "/v1/volumes/"+request.Volume, nil, http.StatusOK, &state)
+			if isMissing(probe, "VOLUME_NOT_FOUND") {
+				return Result{}, ErrVolumeMissing
+			}
+		}
 		return Result{}, err
 	}
 	for _, name := range paths {
-		if err = work.transfer(ctx, name, request.Files[name], false); err != nil {
+		// Refresh only application-owned guidance and the command manifest.
+		replace := request.Volume != "" && (name == ".sb/commands.json" || name == "AGENTS.md")
+		if err = work.transfer(ctx, name, request.Files[name], replace); err != nil {
 			return Result{}, fmt.Errorf("prepare sandbox file %q: %w", name, err)
 		}
 	}
 	result, err = work.command(ctx, bounds, request.Command, request.OnCall)
+	result.Prepared = true
 	if err != nil || result.State != "succeeded" {
 		return result, err
 	}

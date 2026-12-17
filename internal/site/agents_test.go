@@ -175,6 +175,7 @@ func TestNativeAgentExecution(t *testing.T) {
 	t.Setenv("POKETTO_SANDCRAB_PROFILE", os.Getenv("POKETTO_TEST_SANDCRAB_PROFILE"))
 	t.Setenv("POKETTO_COPY_STORAGE", "on")
 	t.Setenv("POKETTO_SB_SAVES", os.Getenv("POKETTO_TEST_HOST_CALLS"))
+	t.Run("workspace recovery", testWorkspaceRecovery)
 	t.Run("revoke during allocation", func(t *testing.T) { testNativeGrantChange(t, "allocate") })
 	t.Run("revoke during execution", func(t *testing.T) { testNativeGrantChange(t, "revoke") })
 	t.Run("remove write during execution", func(t *testing.T) { testNativeGrantChange(t, "update") })
