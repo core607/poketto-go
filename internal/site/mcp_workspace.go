@@ -49,13 +49,11 @@ func (s *site) executionCurrent(ctx context.Context, k agents.Key, steam bool) b
 	return true
 }
 
-// Only initialize an empty volume. A fresh shell must not overwrite a previous
-// command's unfinished edits, including those made by another client on the key.
-func (s *site) workspaceFiles(ctx context.Context, k agents.Key, c *agents.Copy) (map[string][]byte, error) {
+// Refresh the guide and manifest for the active runtime on every shell.
+// Only an empty volume may receive the initial data snapshot.
+func (s *site) workspaceFiles(ctx context.Context, k agents.Key, c *agents.Copy, fresh bool) (map[string][]byte, error) {
 	files := map[string][]byte{
 		"AGENTS.md":         []byte(copyGuide),
-		"README.md":         []byte("Read AGENTS.md before editing. Run sb --help for commands available on this connection.\n"),
-		".tmp/AGENTS.md":    []byte("Private scratch files. Unsaved work expires after 30 idle minutes.\n"),
 		".sb/commands.json": s.toolbox,
 	}
 	if s.stageSaves {
@@ -63,6 +61,11 @@ func (s *site) workspaceFiles(ctx context.Context, k agents.Key, c *agents.Copy)
 		allowed.SteamID = c.SteamID
 		files["AGENTS.md"] = append(files["AGENTS.md"], draftGuide(allowed)...)
 	}
+	if !fresh {
+		return files, nil
+	}
+	files["README.md"] = []byte("Read AGENTS.md and run sb --help. The host refreshes AGENTS.md and .sb/commands.json each command.\n")
+	files[".tmp/AGENTS.md"] = []byte("Private scratch files. Unsaved work expires after 30 idle minutes.\n")
 	if c.SteamID != "" {
 		raw, err := s.libraryBytes(ctx, k, nil)
 		if err != nil {

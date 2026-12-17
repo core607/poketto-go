@@ -3,6 +3,7 @@ package sandbox
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -116,8 +117,8 @@ PY`, controlSocket, hostSentinel, port)
 				t.Fatal(err)
 			}
 		}
-		if _, err := client.Run(ctx, Request{Volume: id, Command: "true"}); err == nil {
-			t.Fatal("attached a deleted volume")
+		if _, err := client.Run(ctx, Request{Volume: id, Command: "true"}); !errors.Is(err, ErrVolumeMissing) {
+			t.Fatal("expected a confirmed missing volume", err)
 		}
 	})
 	t.Run("toolbox", func(t *testing.T) {

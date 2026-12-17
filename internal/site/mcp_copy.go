@@ -71,18 +71,17 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 	usesSteam := c.SteamID != ""
 	current := func(ctx context.Context) bool { return s.executionCurrent(ctx, k, usesSteam) }
 	if !current(ctx) {
-		retire = true
 		return nil, nil, agents.ErrDenied
 	}
 	req := sandbox.Request{Volume: c.Volume, Command: in.Command}
 	if in.Artifact != "" {
 		req.Capture = []string{in.Artifact}
 	}
+	req.Files, err = s.workspaceFiles(ctx, k, &c, fresh)
+	if err != nil {
+		return nil, nil, err
+	}
 	if fresh {
-		req.Files, err = s.workspaceFiles(ctx, k, &c)
-		if err != nil {
-			return nil, nil, err
-		}
 		if !current(ctx) {
 			return nil, nil, agents.ErrDenied
 		}
@@ -97,16 +96,18 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 		}
 	}
 	if !current(ctx) {
-		retire = true
 		return nil, nil, agents.ErrDenied
 	}
 	result, err := s.runner.Run(ctx, req)
+	if errors.Is(err, sandbox.ErrVolumeMissing) {
+		retire = true
+		return nil, nil, errors.New("temporary files no longer exist; the next command will start a fresh workspace")
+	}
+	retire = fresh && !result.Prepared
 	if err != nil {
 		return nil, nil, errors.New("workspace command interrupted; inspect before retrying, no private save confirmed")
 	}
-	retire = false
 	if !s.executionCurrent(ctx, k, usesSteam) {
-		retire = true
 		return nil, nil, agents.ErrDenied
 	}
 	image, out, err := s.commandOutput(in, result)
@@ -114,7 +115,7 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 		return nil, nil, err
 	}
 	if err := s.finishStaged(ctx, k, &c, staged, result, out); err != nil {
-		retire = errors.Is(err, errSaveUnconfirmed) || (errors.Is(err, agents.ErrDenied) && ctx.Err() == nil && !current(ctx))
+		retire = errors.Is(err, errSaveUnconfirmed)
 		return nil, nil, err
 	}
 	if err = finish(false); err != nil {

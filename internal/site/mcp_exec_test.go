@@ -85,7 +85,7 @@ func TestAgentPrivateOutputs(t *testing.T) {
 	}
 	note := list[0]
 	zero := 0
-	data, err := s.workspaceFiles(ctx, grant, &c)
+	data, err := s.workspaceFiles(ctx, grant, &c, true)
 	check(err)
 	index := string(data["index.json"])
 	im, err := s.selectedImage(ctx, grant, imageSelection{ID: note.ID, Revision: note.Revision, Index: &zero})

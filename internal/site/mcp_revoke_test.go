@@ -61,6 +61,65 @@ func holdNativeResponse(t *testing.T, release context.Context, allocate bool, st
 	return ready
 }
 
+func testWorkspaceRecovery(t *testing.T) {
+	ctx, pool := testdb.Open(t)
+	h, err := site.New(ctx, pool, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	owner := newBrowser(t, srv.URL)
+	owner.authenticate(t, "/register", "Writer")
+	token, client := grantAgent(t, owner, "read", "write")
+	connect := sandbox.New
+	command := "echo draft > .tmp/local.md; echo stale >AGENTS.md; echo stale >.sb/commands.json"
+	if os.Getenv("POKETTO_TEST_HOST_CALLS") == "on" {
+		connect = sandbox.NewStagingClient
+		command = "echo draft > .tmp/local.md; sb save .tmp/local.md; echo stale >AGENTS.md; echo stale >.sb/commands.json"
+	}
+	invoke(t, client, "repo_exec", args{"command": command, "artifact": "missing.txt"}, true)
+	includes(t, owner.get(t, "/api/notes", 200).body, `"items":[]`)
+	store, err := agents.New(ctx, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := store.Resolve(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, fresh, err := store.BeginWorkspace(ctx, k)
+	if err != nil || fresh {
+		t.Fatal("discarded on failed capture", err)
+	}
+	cancelled, stop := context.WithCancel(ctx)
+	stop()
+	if store.Current(cancelled, k) == nil {
+		t.Fatal("expected cancelled check")
+	}
+	if err := store.FinishCopy(ctx, &c, false); err != nil {
+		t.Fatal(err)
+	}
+	result := invoke(t, client, "repo_exec", args{"command": "set -e; grep -q 'Private workspace' AGENTS.md; sb status; cat .tmp/local.md"}, false)
+	includes(t, result, "offline", "draft")
+	runner, err := connect(os.Getenv("POKETTO_TEST_SANDCRAB_SOCKET"), os.Getenv("POKETTO_TEST_SANDCRAB_PROFILE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.DeleteVolume(ctx, c.Volume); err != nil {
+		t.Fatal(err)
+	}
+	invoke(t, client, "repo_exec", args{"command": "echo must-not-run > .tmp/marker"}, true)
+	result = invoke(t, client, "repo_exec", args{"command": "test ! -f .tmp/marker && test ! -f .tmp/local.md && sb status"}, false)
+	includes(t, result, "offline")
+	if err := store.Revoke(ctx, k.Owner, k.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CollectCopies(ctx, runner.DeleteVolume); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func testNativeGrantChange(t *testing.T, action string) {
 	gate, release := context.WithCancel(t.Context())
 	defer release()
