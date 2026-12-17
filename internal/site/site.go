@@ -167,6 +167,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, root string) (*Server, error) 
 	s.registerSteam(mux)
 	s.registerCommunity(mux)
 	s.registerAgents(mux)
+	s.registerOAuth(mux)
 	mux.HandleFunc("GET /login", s.auth)
 	mux.HandleFunc("GET /register", s.auth)
 	mux.HandleFunc("POST /login", s.auth)
@@ -322,7 +323,11 @@ func (s *site) auth(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		s.setSession(w, r, token, int(account.SessionTTL.Seconds()))
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		destination := "/"
+		if id := s.pending.returnID(r); id != "" {
+			destination = "/agents?oauth=" + id
+		}
+		http.Redirect(w, r, destination, http.StatusSeeOther)
 		return
 	case errors.Is(err, account.ErrInvalid):
 		p.Error = "请检查用户名和密码的长度与格式。"

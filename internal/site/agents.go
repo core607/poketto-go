@@ -29,6 +29,7 @@ func (s *site) staleWorkspacePolicy(action, shown string) bool {
 }
 
 type agentPage struct {
+	Consent                               *consentForm
 	Keys                                  []agents.Key
 	Origin, Secret, Link, WorkspacePolicy string
 	Demo, SBSave                          bool
@@ -53,12 +54,19 @@ func (s *site) registerAgents(mux *http.ServeMux) {
 		}
 		auth := r.Header.Values("Authorization")
 		if len(auth) != 1 || !strings.HasPrefix(auth[0], "Bearer ") {
-			unauthorized(w)
+			s.unauthorized(w)
 			return
 		}
-		key, err := s.keys.Resolve(r.Context(), strings.TrimPrefix(auth[0], "Bearer "))
+		token := strings.TrimPrefix(auth[0], "Bearer ")
+		var key agents.Key
+		var err error
+		if strings.HasPrefix(token, "pka_") && s.issuer() != "" {
+			key, err = s.keys.ResolveOAuth(r.Context(), token, s.issuer()+"/mcp")
+		} else {
+			key, err = s.keys.Resolve(r.Context(), token)
+		}
 		if errors.Is(err, agents.ErrDenied) {
-			unauthorized(w)
+			s.unauthorized(w)
 			return
 		}
 		if err != nil {
@@ -73,9 +81,13 @@ func (s *site) registerAgents(mux *http.ServeMux) {
 	})
 }
 
-func unauthorized(w http.ResponseWriter) {
-	w.Header().Set("WWW-Authenticate", `Bearer realm="Poketto"`)
-	http.Error(w, "A Poketto agent key is required.", http.StatusUnauthorized)
+func (s *site) unauthorized(w http.ResponseWriter) {
+	challenge := `Bearer realm="Poketto"`
+	if s.issuer() != "" {
+		challenge += `, resource_metadata="` + s.issuer() + `/.well-known/oauth-protected-resource/mcp"`
+	}
+	w.Header().Set("WWW-Authenticate", challenge)
+	http.Error(w, "A Poketto agent key or OAuth token is required.", http.StatusUnauthorized)
 }
 
 func (s *site) agentPage(w http.ResponseWriter, r *http.Request, u account.User, p page) {
@@ -87,6 +99,10 @@ func (s *site) agentPage(w http.ResponseWriter, r *http.Request, u account.User,
 		v.Demo = link.Demo
 	} else if !errors.Is(err, steam.ErrNotConnected) {
 		internalError(w)
+		return
+	}
+	if r.PathValue("action") == "consent" || (r.Method == http.MethodGet && r.URL.Query().Has("oauth")) {
+		s.browserConsent(w, r, u, p, v)
 		return
 	}
 	status := http.StatusOK

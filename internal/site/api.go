@@ -57,7 +57,7 @@ func webHandler(goSite http.Handler, raw string) (http.Handler, error) {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
-		if r.Method != http.MethodGet && r.Method != http.MethodHead || path == "/mcp" || path == "/steam/callback" || strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/media/") || strings.HasPrefix(path, "/static/") || strings.HasPrefix(path, "/p/") && strings.Contains(path, "/image/") {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead || path == "/mcp" || strings.HasPrefix(path, "/oauth/") || strings.HasPrefix(path, "/.well-known/oauth-") || path == "/steam/callback" || strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/media/") || strings.HasPrefix(path, "/static/") || strings.HasPrefix(path, "/p/") && strings.Contains(path, "/image/") {
 			goSite.ServeHTTP(w, r)
 			return
 		}

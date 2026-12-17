@@ -4,7 +4,7 @@
 
 [Go](../cmd/poketto/main.go) owns the browser origin. The [HTTP gateway](../internal/site/api.go) sends page and asset reads to the loopback [Next.js renderer](../web/app) when `POKETTO_WEB_URL` is set. It strips cookies, authorization headers and request bodies on that hop. Without a renderer, [Go templates](../internal/site/views) serve the older interface.
 
-The [browser client](../web/lib/client.ts) calls same-origin JSON APIs. Go checks the [session](../internal/account), request origin and CSRF token on writes. Go handles media, the Steam callback and [MCP](../internal/site/agents.go) directly. MCP uses [revocable keys](../internal/agents) with separate grants. Both interfaces derive the storage root from the authenticated account.
+The [browser client](../web/lib/client.ts) calls same-origin JSON APIs. Go checks the [session](../internal/account), request origin and CSRF token on writes. Go handles media, the Steam callback and [MCP](../internal/site/agents.go) directly. MCP accepts [revocable keys and OAuth access tokens](../internal/agents) with separate grants per connection. Both interfaces derive the storage root from the authenticated account.
 
 | Follow a change | Where to look | Durable state |
 | --- | --- | --- |

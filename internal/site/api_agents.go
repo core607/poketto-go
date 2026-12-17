@@ -29,7 +29,7 @@ func (s *site) agentSettings(w http.ResponseWriter, r *http.Request, u account.U
 	for _, k := range keys {
 		linked := k.SteamID != "" && k.SteamID == link.ID
 		items = append(items, responseMap{
-			"id": k.ID, "revision": k.Revision, "name": k.Name, "expires": k.Expires,
+			"id": k.ID, "oauth": k.OAuth, "revision": k.Revision, "name": k.Name, "expires": k.Expires,
 			"read": k.Read, "media": k.Media, "write": k.Write, "profile": k.Profile,
 			"steam": linked, "draft": linked && k.Draft, "stale": k.SteamID != "" && !linked,
 			"needsReview": s.copies && !k.Workspace,

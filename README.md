@@ -17,7 +17,7 @@ This independent development build uses a fresh database and data directory. Kee
 
 ## Personal AI tools
 
-[Connect your AI](docs/agents.md) with a revocable key for a Streamable HTTP MCP client. Authorize the current Steam connection and showcase drafts, then try “Pick three games I played recently and prepare a showcase without my hours.” A new connection requires a new grant. Only the owner can publish in the browser.
+[Connect your AI](docs/agents.md) from a Streamable HTTP MCP client using browser authorization or a revocable key. Authorize the current Steam connection and showcase drafts, then try “Pick three games I played recently and prepare a showcase without my hours.” A new connection requires a new grant. Only the owner can publish in the browser.
 
 MCP exposes `repo_exec` and `wander`. Hosts without workspace storage support grant checks and public browsing. A Linux Sandcrab service with storage enables one shared workspace per key. Review and save older grants before using workspaces. Original images require explicit read permission.
 
