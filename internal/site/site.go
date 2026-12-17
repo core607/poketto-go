@@ -41,6 +41,7 @@ var pageTemplate = template.Must(template.New("page.html").Funcs(template.FuncMa
 }).ParseFS(views, "views/*.html"))
 
 type site struct {
+	pending            pendingAuthorizations
 	pool               *pgxpool.Pool
 	community          *community.Store
 	steam              *steam.Store
@@ -95,6 +96,9 @@ func New(ctx context.Context, pool *pgxpool.Pool, root string) (*Server, error) 
 	}
 	public, err := community.New(ctx, pool)
 	if err != nil {
+		return nil, err
+	}
+	if _, err := pool.Exec(ctx, clientSchema); err != nil {
 		return nil, err
 	}
 	keys, err := agents.New(ctx, pool)

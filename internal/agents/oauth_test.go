@@ -31,16 +31,16 @@ func TestOAuthBindingAndWorkspace(t *testing.T) {
 			{g.ClientID, g.RedirectURI + "/", g.Resource, g.Challenge},
 			{g.ClientID, g.RedirectURI, g.Resource + "/", g.Challenge},
 		} {
-			if _, err := w.Exchange(ctx, bad, code, verifier); !errors.Is(err, ErrDenied) {
+			if _, err := w.Exchange(ctx, bad, code, verifier, true); !errors.Is(err, ErrDenied) {
 				t.Fatal("code binding", err)
 			}
 		}
-		if _, err := w.Exchange(ctx, g, code, strings.Repeat("a", 43)); !errors.Is(err, ErrDenied) {
+		if _, err := w.Exchange(ctx, g, code, strings.Repeat("a", 43), true); !errors.Is(err, ErrDenied) {
 			t.Fatal("PKCE", err)
 		}
 	}
 	badProofs()
-	tok, err := w.Exchange(ctx, g, code, verifier)
+	tok, err := w.Exchange(ctx, g, code, verifier, true)
 	w.check(err)
 	badProofs()
 	if tok.ExpiresIn != 600 || tok.Permissions != p {
@@ -110,20 +110,22 @@ func TestOAuthExpiredProofs(t *testing.T) {
 		t.Fatal("excessive connection lifetime")
 	}
 	expire(code)
-	if _, err := w.Exchange(ctx, g, code, verifier); !errors.Is(err, ErrDenied) {
+	if _, err := w.Exchange(ctx, g, code, verifier, true); !errors.Is(err, ErrDenied) {
 		t.Fatal("expired code", err)
 	}
 	for _, kind := range []string{"code", "refresh"} {
 		g, code, verifier := consent(w, Permissions{Read: true})
-		first, err := w.Exchange(ctx, g, code, verifier)
+		first, err := w.Exchange(ctx, g, code, verifier, true)
 		w.check(err)
 		expire(code)
 		next, err := w.Refresh(ctx, g.ClientID, g.Resource, first.RefreshToken, "")
 		w.check(err)
 		if kind == "code" {
-			_, err = w.Exchange(ctx, g, code, verifier)
+			_, err = w.Exchange(ctx, g, code, verifier, true)
 		} else {
 			expire(first.RefreshToken)
+			next, err = w.Refresh(ctx, g.ClientID, g.Resource, next.RefreshToken, "")
+			w.check(err)
 			_, err = w.Refresh(ctx, g.ClientID, g.Resource, first.RefreshToken, "")
 		}
 		if !errors.Is(err, ErrDenied) {
@@ -140,7 +142,7 @@ func TestOAuthNarrowingAndLifetime(t *testing.T) {
 	ctx := w.ctx
 	p := Permissions{Read: true, Media: true, SteamID: "original"}
 	g, code, verifier := consent(w, p)
-	tok, err := w.Exchange(ctx, g, code, verifier)
+	tok, err := w.Exchange(ctx, g, code, verifier, true)
 	w.check(err)
 	k, err := w.ResolveOAuth(ctx, tok.AccessToken, g.Resource)
 	w.check(err)
@@ -192,7 +194,7 @@ func TestOAuthConcurrentReplay(t *testing.T) {
 			ctx := w.ctx
 			other := w.issue("")
 			g, code, verifier := consent(w, Permissions{Read: true})
-			redeem := func() (Tokens, error) { return w.Exchange(ctx, g, code, verifier) }
+			redeem := func() (Tokens, error) { return w.Exchange(ctx, g, code, verifier, true) }
 			if kind == "refresh" {
 				first, err := redeem()
 				w.check(err)
