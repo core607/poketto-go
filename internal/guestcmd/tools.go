@@ -35,7 +35,7 @@ func Registry(extra ...sb.Tool) (*sb.Registry, error) {
 		sb.Guest(sb.Command{Name: "status", Description: "Show offline workspace inputs and lifetime"}, guestBinary, status),
 		sb.Guest(sb.Command{
 			Name:        "notes",
-			Description: "List loaded Markdown paths and page through index.json. Use next_index_offset as the offset for a new repo_exec note_index request.",
+			Description: "List loaded Markdown paths and page through index.json. Use sb index --offset with next_index_offset when available.",
 			Args:        []sb.Arg{n, {Name: "offset", Kind: "int", Default: 0, Description: "Zero-based position within this index.json"}},
 		}, guestBinary, notes),
 		sb.Guest(sb.Command{Name: "games", Description: "Rank the selected Steam snapshot by known playtime", Args: []sb.Arg{n}}, guestBinary, games),

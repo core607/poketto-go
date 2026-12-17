@@ -17,7 +17,7 @@ import (
 
 const saveGuide = `Use sb save --help for a private batch of Markdown files. Each new path creates a note.
 For loaded or previously saved paths use the original path to edit the same note.
-Select exactly one batch per command. Use either sb save or repo_exec save, never both.
+Choose one batch per command. Run sb save last.
 A staged reply only confirms file selection. Check the final MCP saved receipt for commit IDs.
 On conflict run sb inspect, then sb read ID for the latest text and revision. Merge input/note.md into
 your draft and use sb save FILE --id ID --revision LATEST. Never overwrite an unseen edit.

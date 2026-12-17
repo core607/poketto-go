@@ -1,0 +1,128 @@
+package site
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/core607/poketto-go/internal/agents"
+	"github.com/core607/poketto-go/internal/sandbox"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+type execInput struct {
+	Command  string `json:"command,omitempty" jsonschema:"Offline Bash in /workspace. Start with cat AGENTS.md and sb --help. Omit for current permissions."`
+	Artifact string `json:"artifact,omitempty" jsonschema:"Return one relative path as UTF-8 text or PNG, JPEG or GIF up to 1 MiB after success."`
+}
+
+func (s *site) agentExec(ctx context.Context, _ *mcp.CallToolRequest, in execInput) (*mcp.CallToolResult, responseMap, error) {
+	k := s.agentKey(ctx)
+	if k.ID == "" {
+		return nil, nil, agents.ErrDenied
+	}
+	if in == (execInput{}) {
+		return s.access(ctx, nil, noArgs{})
+	}
+	if !s.copies {
+		return nil, nil, errors.New("workspace unavailable on this server")
+	}
+	if !k.Execute || !k.Retain {
+		return nil, nil, errors.New("ask the owner to review and save this connection at /agents")
+	}
+	if strings.TrimSpace(in.Command) == "" || len(in.Command) > sandbox.MaxCommandBytes {
+		return nil, nil, errors.New("provide a command up to 8 KiB")
+	}
+	return s.execCopy(ctx, k, in)
+}
+
+func (s *site) executionCurrent(ctx context.Context, k agents.Key, steam bool) bool {
+	if s.keys.Current(ctx, k) != nil {
+		return false
+	}
+	if steam {
+		link, err := s.steam.Connection(ctx, k.Owner)
+		return err == nil && link.ID == k.SteamID
+	}
+	return true
+}
+
+// Only initialize an empty volume. A fresh shell must not overwrite a previous
+// command's unfinished edits, including those made by another client on the key.
+func (s *site) workspaceFiles(ctx context.Context, k agents.Key, c *agents.Copy) (map[string][]byte, error) {
+	files := map[string][]byte{
+		"AGENTS.md":         []byte(copyGuide),
+		"README.md":         []byte("Read AGENTS.md before editing. Run sb --help for commands available on this connection.\n"),
+		".tmp/AGENTS.md":    []byte("Private scratch files. Unsaved work expires after 30 idle minutes.\n"),
+		".sb/commands.json": s.toolbox,
+	}
+	if s.stageSaves {
+		allowed := k
+		allowed.SteamID = c.SteamID
+		files["AGENTS.md"] = append(files["AGENTS.md"], draftGuide(allowed)...)
+	}
+	if c.SteamID != "" {
+		raw, err := s.libraryBytes(ctx, k, nil)
+		if err != nil {
+			return nil, err
+		}
+		files["connections/steam/library.json"] = raw
+		files["connections/steam/AGENTS.md"] = []byte("Private Steam snapshot. Check total, offset, updated and coverage. Missing minutes are unknown. Library membership does not establish purchase. Changes here never update Steam.\n")
+	}
+	if !k.Read {
+		return files, nil
+	}
+	index, err := s.noteIndex(ctx, k, "", 0)
+	if err != nil {
+		return nil, err
+	}
+	files["index.json"], err = json.Marshal(index)
+	if err != nil {
+		return nil, err
+	}
+	files["notes/AGENTS.md"] = []byte("Use sb notes for loaded Markdown paths. Keep note IDs and revisions. The index and metadata are snapshots. See sb --help for available refresh commands.\n")
+	// Leave space for the final command manifest, directory guides and metadata.
+	remaining := sandbox.MaxPreloadBytes - (128 << 10)
+	for _, data := range files {
+		remaining -= len(data)
+	}
+	metadata := map[string]responseMap{}
+	for _, item := range index["notes"].([]responseMap) {
+		id := item["id"].(string)
+		n, err := s.notes.Get(ctx, k.Owner, id, item["revision"].(string))
+		if err != nil {
+			return nil, errors.New("note snapshot unavailable")
+		}
+		item["credit"] = n.Credit
+		raw, err := json.Marshal(item)
+		if err != nil {
+			return nil, err
+		}
+		size := len(n.Body) + len(raw) + len(id) + 4
+		if size > remaining {
+			break
+		}
+		remaining -= size
+		name := "notes/" + id + ".md"
+		files[name] = []byte(n.Body)
+		metadata[id] = item
+		c.Baseline[name] = agents.Baseline{ID: id, Revision: n.Revision, SHA256: fmt.Sprintf("%x", sha256.Sum256(files[name])), Title: n.Title}
+	}
+	files["notes/metadata.json"], err = json.Marshal(metadata)
+	return files, err
+}
+
+func (s *site) commandOutput(in execInput, result sandbox.Result) (*mcp.ImageContent, responseMap, error) {
+	out := responseMap{"state": result.State, "exit_code": result.ExitCode, "stdout": result.Stdout, "stderr": result.Stderr, "truncated": result.Truncated}
+	if in.Artifact == "" {
+		return nil, out, nil
+	}
+	data, ok := result.Files[in.Artifact]
+	if !ok || result.State != "succeeded" || result.ExitCode == nil || *result.ExitCode != 0 || result.Truncated {
+		return nil, nil, errors.New("command failed or artifact unavailable; nothing saved")
+	}
+	image, err := s.agentArtifact(in.Artifact, data, out)
+	return image, out, err
+}

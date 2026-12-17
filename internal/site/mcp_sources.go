@@ -93,7 +93,6 @@ func (p *sourceTools) tools() []sb.Tool {
 				if err != nil {
 					return nil, err
 				}
-				delete(status, "copy")
 				return p.sendJSON(ctx, "input/status.json", status)
 			}))
 		if k.Media {
