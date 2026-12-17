@@ -2,9 +2,8 @@ package site_test
 
 import (
 	"bytes"
-	"encoding/base64"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -57,6 +56,10 @@ func grantAgent(t *testing.T, b *browser, scopes ...string) (string, *mcp.Client
 		t.Fatal("missing generated bearer")
 	}
 	excludes(t, b.get(t, "/agents", 200).body, token)
+	return token, resumeAgent(t, b, token)
+}
+func resumeAgent(t *testing.T, b *browser, token string) *mcp.ClientSession {
+	t.Helper()
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
 	session, err := client.Connect(t.Context(), &mcp.StreamableClientTransport{
 		Endpoint:             b.base + "/mcp",
@@ -67,7 +70,7 @@ func grantAgent(t *testing.T, b *browser, scopes ...string) (string, *mcp.Client
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { session.Close() })
-	return token, session
+	return session
 }
 
 type args = map[string]any
@@ -145,7 +148,8 @@ func TestPersonalAgentToShowcase(t *testing.T) {
 		catalog[tool.Name] = string(schema)
 	}
 	includes(t, catalog["access"], "object")
-	includes(t, catalog["repo_exec"], "note_index", "note_ids", "note_image", "artifact", "save")
+	includes(t, catalog["repo_exec"], "command", "artifact")
+	excludes(t, catalog["repo_exec"], `"copy"`, `"save"`, `"draft"`, `"note_ids"`, `"discard"`)
 	includes(t, catalog["notebook"], "image_index", "revision", "body", "action")
 	includes(t, catalog["showcase"], "app_ids", "reviews", "description", "title")
 	includes(t, catalog["profile_draft"], "theme", "tools")
@@ -246,107 +250,45 @@ func TestNativeAgentExecution(t *testing.T) {
 	t.Run("remove write during execution", func(t *testing.T) { testNativeGrantChange(t, "update") })
 	owner, _ := agentBrowser(t)
 	owner.form(t, "/steam/demo", formFields(t, owner.get(t, "/steam", 200).body, "csrf"), 303)
-	_, client := grantAgent(t, owner, "read", "write", "execute", "steam", "media")
-	command := "printf 'local scratch' > scratch.md; printf 'private work' > report.md; echo ready"
-	command = "set -e; sb --help; sb status; sb notes; sb games --limit 1; " + command
-	result := invoke(t, client, "repo_exec", args{"command": command, "steam": true, "artifact": "scratch.md", "save": args{"file": "report.md", "title": "Private report", "message": "Sandcrab"}}, false)
-	includes(t, result, "ready", `"saved"`, `"artifact"`, "local scratch")
-	includes(t, result, "日落铁路", "offline")
-	excludes(t, result, "苔藓邮局")
-	includes(t, owner.get(t, "/", 200).body, "Private report")
-	list := invoke(t, client, "notebook", args{"action": "list"}, false)
-	var items struct{ Notes []struct{ ID string } }
-	if err := json.Unmarshal([]byte(list), &items); err != nil || len(items.Notes) != 1 {
-		t.Fatal("unexpected saved files")
+	seed := owner.saveAPI(t, map[string]string{"title": "Private report", "body": "private work"}, 200)
+	key, client := grantAgent(t, owner, "read", "write", "execute", "retain", "steam", "media")
+	cmd := "set -e; cat AGENTS.md; sb status; sb notes; sb games --limit 1; cat notes/" + seed.ID + ".md; echo hello > .tmp/word; echo once >/tmp/ephemeral"
+	out := invoke(t, client, "repo_exec", args{"command": cmd, "artifact": ".tmp/word"}, false)
+	includes(t, out, seed.ID, "private work", "Private report", "日落铁路", "offline", "hello", "workspace_expires")
+	excludes(t, out, "苔藓邮局", `"copy"`, key)
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
 	}
-	command = "test ! -e notes && sb notes"
-	index := invoke(t, client, "repo_exec", args{"note_index": true, "command": command}, false)
-	includes(t, index, items.Notes[0].ID, "Private report")
-	excludes(t, index, "private work")
-	filter := invoke(t, client, "repo_exec", args{"note_index": true, "note_query": "missing-title", "command": "cat index.json"}, false)
-	excludes(t, filter, "Private report")
-	detail := invoke(t, client, "repo_exec", args{"note_ids": []string{items.Notes[0].ID}, "command": "cat notes/metadata.json"}, false)
-	includes(t, detail, "credit", "format", "Private report", items.Notes[0].ID)
-	page := invoke(t, client, "repo_exec", args{"steam": true, "steam_offset": 7, "achievements": 4000000001, "achievement_offset": 1, "command": "cat connections/steam/*.json"}, false)
-	includes(t, page, "发现一条新路线")
-	excludes(t, page, "初次出发")
-	invoke(t, client, "repo_exec", args{"steam": true, "steam_offset": 9, "command": "true"}, true)
-	result = invoke(t, client, "repo_exec", args{"command": "test ! -e connections/steam/library.json && test ! -e scratch.md && cat notes/*.md", "note_ids": []string{items.Notes[0].ID}}, false)
-	includes(t, result, "private work")
-	invoke(t, client, "repo_exec", args{"command": "echo bad > out.md; exit 2", "save": args{"file": "out.md", "title": "Failure"}}, true)
-	excludes(t, owner.get(t, "/", 200).body, "Failure")
-	picture := agentImageFixture(t)
-	command = fmt.Sprintf("python3 -c \"import base64; open('picture.png','wb').write(base64.b64decode('%s'))\" && echo album > album.md", base64.StdEncoding.EncodeToString(picture))
-	output := invoke(t, client, "repo_exec", args{"command": command, "save": args{"file": "album.md", "image": "picture.png", "title": "Private album"}}, false)
-	var saved struct{ Saved struct{ ID, Revision string } }
-	if json.Unmarshal([]byte(output), &saved) != nil || saved.Saved.ID == "" {
-		t.Fatal("missing captured note")
+	client = resumeAgent(t, owner, key)
+	includes(t, invoke(t, client, "repo_exec", args{"command": "test ! -e /tmp/ephemeral && cat .tmp/word"}, false), "hello")
+	_, other := grantAgent(t, owner, "read", "execute", "retain")
+	includes(t, invoke(t, other, "repo_exec", args{"command": "test ! -e .tmp/word && test ! -d connections && echo separate"}, false), "separate")
+	parallel := resumeAgent(t, owner, key)
+	done := make(chan error, 2)
+	for _, session := range []*mcp.ClientSession{client, parallel} {
+		go func() {
+			result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "repo_exec", Arguments: args{"command": "set -e; mkdir .tmp/lock; sleep 0.2; echo ok >> .tmp/both; rmdir .tmp/lock"}})
+			if err == nil && result.IsError {
+				err = errors.New("concurrent invocation rejected")
+			}
+			done <- err
+		}()
 	}
-	request := args{"command": "cp input/image output.png", "artifact": "output.png", "note_image": args{"id": saved.Saved.ID, "revision": saved.Saved.Revision, "image_index": 0}}
-	requireAgentImage(t, client, "repo_exec", request, picture)
-	invoke(t, client, "repo_exec", args{"command": "echo invalid > image.png; echo output > text.md", "artifact": "image.png", "save": args{"file": "text.md", "title": "Invalid artifact"}}, true)
-	excludes(t, owner.get(t, "/", 200).body, "Invalid artifact")
-	_, restricted := grantAgent(t, owner, "execute")
-	invoke(t, restricted, "repo_exec", args{"note_index": true, "command": "cat index.json"}, true)
-	invoke(t, restricted, "repo_exec", request, true)
-	if os.Getenv("POKETTO_TEST_HOST_CALLS") == "on" {
-		t.Run("native selective saves", func(t *testing.T) { testNativeSave(t, owner, client) })
-	}
-	t.Run("file based drafts", func(t *testing.T) {
-		_, client := grantAgent(t, owner, "profile", "steam", "draft", "execute", "retain")
-		tools, err := client.ListTools(t.Context(), nil)
-		if err != nil {
+	for range 2 {
+		if err := <-done; err != nil {
 			t.Fatal(err)
 		}
-		catalog := map[string]bool{}
-		for _, tool := range tools.Tools {
-			catalog[tool.Name] = true
-		}
-		if !catalog["repo_exec"] || !catalog["wander"] || catalog["showcase"] || catalog["notebook"] || catalog["profile_draft"] || catalog["access"] {
-			t.Fatal(catalog)
-		}
-		out := invoke(t, client, "repo_exec", args{"copy": "new", "steam": true, "achievements": 4000000001,
-			"command": "test -f connections/steam/achievements.json && echo '" + `{"title":"Garden","description":"Games","app_ids":[4000000001]}` + "' > shelf.json",
-			"draft":   args{"kind": "showcase", "file": "shelf.json"}}, false)
-		includes(t, out, "Garden", `"published":false`)
-		var copy struct{ Copy string }
-		if json.Unmarshal([]byte(out), &copy) != nil || copy.Copy == "" {
-			t.Fatal(out)
-		}
-		update := args{"copy": copy.Copy, "command": "echo '" + `{"display_name":"See","bio":"Summer","world_intro":"Views","theme":"sea","order":"recent"}` + "' > p.json", "draft": args{"kind": "profile", "file": "p.json"}}
-		includes(t, invoke(t, client, "repo_exec", update, false), "Summer", `"published":false`)
-		update["command"] = "echo '" + `{"display_name":"not published","publish":true}` + "' > p.json"
-		invoke(t, client, "repo_exec", update, true)
-		for _, json := range []string{`{}`, `null`, `{"bio":"Missing fields"}`} {
-			update["command"] = "echo '" + json + "' > p.json"
-			invoke(t, client, "repo_exec", update, true)
-		}
-		invoke(t, client, "repo_exec", args{"copy": copy.Copy, "discard": true}, false)
-	})
-	t.Run("resume a private copy", func(t *testing.T) {
-		_, one := grantAgent(t, owner, "read", "execute", "retain", "write", "steam")
-		_, two := grantAgent(t, owner, "execute", "retain", "read")
-		open := args{"copy": "new", "steam": true, "command": "set -e; test -f AGENTS.md; test -f notes/AGENTS.md; test -f connections/steam/library.json; grep -l 'private work' notes/*.md; printf 'fresh draft' >.tmp/a.md"}
-		invoke(t, client, "repo_exec", open, true)
-		includes(t, invoke(t, one, "repo_exec", args{}, false), `"retain":true`)
-		answer := invoke(t, one, "repo_exec", open, false)
-		var copy struct{ Copy, State, Expires string }
-		if json.Unmarshal([]byte(answer), &copy) != nil || copy.State != "succeeded" || copy.Copy == "" || copy.Expires == "" {
-			t.Fatal(answer)
-		}
-		cont := args{"copy": copy.Copy, "command": "cat .tmp/a.md"}
-		invoke(t, two, "repo_exec", cont, true)
-		invoke(t, two, "repo_exec", args{"copy": copy.Copy}, true)
-		invoke(t, one, "repo_exec", args{"copy": copy.Copy, "command": "true", "steam": true}, true)
-		includes(t, invoke(t, two, "repo_exec", args{"copy": "new", "command": "test ! -f .tmp/a.md && test ! -d connections && echo isolated"}, false), "isolated")
-		cont["save"] = args{"file": ".tmp/a.md", "title": "Resumed private draft"}
-		includes(t, invoke(t, one, "repo_exec", cont, false), "fresh draft", "saved", copy.Copy)
-		includes(t, invoke(t, client, "notebook", args{"action": "list"}, false), "Resumed private draft")
-		discard := args{"copy": copy.Copy, "discard": true}
-		invoke(t, two, "repo_exec", discard, true)
-		includes(t, invoke(t, one, "repo_exec", discard, false), "discarded")
-		invoke(t, one, "repo_exec", cont, true)
-	})
+	}
+	includes(t, invoke(t, client, "repo_exec", args{"command": "test $(wc -l < .tmp/both) -eq 2 && echo serialized"}, false), "serialized")
+	if os.Getenv("POKETTO_TEST_HOST_CALLS") == "on" {
+		t.Run("native selective saves", func(t *testing.T) { testNativeSave(t, owner) })
+		page := invoke(t, client, "repo_exec", args{"command": "set -e; sb library --offset 7; sb achievements 4000000001 --offset 1; cat connections/steam/*.json"}, false)
+		includes(t, page, "发现一条新路线")
+		excludes(t, page, "初次出发")
+		invoke(t, client, "repo_exec", args{"command": "sb library --offset 9"}, true)
+		invoke(t, client, "repo_exec", args{"command": "echo invalid > image.png; echo output > text.md; sb save text.md --title Failure", "artifact": "image.png"}, true)
+		excludes(t, owner.get(t, "/api/notes", 200).body, "Failure")
+	}
 }
 
 func TestAgentEscapedMarkdown(t *testing.T) {

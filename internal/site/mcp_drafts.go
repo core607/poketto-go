@@ -37,16 +37,16 @@ func (p *stagedCommand) draftTool(d draftSelection) sb.Tool {
 func draftGuide(k agents.Key) string {
 	var guide string
 	if k.Profile {
-		guide += `For a profile draft use repo_exec draft={"kind":"profile","file":"profile.json"}.
+		guide += `For a profile draft use sb draft profile profile.json.
 Supply display_name, bio, world_intro, theme (sea, print, tools, night, fern or peach), and order (recent, games or writing).
 `
 	}
 	if k.SteamID != "" {
-		guide += `Request steam=true on a new copy for connections/steam/library.json. Use achievements=APP_ID alongside steam for achievements.json.
+		guide += `Use sb library to refresh connections/steam/library.json. Use sb achievements APP_ID for achievements.json.
 `
 	}
 	if k.Draft && k.SteamID != "" {
-		guide += `For a showcase draft use repo_exec draft={"kind":"showcase","file":"showcase.json"}.
+		guide += `For a showcase draft use sb draft showcase showcase.json.
 Supply title, description, 1-12 app_ids from your library, and optional reviews (app_id, review). To replace an existing draft pass draft_revision from the library. Include show_playtime only when asked.
 `
 	}

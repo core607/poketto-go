@@ -78,24 +78,17 @@ func testNativeGrantChange(t *testing.T, action string) {
 	owner.authenticate(t, "/register", "Writer")
 	_, client := grantAgent(t, owner, "read", "write", "execute", "retain")
 	form := formFields(t, owner.get(t, "/agents", 200).body, "csrf", "id", "revision")
-	var copy struct{ Copy string }
 	if allocate {
 		action = "revoke"
-		copy.Copy = "new"
 	} else {
-		initial := invoke(t, client, "repo_exec", args{"copy": "new", "command": "echo private-draft > work.md"}, false)
-		if json.Unmarshal([]byte(initial), &copy) != nil || copy.Copy == "" {
-			t.Fatal("missing working copy")
-		}
+		invoke(t, client, "repo_exec", args{"command": "echo private-draft > work.md"}, false)
 	}
-	input := args{"copy": copy.Copy, "artifact": "out.txt"}
+	input := args{"artifact": "out.txt"}
 	command := "set -e; cat work.md; echo private-error >&2; printf private-artifact > out.txt"
 	connect := sandbox.New
 	if os.Getenv("POKETTO_TEST_HOST_CALLS") == "on" {
 		connect = sandbox.NewStagingClient
 		command += "; sb save work.md"
-	} else {
-		input["save"] = args{"file": "work.md", "title": "Private draft"}
 	}
 	input["command"] = command
 	var reply *mcp.CallToolResult
@@ -112,10 +105,9 @@ func testNativeGrantChange(t *testing.T, action string) {
 	for _, scope := range []string{"read", "execute", "retain"} {
 		form.Set(scope, "on")
 	}
-	if allocate {
-		if err := pool.QueryRow(ctx, "SELECT id FROM poketto_agent_copies").Scan(&copy.Copy); err != nil {
-			t.Fatal(err)
-		}
+	var volumeID string
+	if err := pool.QueryRow(ctx, "SELECT volume FROM poketto_agent_copies").Scan(&volumeID); err != nil {
+		t.Fatal(err)
 	}
 	owner.form(t, "/agents/"+action, form, 303)
 	release()
@@ -131,13 +123,13 @@ func testNativeGrantChange(t *testing.T, action string) {
 		t.Fatal(err)
 	}
 	includes(t, string(raw), agents.ErrDenied.Error())
-	excludes(t, string(raw), "private-draft", "private-error", "private-artifact", copy.Copy)
+	excludes(t, string(raw), "private-draft", "private-error", "private-artifact", volumeID)
 	includes(t, owner.get(t, "/api/notes", 200).body, `"items":[]`)
 
-	retry := args{"copy": copy.Copy, "command": "cat work.md"}
+	retry := args{"command": "test ! -f work.md && echo isolated"}
 	if action == "update" {
 		includes(t, invoke(t, client, "repo_exec", args{}, false), `"write_notes":false`, `"retain":true`)
-		invoke(t, client, "repo_exec", retry, true)
+		includes(t, invoke(t, client, "repo_exec", retry, false), "isolated")
 	} else {
 		_, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "repo_exec", Arguments: retry})
 		if err == nil || !strings.Contains(err.Error(), http.StatusText(http.StatusUnauthorized)) {
@@ -146,7 +138,7 @@ func testNativeGrantChange(t *testing.T, action string) {
 	}
 
 	var phase string
-	if err := pool.QueryRow(ctx, "SELECT phase FROM poketto_agent_copies WHERE id=$1", copy.Copy).Scan(&phase); err != nil || phase != "removing" {
+	if err := pool.QueryRow(ctx, "SELECT phase FROM poketto_agent_copies WHERE volume=$1", volumeID).Scan(&phase); err != nil || phase != "removing" {
 		t.Fatal("missing volume retirement record", phase, err)
 	}
 	store, err := agents.New(ctx, pool)
@@ -161,7 +153,7 @@ func testNativeGrantChange(t *testing.T, action string) {
 		t.Fatal(err)
 	}
 	var count int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM poketto_agent_copies").Scan(&count); err != nil || count != 0 {
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM poketto_agent_copies WHERE volume=$1", volumeID).Scan(&count); err != nil || count != 0 {
 		t.Fatal("revoked copy not collected", err)
 	}
 }
