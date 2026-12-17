@@ -1,7 +1,6 @@
 package site_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -28,6 +27,9 @@ func (a agentTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 func agentBrowser(t *testing.T) (*browser, *browser) {
 	t.Helper()
 	ctx, pool := testdb.Open(t)
+	if socket := os.Getenv("POKETTO_SANDCRAB_SOCKET"); socket != "" {
+		cleanWorkspaces(t, pool, socket)
+	}
 	h, err := site.New(ctx, pool, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -130,11 +132,11 @@ func TestStaleAgentPermissions(t *testing.T) {
 	owner.apiPost(t, "/api/agents/update", old, 404)
 }
 
-func TestPersonalAgentToShowcase(t *testing.T) {
+func TestAgentCatalog(t *testing.T) {
 	t.Setenv("POKETTO_SANDCRAB_SOCKET", "")
-	owner, guest := agentBrowser(t)
+	owner, _ := agentBrowser(t)
 	owner.get(t, "/mcp", http.StatusUnauthorized)
-	token, client := grantAgent(t, owner, "read")
+	_, client := grantAgent(t, owner, "read")
 	tools, err := client.ListTools(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -147,90 +149,18 @@ func TestPersonalAgentToShowcase(t *testing.T) {
 		}
 		catalog[tool.Name] = string(schema)
 	}
-	includes(t, catalog["access"], "object")
 	includes(t, catalog["repo_exec"], "command", "artifact")
 	excludes(t, catalog["repo_exec"], `"copy"`, `"save"`, `"draft"`, `"note_ids"`, `"discard"`)
-	includes(t, catalog["notebook"], "image_index", "revision", "body", "action")
-	includes(t, catalog["showcase"], "app_ids", "reviews", "description", "title")
-	includes(t, catalog["profile_draft"], "theme", "tools")
-	includes(t, invoke(t, client, "access", args{}, false), `"steam":false`, `"write_notes":false`)
-	invoke(t, client, "showcase", args{"action": "library"}, true)
-	invoke(t, client, "notebook", args{"action": "save", "title": "Hidden", "body": "private draft"}, true)
-	invoke(t, client, "profile_draft", args{"display_name": "Home", "world_intro": "world", "theme": "fern", "order": "games", "bio": "bio"}, true)
+	includes(t, catalog["wander"], "command")
+	for _, old := range []args{{"copy": "new"}, {"save": args{}}, {"draft": args{}}, {"discard": true}, {"note_ids": []string{}}, {"steam": true}} {
+		reply, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "repo_exec", Arguments: old})
+		if err == nil && !reply.IsError {
+			t.Fatal("accepted retired arguments", old)
+		}
+	}
+	includes(t, invoke(t, client, "repo_exec", args{}, false), `"steam":false`, `"write_notes":false`, `"workspace":false`)
 	invoke(t, client, "repo_exec", args{"command": "pwd"}, true)
 
-	// The web owner opts in to a demo connection. Existing keys gain nothing.
-	csrf := formFields(t, owner.get(t, "/steam", 200).body, "csrf")
-	owner.form(t, "/steam/demo", csrf, 303)
-	invoke(t, client, "showcase", args{"action": "library"}, true)
-	form := formFields(t, owner.get(t, "/agents", 200).body, "csrf", "id", "revision", "link")
-	for _, p := range []string{"steam", "draft", "read", "write", "profile"} {
-		form.Set(p, "on")
-	}
-	owner.form(t, "/agents/update", form, 303)
-	raw := invoke(t, client, "showcase", args{"action": "library"}, false)
-	includes(t, raw, "日落铁路", `"demo":true`, `"playtime_minutes":null`, `"recently_played":true`)
-	excludes(t, raw, form.Get("link"), "steam_id", token)
-	includes(t, invoke(t, client, "showcase", args{"action": "achievements", "app_id": uint32(4000000001)}, false), "初次出发")
-	invoke(t, client, "showcase", args{"action": "achievements", "app_id": 999}, true)
-	prepared := invoke(t, client, "showcase", args{"action": "prepare", "app_ids": []uint32{4000000001, 4000000004}, "title": "Late trains", "description": "My selection",
-		"reviews": []args{{"app_id": uint32(4000000001), "review": "Morning ride"}}}, false)
-	includes(t, prepared, `"published":false`)
-	includes(t, owner.get(t, "/api/steam", 200).body, "Late trains", "My selection", "Morning ride")
-	invoke(t, client, "showcase", args{"action": "prepare", "app_ids": []uint32{4000000001}, "reviews": []args{{"app_id": uint32(4000000004), "review": "Not selected"}}}, true)
-	invoke(t, client, "showcase", args{"action": "prepare", "app_ids": []uint32{999}}, true)
-	profile := invoke(t, client, "profile_draft", args{"display_name": "Home", "world_intro": "exclusive intro", "theme": "tools", "order": "games", "bio": "bio"}, false)
-	includes(t, profile, `"published":false`)
-	includes(t, owner.get(t, "/api/profile", 200).body, `"worldTheme":"tools"`)
-	guest.get(t, "/world/Writer", 404)
-	includes(t, owner.get(t, "/profile?draft=1", 200).body, "exclusive intro")
-	card := owner.get(t, "/profile/card", 200)
-	includes(t, card.body, "查看 AI 草稿")
-	excludes(t, card.body, "exclusive intro")
-	note := invoke(t, client, "notebook", args{"action": "save", "title": "Hidden", "body": "private draft"}, false)
-	var ref struct{ ID, Revision string }
-	if err := json.Unmarshal([]byte(note), &ref); err != nil || len(ref.ID) != 32 {
-		t.Fatal("new private note missing")
-	}
-	includes(t, owner.get(t, "/notes/"+ref.ID, 200).body, "private draft")
-	updated := args{"action": "save", "id": ref.ID, "revision": ref.Revision, "title": "Updated", "body": "second draft"}
-	invoke(t, client, "notebook", updated, false)
-	invoke(t, client, "notebook", updated, true)
-	includes(t, invoke(t, client, "notebook", args{"action": "read", "id": ref.ID}, false), "second draft")
-	includes(t, invoke(t, client, "notebook", args{"action": "list"}, false), "Updated")
-	selection := formFields(t, owner.get(t, "/steam", 200).body, "csrf", "connection", "draft_revision")
-	selection["app_id"] = []string{"4000000001", "4000000004"}
-	owner.form(t, "/steam/showcase", selection, 303)
-	preview := owner.get(t, "/steam/preview", 200)
-	includes(t, preview.body, "Late trains", "My selection", "Morning ride", "日落铁路", "窗边四季")
-	excludes(t, guest.get(t, "/discover", 200).body, "日落铁路", "second draft")
-	confirmation := formFields(t, preview.body, "csrf", "preview_version")
-	confirmation.Set("confirm", "yes")
-	posted := owner.form(t, "/steam/publish", confirmation, 303)
-	share := posted.header.Get("Location")
-	if !strings.HasPrefix(share, "/p/") {
-		t.Fatal("publication did not return a share link")
-	}
-	public := guest.get(t, share, 200)
-	includes(t, public.body, "Late trains", "My selection", "Morning ride", "日落铁路", "窗边四季")
-	excludes(t, public.body, "second draft", "exclusive intro", "微型博物馆", form.Get("link"), token)
-
-	// Replace the link with a new identity. The old grant remains unusable.
-	revoke := formFields(t, owner.get(t, "/steam", 200).body, "csrf", "connection")
-	owner.form(t, "/steam/revoke", revoke, 303)
-	owner.form(t, "/steam/demo", csrf, 303)
-	invoke(t, client, "showcase", args{"action": "library"}, true)
-	owner.form(t, "/agents/revoke", form, 303)
-	req, _ := http.NewRequestWithContext(t.Context(), "POST", owner.base+"/mcp", bytes.NewReader(nil))
-	req.Header.Set("Authorization", "Bearer "+token)
-	r, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer r.Body.Close()
-	if r.StatusCode != 401 {
-		t.Fatal("revoked credential still usable")
-	}
 }
 
 func TestNativeAgentExecution(t *testing.T) {
@@ -281,6 +211,8 @@ func TestNativeAgentExecution(t *testing.T) {
 	}
 	includes(t, invoke(t, client, "repo_exec", args{"command": "test $(wc -l < .tmp/both) -eq 2 && echo serialized"}, false), "serialized")
 	if os.Getenv("POKETTO_TEST_HOST_CALLS") == "on" {
+		t.Run("owner publication", testOwnerPublication)
+		t.Run("image permissions", testImageScopes)
 		t.Run("native selective saves", func(t *testing.T) { testNativeSave(t, owner) })
 		page := invoke(t, client, "repo_exec", args{"command": "set -e; sb library --offset 7; sb achievements 4000000001 --offset 1; cat connections/steam/*.json"}, false)
 		includes(t, page, "发现一条新路线")
@@ -288,22 +220,12 @@ func TestNativeAgentExecution(t *testing.T) {
 		invoke(t, client, "repo_exec", args{"command": "sb library --offset 9"}, true)
 		invoke(t, client, "repo_exec", args{"command": "echo invalid > image.png; echo output > text.md; sb save text.md --title Failure", "artifact": "image.png"}, true)
 		excludes(t, owner.get(t, "/api/notes", 200).body, "Failure")
+		original := strings.Repeat("\n", 1<<20)
+		cmd := `python3 -c 'open("limit.md","wb").write(b"\n"*(1<<20))' && sb save limit.md --title Boundary`
+		saved := runWorkspace(t, client, cmd).Saved
+		if len(saved) != 1 || decodeOwner[struct{ Body string }](t, owner.get(t, "/api/notes/"+saved[0].ID, 200).body).Body != original {
+			t.Fatal("escaped body did not round-trip")
+		}
+		invoke(t, client, "repo_exec", args{"command": "printf x >> limit.md && sb save limit.md"}, true)
 	}
-}
-
-func TestAgentEscapedMarkdown(t *testing.T) {
-	owner, _ := agentBrowser(t)
-	_, client := grantAgent(t, owner, "read", "write")
-	original := strings.Repeat("\n", 1<<20)
-	note := invoke(t, client, "notebook", args{"action": "save", "title": "Boundary", "body": original}, false)
-	var ref struct{ ID string }
-	if json.Unmarshal([]byte(note), &ref) != nil || ref.ID == "" {
-		t.Fatal("failed to save escaped body")
-	}
-	out := invoke(t, client, "notebook", args{"action": "read", "id": ref.ID}, false)
-	var data struct{ Body string }
-	if json.Unmarshal([]byte(out), &data) != nil || data.Body != original {
-		t.Fatal("body did not round-trip")
-	}
-	invoke(t, client, "notebook", args{"action": "save", "title": "Boundary", "body": original + "x"}, true)
 }
