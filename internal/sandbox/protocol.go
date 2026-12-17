@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"time"
 
 	sandcrab "github.com/core607/sandcrab/sdk/go"
@@ -219,8 +220,8 @@ func (s session) open(ctx context.Context, limits profileLimits, volume string) 
 	return nil
 }
 
-func (s session) preload(ctx context.Context, name string, content []byte) error {
-	query := url.Values{"path": {name}, "parents": {"true"}, "replace": {"false"}}
+func (s session) transfer(ctx context.Context, name string, content []byte, replace bool) error {
+	query := url.Values{"path": {name}, "parents": {"true"}, "replace": {strconv.FormatBool(replace)}}
 	res, err := s.client.request(ctx, http.MethodPut, s.route()+"/files?"+query.Encode(),
 		"application/octet-stream", content, http.StatusOK)
 	if err != nil {
@@ -269,8 +270,17 @@ func (s *session) command(ctx context.Context, limits profileLimits, command str
 			remaining -= len(data)
 			return data, err
 		}
+		budget, deliveries := MaxPreloadBytes, MaxPreloadFiles
+		deliver := func(ctx context.Context, name string, data []byte) error {
+			if !validPath(name) || deliveries == 0 || len(data) > min(budget, MaxFileBytes, limits.TransferBytes) {
+				return errors.New("file outside input budget")
+			}
+			deliveries--
+			budget -= len(data)
+			return s.transfer(ctx, name, data, true)
+		}
 		d, err := sandcrab.NewDispatcher(s.client.calls, sandcrab.Ref{ID: s.runID, ServerID: s.serverID}, func(ctx context.Context, c sandcrab.Call) ([]byte, error) {
-			return onCall(ctx, c.Payload, read)
+			return onCall(ctx, c.Payload, read, deliver)
 		})
 		if err != nil {
 			return Result{}, err

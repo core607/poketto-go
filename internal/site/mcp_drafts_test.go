@@ -33,7 +33,7 @@ func TestDraftCommands(t *testing.T) {
 		for name, want := range map[string]bool{"save": p.Write, "draft profile": p.Profile, "draft showcase": p.Draft && p.SteamID != ""} {
 			req := sandbox.Request{Files: map[string][]byte{}}
 			var staged stagedCommand
-			if err := staged.bind(&req, agents.Key{Permissions: p}, func(context.Context) bool { return true }); err != nil {
+			if err := staged.bind(&req, &sourceTools{c: &agents.Copy{SteamID: p.SteamID}, k: agents.Key{Permissions: p}}, func(context.Context) bool { return true }); err != nil {
 				t.Fatal(err)
 			}
 			if strings.Contains(string(req.Files[".sb/commands.json"]), `"name":"`+name+`"`) != want {
@@ -43,7 +43,7 @@ func TestDraftCommands(t *testing.T) {
 			_, err := req.OnCall(t.Context(), stagingRequest(name, "{}"), func(context.Context, string) ([]byte, error) {
 				read = true
 				return []byte("{}"), nil
-			})
+			}, nil)
 			if read != want || (err == nil) != want {
 				t.Fatalf("unexpected dispatch %s for %+v: %v", name, p, err)
 			}
@@ -77,10 +77,10 @@ func TestDraftStaging(t *testing.T) {
 	var staged stagedCommand
 	start := func() {
 		staged = stagedCommand{}
-		check(staged.bind(&req, k, func(ctx context.Context) bool { return s.executionCurrent(ctx, k, false) }))
+		check(staged.bind(&req, &sourceTools{site: s, c: &agents.Copy{SteamID: k.SteamID}, k: k}, func(ctx context.Context) bool { return s.executionCurrent(ctx, k, false) }))
 	}
 	call := func(name, data, actual string) error {
-		_, err := req.OnCall(ctx, stagingRequest(name, data), func(context.Context, string) ([]byte, error) { return []byte(actual), nil })
+		_, err := req.OnCall(ctx, stagingRequest(name, data), func(context.Context, string) ([]byte, error) { return []byte(actual), nil }, nil)
 		return err
 	}
 	exit := 0
