@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -41,10 +42,18 @@ func agentBrowser(t *testing.T) (*browser, *browser) {
 	return owner, newBrowser(t, srv.URL)
 }
 
+func agentFields(t *testing.T, page string, fields ...string) url.Values {
+	t.Helper()
+	if strings.Contains(page, `name="workspacePolicy"`) {
+		fields = append(fields, "workspacePolicy")
+	}
+	return formFields(t, page, fields...)
+}
+
 func grantAgent(t *testing.T, b *browser, scopes ...string) (string, *mcp.ClientSession) {
 	t.Helper()
 	settings := b.get(t, "/agents", 200).body
-	form := formFields(t, settings, "csrf")
+	form := agentFields(t, settings, "csrf")
 	form.Set("name", "Personal device")
 	for _, scope := range scopes {
 		if scope == "steam" {
@@ -111,15 +120,21 @@ func TestStaleAgentPermissions(t *testing.T) {
 		return data.Keys[0].ID, data.Keys[0].Revision
 	}
 	id, revision := settings()
-	stale := formFields(t, owner.get(t, "/agents", 200).body, "csrf", "id", "revision")
+	stale := agentFields(t, owner.get(t, "/agents", 200).body, "csrf", "id", "revision")
 	stale.Set("read", "on")
 	stale.Set("write", "on")
 	stale.Set("media", "on")
-	owner.apiPost(t, "/api/agents/update", args{"id": id, "revision": revision, "read": true}, 200)
-	old := args{"id": id, "revision": revision, "read": true, "write": true, "media": true}
+	update := func(body args) args {
+		if policy := stale.Get("workspacePolicy"); policy != "" {
+			body["workspacePolicy"] = policy
+		}
+		return body
+	}
+	owner.apiPost(t, "/api/agents/update", update(args{"id": id, "revision": revision, "read": true}), 200)
+	old := update(args{"id": id, "revision": revision, "read": true, "write": true, "media": true})
 	other.apiPost(t, "/api/agents/update", old, 404)
 	owner.apiPost(t, "/api/agents/update", old, 409)
-	owner.apiPost(t, "/api/agents/update", args{"id": id, "read": true, "write": true}, 409)
+	owner.apiPost(t, "/api/agents/update", update(args{"id": id, "read": true, "write": true}), 409)
 	owner.form(t, "/agents/update", stale, 409)
 	stale.Del("revision")
 	owner.form(t, "/agents/update", stale, 409)

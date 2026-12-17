@@ -166,6 +166,18 @@ class ReportTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     review.review("12", None)
 
+    def test_evaluation_submits_only_the_displayed_workspace_policy(self):
+        for policy in ("", "key-v1"):
+            client = agent.Local(1)
+            page = '<input name="link" value="demo">'
+            if policy:
+                page += f'<input type="hidden" name="workspacePolicy" value="{policy}">'
+            client.request = Mock(side_effect=["", "", page])
+            client.form = Mock(side_effect=["", "", "pkt_" + "a" * 64])
+            client.register()
+            fields = client.form.call_args.kwargs
+            self.assertEqual(fields.get("workspacePolicy"), policy or None)
+
     def test_evaluation_checks_the_catalog_and_exact_grant_before_calling_the_model(self):
         grant = dict(read_notes=True, write_notes=True, steam=True, sb_save=True)
         tools = [{"name": "wander"}, {"name": "repo_exec", "description": "offline",

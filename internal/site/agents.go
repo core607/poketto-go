@@ -15,11 +15,24 @@ import (
 )
 
 const agentConflict = "这把钥匙的权限已更改。请重新查看权限后再保存。"
+const workspaceConflict = "工作区设置已更改。请刷新页面，重新确认权限后再保存。"
+
+// Match the disclosure shown when the owner opened the form, even across a restart.
+func (s *site) workspacePolicy() string {
+	if s.copies {
+		return "key-v1"
+	}
+	return ""
+}
+
+func (s *site) staleWorkspacePolicy(action, shown string) bool {
+	return (action == "issue" || action == "update") && shown != s.workspacePolicy()
+}
 
 type agentPage struct {
-	Keys                    []agents.Key
-	Origin, Secret, Link    string
-	Demo, Workspace, SBSave bool
+	Keys                                  []agents.Key
+	Origin, Secret, Link, WorkspacePolicy string
+	Demo, SBSave                          bool
 }
 
 type agentContext struct{}
@@ -75,7 +88,7 @@ func unauthorized(w http.ResponseWriter) {
 
 func (s *site) agentPage(w http.ResponseWriter, r *http.Request, u account.User, p page) {
 	ctx := r.Context()
-	v := agentPage{Origin: s.origin(r), Workspace: s.copies, SBSave: s.stageSaves}
+	v := agentPage{Origin: s.origin(r), WorkspacePolicy: s.workspacePolicy(), SBSave: s.stageSaves}
 	link, err := s.steam.Connection(ctx, u.ID)
 	if err == nil {
 		v.Link = link.ID
@@ -87,6 +100,10 @@ func (s *site) agentPage(w http.ResponseWriter, r *http.Request, u account.User,
 	status := http.StatusOK
 	if r.Method == http.MethodPost {
 		form := r.PostForm
+		if s.staleWorkspacePolicy(r.PathValue("action"), form.Get("workspacePolicy")) {
+			http.Error(w, workspaceConflict, http.StatusConflict)
+			return
+		}
 		active := func(name string) bool { return form.Get(name) == "on" }
 		grant := agents.Permissions{
 			Read: active("read"), Media: active("media"), Write: active("write"),

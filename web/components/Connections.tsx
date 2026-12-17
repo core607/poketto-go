@@ -274,6 +274,7 @@ function AgentDialog({
               name,
               id: agent?.id,
               revision: agent?.revision,
+              workspacePolicy: settings.workspace ? "key-v1" : undefined,
               link: grants?.steam ? settings.link : "",
               ...grants,
             },

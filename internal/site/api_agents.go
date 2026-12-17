@@ -41,13 +41,17 @@ func (s *site) agentSettings(w http.ResponseWriter, r *http.Request, u account.U
 func (s *site) changeAgent(w http.ResponseWriter, r *http.Request, u account.User) {
 	var in struct {
 		Revision                                  int64
-		ID, Name, Link                            string
+		ID, Name, Link, WorkspacePolicy           string
 		Read, Media, Write, Profile, Steam, Draft bool
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
 	action := r.PathValue("action")
+	if s.staleWorkspacePolicy(action, in.WorkspacePolicy) {
+		apiError(w, http.StatusConflict, workspaceConflict)
+		return
+	}
 	grant := agents.Permissions{
 		Read: in.Read, Media: in.Media, Write: in.Write,
 		Profile: in.Profile, Draft: in.Draft, Workspace: s.copies,

@@ -136,7 +136,7 @@ func testNativeGrantChange(t *testing.T, action string) {
 	owner := newBrowser(t, server.URL)
 	owner.authenticate(t, "/register", "Writer")
 	_, client := grantAgent(t, owner, "read", "write")
-	form := formFields(t, owner.get(t, "/agents", 200).body, "csrf", "id", "revision")
+	form := agentFields(t, owner.get(t, "/agents", 200).body, "csrf", "id", "revision")
 	if allocate {
 		action = "revoke"
 	} else {

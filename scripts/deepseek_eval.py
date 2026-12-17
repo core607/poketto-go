@@ -82,8 +82,10 @@ class Local:
         self.form(self.request("/register"), "/register", username="Trial", password=secrets.token_hex(18))
         self.form(self.request("/steam"), "/steam/demo")
         page = self.request("/agents")
+        policy = re.search(r'name="workspacePolicy" value="([^"]+)"', page)
         key = self.form(page, "/agents/issue", 201, name="trial", steam="on", read="on", write="on",
-                        link=re.search(r'name="link" value="([^"]+)"', page)[1])
+                        link=re.search(r'name="link" value="([^"]+)"', page)[1],
+                        **({"workspacePolicy": policy[1]} if policy else {}))
         self.token = re.search(r"pkt_[0-9a-f]{64}", key)[0]
 
     def rpc(self, method, **params):

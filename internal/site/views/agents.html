@@ -5,7 +5,7 @@
    <div><h1>连接我的 AI</h1><p class="subheading">把复杂的事交给你常用的 AI。公开内容前，由你亲自确认。</p></div>
  </header>
  {{template "alerts" .}}
- {{if $a.Workspace}}
+ {{if $a.WorkspacePolicy}}
  <p>每把钥匙有独立的离线工作区。使用同一把钥匙的 AI 会共享文件，重新连接后自动接着上次的工作。闲置 30 分钟后，系统会清理临时文件。</p>
  {{if $a.SBSave}}<p>有编辑权限的 AI 可用 <code>sb save</code> 把成果保存为私密笔记。清理工作区不会删除已保存的笔记，也不会公开它们。</p>{{end}}
  {{else}}
@@ -25,6 +25,7 @@
   <h2>为 AI 创建钥匙</h2>
   <form method="post" action="/agents/issue" class="fields">
    <input type="hidden" name="csrf" value="{{.CSRF}}">
+   {{if $a.WorkspacePolicy}}<input type="hidden" name="workspacePolicy" value="{{$a.WorkspacePolicy}}">{{end}}
    <div class="field"><label for="agent-name">给这台设备起个名字</label><input id="agent-name" name="name" placeholder="例如，家里的电脑" required maxlength="48"></div>
    <fieldset><legend>它能帮我做什么</legend>
     <label><input type="checkbox" name="read">阅读我的私密笔记</label>
@@ -64,10 +65,11 @@
   <h2>我的钥匙 <span>{{len $a.Keys}}</span></h2>
   {{range $a.Keys}}
    <details class="paper">
-    <summary>{{.Name}} <small>{{date .Expires}} 到期{{if and $a.Workspace (not .Workspace)}} · 请重新保存权限以启用工作区{{end}}</small></summary>
+    <summary>{{.Name}} <small>{{date .Expires}} 到期{{if and $a.WorkspacePolicy (not .Workspace)}} · 请重新保存权限以启用工作区{{end}}</small></summary>
     <form method="post" action="/agents/update">
      <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
      <input type="hidden" name="revision" value="{{.Revision}}">
+     {{if $a.WorkspacePolicy}}<input type="hidden" name="workspacePolicy" value="{{$a.WorkspacePolicy}}">{{end}}
      <fieldset><legend>调整权限</legend>
       <label><input type="checkbox" name="read" {{if .Read}}checked{{end}}>阅读我的私密笔记</label>
       <label><input type="checkbox" name="media" {{if .Media}}checked{{end}}>读取当前笔记原图及图片元数据（需阅读笔记）</label>
@@ -79,7 +81,7 @@
       <label><input type="checkbox" name="draft" {{if and .Draft (eq .SteamID $a.Link)}}checked{{end}}>帮我布置游戏展柜</label>
       {{else}}<a href="/steam">连接 Steam</a>{{end}}
      </fieldset>
-     {{if $a.Workspace}}<small>保存权限后，AI 将使用新的工作区。请先保存要保留的文件。</small>{{end}}
+     {{if $a.WorkspacePolicy}}<small>保存权限后，AI 将使用新的工作区。请先保存要保留的文件。</small>{{end}}
      <button type="submit" class="button button-secondary">保存权限</button>
      <button type="submit" class="ai-revoke" formaction="/agents/revoke">撤销这把钥匙</button>
     </form>
