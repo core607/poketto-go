@@ -9,6 +9,7 @@ import (
 )
 
 func testNativeSave(t *testing.T, owner *browser, reader *mcp.ClientSession) {
+	t.Run("private presentation drafts", testNativeDrafts)
 	_, client := grantAgent(t, owner, "read", "write", "execute", "retain")
 	run := func(copy, cmd string, fail bool) string {
 		t.Helper()
@@ -67,4 +68,33 @@ func testNativeSave(t *testing.T, owner *browser, reader *mcp.ClientSession) {
 	run(first.Copy, "echo forged > bad.md; printf '%s' '"+`{"command":"save","args":{"files":[{"path":"bad.md","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}`+"' | sandcrab call -", true)
 	excludes(t, invoke(t, reader, "notebook", args{"action": "list"}, false), `"bad"`)
 	invoke(t, client, "repo_exec", args{"copy": first.Copy, "discard": true}, false)
+}
+
+func testNativeDrafts(t *testing.T) {
+	owner, guest := agentBrowser(t)
+	owner.form(t, "/steam/demo", formFields(t, owner.get(t, "/steam", 200).body, "csrf"), 303)
+	_, client := grantAgent(t, owner, "execute", "retain", "profile", "steam", "draft")
+	const profile = `echo '{"display_name":"Garden","bio":"Tea","world_intro":"Private garden","theme":"sea","order":"recent"}' > p.json; sb draft profile p.json`
+	out := invoke(t, client, "repo_exec", args{"copy": "new", "steam": true,
+		"command": "set -e; sb draft --help; " + profile + "; echo '{}' > p.json"}, false)
+	includes(t, out, "Private garden", `"published":false`)
+	includes(t, owner.get(t, "/profile?draft=1", 200).body, "Private garden")
+	var copy struct{ Copy string }
+	if json.Unmarshal([]byte(out), &copy) != nil || copy.Copy == "" {
+		t.Fatal(out)
+	}
+	run := func(cmd string, fail bool) string {
+		t.Helper()
+		return invoke(t, client, "repo_exec", args{"copy": copy.Copy, "command": cmd}, fail)
+	}
+	const showcase = `echo '{"title":"Private shelf","app_ids":[4000000001]}' > s.json; sb draft showcase s.json`
+	run(showcase+"; exit 1", true)
+	run(showcase+"; sb draft showcase s.json || true", true)
+	excludes(t, owner.get(t, "/api/steam", 200).body, "Private shelf")
+	includes(t, run(showcase, false), "Private shelf", `"published":false`, `"draft_revision"`)
+	run(showcase, true) // Replacing the draft needs its current revision.
+	includes(t, owner.get(t, "/api/steam", 200).body, "Private shelf")
+	guest.get(t, "/world/Writer", 404)
+	excludes(t, guest.get(t, "/discover", 200).body, "Private garden", "Private shelf")
+	invoke(t, client, "repo_exec", args{"copy": copy.Copy, "discard": true}, false)
 }

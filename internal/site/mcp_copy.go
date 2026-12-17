@@ -138,19 +138,17 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 		}
 	}
 	req.Volume = c.Volume
-	var staged *saveSelection
-	if s.stageSaves && k.Read && k.Write {
-		staged = &saveSelection{}
-		registry, err := staged.tools()
-		if err != nil {
+	var staged stagedCommand
+	if s.stageSaves {
+		current := func(ctx context.Context) bool {
+			return in.Save == nil && in.Draft == nil && s.executionCurrent(ctx, k, usesSteam)
+		}
+		allowed := k
+		if !usesSteam && k.Draft && !s.executionCurrent(ctx, k, true) {
+			allowed.Draft = false
+		}
+		if err := staged.bind(&req, allowed, current); err != nil {
 			return nil, nil, err
-		}
-		if fresh {
-			req.Files[".sb/commands.json"] = registry.Manifest()
-			req.Files["AGENTS.md"] = append(req.Files["AGENTS.md"], []byte(saveGuide)...)
-		}
-		if in.Save == nil && in.Draft == nil {
-			req.OnCall = staged.observer(registry, func(ctx context.Context) bool { return s.executionCurrent(ctx, k, usesSteam) })
 		}
 	}
 	if fresh && !s.executionCurrent(ctx, k, usesSteam) {
@@ -160,6 +158,7 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 	if err != nil {
 		return nil, nil, errors.New("working copy command interrupted; inspect before retrying, no private save confirmed")
 	}
+	usesSteam = usesSteam || staged.draft.Kind == "showcase"
 	if !s.executionCurrent(ctx, k, usesSteam) {
 		retire = true
 		return nil, nil, agents.ErrDenied
@@ -170,16 +169,9 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 		retire = retire || errors.Is(err, errSaveUnconfirmed) || errors.Is(err, agents.ErrDenied)
 		return nil, nil, err
 	}
-	if staged != nil && len(staged.Files) > 0 {
-		if result.State != "succeeded" || result.ExitCode == nil || *result.ExitCode != 0 || result.Truncated {
-			return nil, nil, errors.New("command failed after staging; no drafts saved")
-		}
-		saved, e := s.commitSelection(ctx, k, &c, *staged)
-		if e != nil {
-			retire = retire || errors.Is(e, errSaveUnconfirmed) || errors.Is(e, agents.ErrDenied)
-			return nil, nil, e
-		}
-		out["saved"] = saved
+	if err := s.finishStaged(ctx, k, &c, staged, result, out); err != nil {
+		retire = retire || errors.Is(err, errSaveUnconfirmed) || errors.Is(err, agents.ErrDenied)
+		return nil, nil, err
 	}
 	if in.Save != nil {
 		dest := in.Save

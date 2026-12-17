@@ -11,6 +11,7 @@ import (
 	"github.com/core607/poketto-go/internal/agents"
 	"github.com/core607/poketto-go/internal/guestcmd"
 	"github.com/core607/poketto-go/internal/notes"
+	"github.com/core607/poketto-go/internal/sandbox"
 	"github.com/core607/sandcrab/sdk/go/sb"
 )
 
@@ -29,8 +30,17 @@ type saveSelection struct {
 	Image   sb.File   `json:"image"`
 }
 
-func (p *saveSelection) tools() (*sb.Registry, error) {
-	return guestcmd.Registry(sb.Host(sb.Command{Name: "save", Description: "Stage Markdown for a single private commit after a successful command", Args: []sb.Arg{
+type stagedCommand struct {
+	save     saveSelection
+	draft    draftSelection
+	data     []byte
+	rejected bool
+}
+
+const stagedReply = "{\"staged\":true,\"committed\":false}\n"
+
+func (p *stagedCommand) saveTool() sb.Tool {
+	return sb.Host(sb.Command{Name: "save", Description: "Stage Markdown for a single private commit after a successful command", Args: []sb.Arg{
 		{Name: "files", Kind: "file", Positional: true, Required: true, Multiple: true, Description: "One to sixteen Markdown files, 1 MiB each and 4 MiB total"},
 		{Name: "title", Kind: "str", Description: "Title for a single note. Defaults to existing title or filename"},
 		{Name: "message", Kind: "str", Description: "One-line reason for the commit"},
@@ -39,20 +49,67 @@ func (p *saveSelection) tools() (*sb.Registry, error) {
 		if err := in.validate(); err != nil {
 			return nil, err
 		}
-		*p = in
-		return []byte("{\"staged\":true,\"committed\":false}\n"), nil
-	}))
+		p.save = in
+		return []byte(stagedReply), nil
+	})
 }
 
-// Only this handler can stage a request. A direct guest call has no more
-// authority than the manifest. A later failure invalidates the entire batch.
-func (p *saveSelection) observer(r *sb.Registry, current func(context.Context) bool) func(context.Context, []byte, sb.ReadFile) ([]byte, error) {
-	return func(ctx context.Context, body []byte, read sb.ReadFile) ([]byte, error) {
-		if !current(ctx) || len(p.Files) != 0 {
+func (p *stagedCommand) bind(req *sandbox.Request, k agents.Key, current func(context.Context) bool) error {
+	var tools []sb.Tool
+	var guide string
+	if k.Read && k.Write {
+		tools = append(tools, p.saveTool())
+		guide += saveGuide
+	}
+	for _, kind := range []string{"profile", "showcase"} {
+		d := draftSelection{Kind: kind}
+		if d.allowed(k) {
+			tools = append(tools, p.draftTool(d))
+			guide += "Use sb draft " + kind + " FILE to stage a private JSON draft for review.\n"
+		}
+	}
+	if len(tools) == 0 {
+		return nil
+	}
+	r, err := guestcmd.Registry(tools...)
+	if err != nil {
+		return err
+	}
+	if req.Files != nil {
+		req.Files[".sb/commands.json"] = r.Manifest()
+		req.Files["AGENTS.md"] = append(req.Files["AGENTS.md"], guide+"Stage only once per command. Check the final MCP receipt after the command succeeds.\n"...)
+	}
+	// The dispatcher delivers calls in sequence. Any rejection invalidates
+	// the whole command, even if the guest ignores a failed call.
+	req.OnCall = func(ctx context.Context, body []byte, read sb.ReadFile) ([]byte, error) {
+		if p.rejected || p.draft.Kind != "" || len(p.save.Files) != 0 || !current(ctx) {
+			p.rejected = true
 			return nil, agents.ErrDenied
 		}
-		return r.Dispatch(ctx, body, read)
+		reply, err := r.Dispatch(ctx, body, read)
+		p.rejected = err != nil
+		return reply, err
 	}
+	return nil
+}
+
+func (s *site) finishStaged(ctx context.Context, k agents.Key, c *agents.Copy, p stagedCommand, result sandbox.Result, out responseMap) error {
+	if p.rejected {
+		return agents.ErrDenied
+	}
+	if p.draft.Kind == "" && len(p.save.Files) == 0 {
+		return nil
+	}
+	if result.State != "succeeded" || result.ExitCode == nil || *result.ExitCode != 0 || result.Truncated {
+		return errors.New("command failed after staging; no drafts saved")
+	}
+	var err error
+	if p.draft.Kind != "" {
+		out["draft"], err = s.preparePresentation(ctx, k, p.draft, p.data)
+	} else {
+		out["saved"], err = s.commitSelection(ctx, k, c, p.save)
+	}
+	return err
 }
 
 func (p saveSelection) validate() error {
