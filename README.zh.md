@@ -19,7 +19,7 @@ Poketto 是一个创作社区。打开「发现」就能认识作者、阅读作
 
 按[连接个人 AI 指南](docs/agents.zh.md)给支持 Streamable HTTP 的 MCP 客户端签发可撤销的钥匙。授权读取当前 Steam 连接并起草展柜后，试着说「挑三款我最近常玩的游戏，做成展柜，先别公开时长」。重新连接 Steam 后要重新授权。发布只能由本人在浏览器中确认。
 
-Windows 支持笔记、Steam 和主页工具。离线命令 `repo_exec` 需要单独授权，并在 Linux 上部署 Sandcrab。读取原图也需要明确授权。
+Windows 支持笔记、Steam 和主页工具。部署启用存储的 Linux Sandcrab 后，每把钥匙自动获得独立工作区。旧钥匙如有提示，需重新确认并保存权限。读取原图也需要明确授权。
 
 ## 在 Windows 上启动
 

@@ -555,7 +555,7 @@ test("the owner reads before editing, restores a version and selects a single pu
   await expect(reader.locator("img")).toHaveCount(2);
 });
 
-test("temporary files require a deliberate execution grant", async ({
+test("workspace consent and private saves follow the selected permissions", async ({
   page,
   baseURL,
 }) => {
@@ -564,24 +564,24 @@ test("temporary files require a deliberate execution grant", async ({
     const response = await route.fetch();
     await route.fulfill({
       response,
-      json: { ...(await response.json()), execution: true, copies: true },
+      json: { ...(await response.json()), workspace: true, sbSave: true },
     });
   });
   await page.goto("/agents");
   await page.getByRole("button", { name: "创建钥匙" }).click();
   const dialog = page.getByRole("dialog");
-  const execute = dialog.getByRole("switch", { name: "隔离执行" });
-  const retain = dialog.getByRole("switch", { name: "跨步骤保留文件" });
-  await expect(retain).toHaveCount(0);
-  await execute.click();
-  await expect(retain).not.toBeChecked();
-  await retain.click();
-  await expect(retain).toBeChecked();
+  await expect(dialog.getByRole("switch")).toHaveCount(6);
+  await expect(dialog).toContainText("使用同一把钥匙");
+  await expect(dialog).toContainText("闲置 30 分钟");
+  await dialog.getByLabel("钥匙名称").fill("家里");
+  const create = dialog.getByRole("button", { name: "创建钥匙" });
+  await expect(create).toBeDisabled();
+  await dialog.getByRole("switch", { name: "读取我的笔记" }).click();
+  await expect(create).toBeEnabled();
+  await expect(dialog).not.toContainText("sb save");
+  await dialog.getByRole("switch", { name: "新建和编辑笔记" }).click();
+  await expect(dialog).toContainText("sb save");
   await layout(page);
-  await execute.click();
-  await expect(retain).toHaveCount(0);
-  await execute.click();
-  await expect(retain).not.toBeChecked();
 });
 
 test("appearance persists and AI keys stay scoped, editable and revocable", async ({
@@ -600,6 +600,7 @@ test("appearance persists and AI keys stay scoped, editable and revocable", asyn
   );
   await layout(page);
   await page.locator('main a[href="/agents"]').click();
+  await expect(page.getByText(/你仍可管理钥匙/)).toBeVisible();
   await page.getByRole("button", { name: "创建钥匙" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("switch", { checked: true })).toHaveCount(0);

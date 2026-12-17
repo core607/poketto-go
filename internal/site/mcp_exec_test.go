@@ -51,7 +51,7 @@ func TestAgentPrivateOutputs(t *testing.T) {
 	check(err)
 	owner, _, err := users.Register(ctx, "PrivateOutputs", "a secure test password")
 	check(err)
-	token, err := keys.Issue(ctx, owner.ID, "offline", agents.Permissions{Read: true, Write: true, Execute: true, Retain: true, Media: true})
+	token, err := keys.Issue(ctx, owner.ID, "offline", agents.Permissions{Read: true, Write: true, Workspace: true, Media: true})
 	check(err)
 	grant, err := keys.Resolve(ctx, token)
 	check(err)

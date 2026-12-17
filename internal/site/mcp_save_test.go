@@ -8,7 +8,7 @@ import (
 
 func testNativeSave(t *testing.T, owner *browser) {
 	t.Run("private presentation drafts", testNativeDrafts)
-	_, client := grantAgent(t, owner, "read", "write", "media", "execute", "retain")
+	_, client := grantAgent(t, owner, "read", "write", "media")
 	run := func(cmd string, fail bool) string {
 		t.Helper()
 		return invoke(t, client, "repo_exec", args{"command": cmd}, fail)
@@ -73,7 +73,7 @@ func testNativeSave(t *testing.T, owner *browser) {
 func testNativeDrafts(t *testing.T) {
 	owner, guest := agentBrowser(t)
 	owner.form(t, "/steam/demo", formFields(t, owner.get(t, "/steam", 200).body, "csrf"), 303)
-	_, client := grantAgent(t, owner, "execute", "retain", "profile", "steam", "draft")
+	_, client := grantAgent(t, owner, "profile", "steam", "draft")
 	const profile = `echo '{"display_name":"Garden","bio":"Tea","world_intro":"Private garden","theme":"sea","order":"recent"}' > p.json; sb draft profile p.json`
 	out := invoke(t, client, "repo_exec", args{
 		"command": "set -e; sb draft --help; " + profile + "; echo '{}' > p.json"}, false)

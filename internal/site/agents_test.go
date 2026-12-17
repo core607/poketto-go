@@ -251,7 +251,7 @@ func TestNativeAgentExecution(t *testing.T) {
 	owner, _ := agentBrowser(t)
 	owner.form(t, "/steam/demo", formFields(t, owner.get(t, "/steam", 200).body, "csrf"), 303)
 	seed := owner.saveAPI(t, map[string]string{"title": "Private report", "body": "private work"}, 200)
-	key, client := grantAgent(t, owner, "read", "write", "execute", "retain", "steam", "media")
+	key, client := grantAgent(t, owner, "read", "write", "steam", "media")
 	cmd := "set -e; cat AGENTS.md; sb status; sb notes; sb games --limit 1; cat notes/" + seed.ID + ".md; echo hello > .tmp/word; echo once >/tmp/ephemeral"
 	out := invoke(t, client, "repo_exec", args{"command": cmd, "artifact": ".tmp/word"}, false)
 	includes(t, out, seed.ID, "private work", "Private report", "日落铁路", "offline", "hello", "workspace_expires")
@@ -261,7 +261,7 @@ func TestNativeAgentExecution(t *testing.T) {
 	}
 	client = resumeAgent(t, owner, key)
 	includes(t, invoke(t, client, "repo_exec", args{"command": "test ! -e /tmp/ephemeral && cat .tmp/word"}, false), "hello")
-	_, other := grantAgent(t, owner, "read", "execute", "retain")
+	_, other := grantAgent(t, owner, "read")
 	includes(t, invoke(t, other, "repo_exec", args{"command": "test ! -e .tmp/word && test ! -d connections && echo separate"}, false), "separate")
 	parallel := resumeAgent(t, owner, key)
 	done := make(chan error, 2)

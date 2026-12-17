@@ -75,7 +75,7 @@ func decodeProfileDraft(data []byte) (profileInput, bool) {
 }
 
 func (s *site) preparePresentation(ctx context.Context, k agents.Key, d draftSelection, data []byte) (responseMap, error) {
-	if !d.allowed(k) || !k.Execute || !k.Retain || !s.executionCurrent(ctx, k, d.Kind == "showcase") {
+	if !d.allowed(k) || !k.Workspace || !s.executionCurrent(ctx, k, d.Kind == "showcase") {
 		return nil, agents.ErrDenied
 	}
 	invalid := errors.New("check draft JSON and AGENTS.md, maximum 32 KiB")

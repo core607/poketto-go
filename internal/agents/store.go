@@ -22,9 +22,10 @@ var ErrConflict = errors.New("agent permissions changed")
 type Store struct{ db *pgxpool.Pool }
 
 type Permissions struct {
-	Read, Write, Execute, Profile, Media, Retain bool
-	SteamID                                      string // Local immutable connection ID, never a provider account ID.
-	Draft                                        bool
+	Read, Write, Profile, Media bool
+	Workspace                   bool   // Set by the server when the owner accepts the current workspace policy.
+	SteamID                     string // Local immutable connection ID, never a provider account ID.
+	Draft                       bool
 }
 
 type Key struct {
@@ -60,7 +61,7 @@ func randomID(n int) string {
 }
 
 func (p Permissions) valid() bool {
-	return (!p.Retain || p.Execute) && (!(p.Write || p.Media) || p.Read) && (!p.Draft || p.SteamID != "") && (p.Read || p.Execute || p.Profile || p.SteamID != "")
+	return (!(p.Write || p.Media) || p.Read) && (!p.Draft || p.SteamID != "") && (p.Read || p.Profile || p.SteamID != "")
 }
 
 // Issue returns the secret exactly once. Browser sessions are never agent keys.
@@ -73,19 +74,21 @@ func (s *Store) Issue(ctx context.Context, owner, name string, p Permissions) (s
 	digest := sha256.Sum256([]byte(token))
 	_, err := s.db.Exec(ctx, `INSERT INTO poketto_agent_keys
  (id,owner,name,token_hash,read_notes,write_notes,execute,steam_link,draft,profile,read_images,retain)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, randomID(16), owner, name, digest[:], p.Read, p.Write, p.Execute, p.SteamID, p.Draft, p.Profile, p.Media, p.Retain)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$7)`, randomID(16), owner, name, digest[:], p.Read, p.Write, p.Workspace, p.SteamID, p.Draft, p.Profile, p.Media)
 	if err != nil {
 		return "", err
 	}
 	return token, nil
 }
 
-const projection = `SELECT id,owner,name,expires_at,read_notes,write_notes,execute,steam_link,draft,profile,read_images,retain,revision
+// Read both legacy columns together so enabling the workspace service never
+// upgrades an execution-only key. New grants always write the same value.
+const projection = `SELECT id,owner,name,expires_at,read_notes,write_notes,(execute AND retain),steam_link,draft,profile,read_images,revision
  FROM poketto_agent_keys WHERE expires_at > statement_timestamp() AND `
 
 func scan(row pgx.Row) (Key, error) {
 	var k Key
-	err := row.Scan(&k.ID, &k.Owner, &k.Name, &k.Expires, &k.Read, &k.Write, &k.Execute, &k.SteamID, &k.Draft, &k.Profile, &k.Media, &k.Retain, &k.Revision)
+	err := row.Scan(&k.ID, &k.Owner, &k.Name, &k.Expires, &k.Read, &k.Write, &k.Workspace, &k.SteamID, &k.Draft, &k.Profile, &k.Media, &k.Revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Key{}, ErrDenied
 	}
@@ -131,8 +134,8 @@ func (s *Store) Update(ctx context.Context, owner, id string, expected int64, p 
 	if !p.valid() {
 		return ErrInvalid
 	}
-	tag, err := s.db.Exec(ctx, `UPDATE poketto_agent_keys SET read_notes=$3,write_notes=$4,execute=$5,steam_link=$6,draft=$7,profile=$8,read_images=$9,retain=$11,revision=revision+1
- WHERE owner=$1 AND id=$2 AND revision=$10 AND expires_at > statement_timestamp()`, owner, id, p.Read, p.Write, p.Execute, p.SteamID, p.Draft, p.Profile, p.Media, expected, p.Retain)
+	tag, err := s.db.Exec(ctx, `UPDATE poketto_agent_keys SET read_notes=$3,write_notes=$4,execute=$5,steam_link=$6,draft=$7,profile=$8,read_images=$9,retain=$5,revision=revision+1
+ WHERE owner=$1 AND id=$2 AND revision=$10 AND expires_at > statement_timestamp()`, owner, id, p.Read, p.Write, p.Workspace, p.SteamID, p.Draft, p.Profile, p.Media, expected)
 	if err != nil {
 		return err
 	}

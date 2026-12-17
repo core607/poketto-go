@@ -37,7 +37,7 @@ func (s *site) access(ctx context.Context, _ *mcp.CallToolRequest, _ noArgs) (*m
 	}
 	_, err := s.linkedLibrary(ctx, k)
 	return nil, responseMap{
-		"profile_draft": k.Profile, "read_notes": k.Read, "read_images": k.Media && k.Read, "write_notes": k.Write, "execute": k.Execute && s.runner != nil, "retain": k.Execute && k.Retain && s.copies, "sb_save": k.Execute && k.Retain && k.Write && s.stageSaves, "sb": k.Execute && s.runner != nil && len(s.toolbox) > 0,
+		"profile_draft": k.Profile, "read_notes": k.Read, "read_images": k.Media && k.Read, "write_notes": k.Write, "execute": k.Workspace && s.copies, "workspace": k.Workspace && s.copies, "sb_save": k.Workspace && k.Write && s.stageSaves, "sb": k.Workspace && s.runner != nil && len(s.toolbox) > 0,
 		"steam": err == nil, "prepare_showcase": err == nil && k.Draft,
 		"settings": "/agents", "link_steam": "/steam", "expires": k.Expires.UTC(),
 	}, nil
@@ -145,7 +145,7 @@ func (s *site) saveForAgent(ctx context.Context, k agents.Key, in noteInput, ima
 		n.Format, n.Description = current.Format, current.Description
 	}
 	if image != nil {
-		if !k.Execute {
+		if !k.Workspace {
 			return nil, agents.ErrDenied
 		}
 		if len(image) == 0 || len(image) > maxTransfer || len(n.Attachments) >= notes.MaxAttachments || notes.ValidateDraft(n, in.Message) != nil {

@@ -156,7 +156,7 @@ func (s *site) commitSelection(ctx context.Context, k agents.Key, c *agents.Copy
 		return nil, err
 	}
 	authorize := func() error {
-		if !k.Execute || !k.Retain || !k.Read || !k.Write || !s.executionCurrent(ctx, k, c.SteamID != "") {
+		if !k.Workspace || !k.Read || !k.Write || !s.executionCurrent(ctx, k, c.SteamID != "") {
 			return agents.ErrDenied
 		}
 		return nil

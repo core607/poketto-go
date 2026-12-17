@@ -56,7 +56,7 @@ func (p *sourceTools) send(ctx context.Context, file string, data []byte, meta r
 
 func (p *sourceTools) tools() []sb.Tool {
 	s, k := p.site, p.k
-	if !k.Execute || !k.Retain || p.c == nil {
+	if !k.Workspace || p.c == nil {
 		return nil
 	}
 	var tools []sb.Tool

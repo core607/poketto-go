@@ -80,7 +80,7 @@ func TestAgentLifetimeAndIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []Permissions{{}, {Write: true}, {Media: true, Execute: true}, {Draft: true, Read: true}} {
+	for _, p := range []Permissions{{}, {Write: true}, {Media: true, Workspace: true}, {Draft: true, Read: true}} {
 		if _, err := store.Issue(ctx, u.ID, "device", p); !errors.Is(err, ErrInvalid) {
 			t.Fatal("invalid access was granted")
 		}

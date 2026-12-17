@@ -29,7 +29,7 @@ func TestDraftCommands(t *testing.T) {
 		{Profile: true}, {SteamID: "link", Draft: true}, {Read: true, Write: true, SteamID: "link"},
 		{Profile: true, Draft: true}, {Read: true, Write: true, Profile: true, SteamID: "link", Draft: true},
 	} {
-		p.Execute, p.Retain = true, true
+		p.Workspace = true
 		for name, want := range map[string]bool{"save": p.Write, "draft profile": p.Profile, "draft showcase": p.Draft && p.SteamID != ""} {
 			req := sandbox.Request{Files: map[string][]byte{}}
 			var staged stagedCommand
@@ -66,7 +66,7 @@ func TestDraftStaging(t *testing.T) {
 	check(err)
 	link, err := s.steam.ConnectDemo(ctx, owner.ID)
 	check(err)
-	token, err := s.keys.Issue(ctx, owner.ID, "drafts", agents.Permissions{Execute: true, Retain: true, Profile: true, SteamID: link.ID, Draft: true, Read: true, Write: true})
+	token, err := s.keys.Issue(ctx, owner.ID, "drafts", agents.Permissions{Workspace: true, Profile: true, SteamID: link.ID, Draft: true, Read: true, Write: true})
 	check(err)
 	k, err := s.keys.Resolve(ctx, token)
 	check(err)
