@@ -26,7 +26,7 @@ import (
 const oauthScopes = "read media write profile steam draft"
 
 const clientSchema = `CREATE TABLE IF NOT EXISTS poketto_oauth_clients (
- id text PRIMARY KEY, issuer text NOT NULL, name text NOT NULL, redirects text[] NOT NULL,
+ id text PRIMARY KEY, issuer text NOT NULL, name text NOT NULL, redirects text[] NOT NULL, refreshable boolean NOT NULL DEFAULT false,
  expires_at timestamptz NOT NULL DEFAULT now()+interval '24 hours'
 );`
 
@@ -145,8 +145,8 @@ func (s *site) registerClient(w http.ResponseWriter, r *http.Request) {
  DELETE FROM poketto_oauth_clients WHERE expires_at<=now()`); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `INSERT INTO poketto_oauth_clients(id,issuer,name,redirects)
- SELECT $1,$2,$3,$4 WHERE (SELECT count(*) FROM poketto_oauth_clients)<4096 RETURNING id`, id, s.issuer(), c.Name, c.Redirects).Scan(&id)
+		return tx.QueryRow(ctx, `INSERT INTO poketto_oauth_clients(id,issuer,name,redirects,refreshable)
+ SELECT $1,$2,$3,$4,$5 WHERE (SELECT count(*) FROM poketto_oauth_clients)<4096 RETURNING id`, id, s.issuer(), c.Name, c.Redirects, slices.Contains(c.Grants, "refresh_token")).Scan(&id)
 	})
 	if err != nil {
 		apiError(w, 503, "temporarily_unavailable")

@@ -112,23 +112,22 @@ INSERT INTO poketto_oauth_tokens(token_hash,key_id,kind,expires_at)
 
 var verifierFormat = regexp.MustCompile(`^[a-zA-Z0-9._~-]{43,128}$`)
 
-func (s *Store) Exchange(ctx context.Context, g CodeGrant, code, verifier string) (Tokens, error) {
+func (s *Store) Exchange(ctx context.Context, g CodeGrant, code, verifier string, refreshable bool) (Tokens, error) {
 	if !verifierFormat.MatchString(verifier) {
 		return Tokens{}, ErrDenied
 	}
 	g.Challenge = base64.RawURLEncoding.EncodeToString(digest(verifier))
-	return s.redeem(ctx, g, "code", code, "")
+	return s.redeem(ctx, g, "code", code, "", refreshable)
 }
 
 func (s *Store) Refresh(ctx context.Context, clientID, resource, refresh, scope string) (Tokens, error) {
-	return s.redeem(ctx, CodeGrant{ClientID: clientID, Resource: resource}, "refresh", refresh, scope)
+	return s.redeem(ctx, CodeGrant{ClientID: clientID, Resource: resource}, "refresh", refresh, scope, true)
 }
 
 // Lock the backing key first, then read consumption in a fresh statement.
 // A concurrent loser must see the winner's commit before deciding replay.
-// Spent codes remain evidence for the connection lifetime. Rotating refresh
-// digests accumulate, so issuance prunes expired ones under this same lock.
-func (s *Store) redeem(ctx context.Context, g CodeGrant, kind, secret, scope string) (Tokens, error) {
+// Keep spent proof digests until the connection expires, even after later rotations.
+func (s *Store) redeem(ctx context.Context, g CodeGrant, kind, secret, scope string, refreshable bool) (Tokens, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	tx, err := s.oauthTx(ctx)
@@ -169,17 +168,21 @@ func (s *Store) redeem(ctx context.Context, g CodeGrant, kind, secret, scope str
 	if _, err = tx.Exec(ctx, "UPDATE poketto_oauth_tokens SET used=true WHERE token_hash=$1", hash); err != nil {
 		return Tokens{}, err
 	}
-	t := Tokens{AccessToken: "pka_" + randomID(32), RefreshToken: "pkr_" + randomID(32), Permissions: k.Permissions}
+	t := Tokens{AccessToken: "pka_" + randomID(32), Permissions: k.Permissions}
+	if refreshable {
+		t.RefreshToken = "pkr_" + randomID(32)
+		if _, err = tx.Exec(ctx, `INSERT INTO poketto_oauth_tokens(token_hash,key_id,kind,expires_at)
+        VALUES ($1,$2,'refresh',least($3::timestamptz,statement_timestamp()+interval '720 hours'))`, digest(t.RefreshToken), k.ID, k.Expires); err != nil {
+			return Tokens{}, err
+		}
+	}
 	err = tx.QueryRow(ctx, `WITH cleanup AS (
- DELETE FROM poketto_oauth_tokens WHERE key_id=$1 AND kind<>'code' AND expires_at<=statement_timestamp()
-), issued AS (
- INSERT INTO poketto_oauth_tokens(token_hash,key_id,kind,expires_at,issued_revision)
- VALUES ($2,$1,'access',least($4::timestamptz,statement_timestamp()+interval '10 minutes'),$5),
-        ($3,$1,'refresh',least($4::timestamptz,statement_timestamp()+interval '720 hours'),$5)
- RETURNING kind,expires_at
+ DELETE FROM poketto_oauth_tokens WHERE key_id=$1 AND kind='access' AND expires_at<=statement_timestamp()
 )
-SELECT floor(extract(epoch FROM expires_at-statement_timestamp()))::int FROM issued WHERE kind='access'`,
-		k.ID, digest(t.AccessToken), digest(t.RefreshToken), k.Expires, k.Revision).Scan(&t.ExpiresIn)
+ INSERT INTO poketto_oauth_tokens(token_hash,key_id,kind,expires_at,issued_revision)
+ VALUES ($2,$1,'access',least($3::timestamptz,statement_timestamp()+interval '10 minutes'),$4)
+ RETURNING floor(extract(epoch FROM expires_at-statement_timestamp()))::int`,
+		k.ID, digest(t.AccessToken), k.Expires, k.Revision).Scan(&t.ExpiresIn)
 	if err != nil {
 		return Tokens{}, err
 	}

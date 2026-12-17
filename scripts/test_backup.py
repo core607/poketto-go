@@ -35,6 +35,7 @@ DEFAULT_TABLES = (
     "poketto_agent_copies",
     "poketto_oauth_grants",
     "poketto_oauth_tokens",
+    "poketto_oauth_clients",
     "poketto_steam_attempts",
     "poketto_steam_nonces",
     "poketto_profiles",
