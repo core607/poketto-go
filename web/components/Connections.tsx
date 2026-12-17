@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   Check,
   ChevronRight,
@@ -26,6 +27,7 @@ const scopes = {
 type Scope = keyof typeof scopes;
 type Grants = Record<Scope, boolean>;
 type Agent = Grants & {
+  oauth: boolean;
   revision: number;
   id: string;
   name: string;
@@ -33,14 +35,26 @@ type Agent = Grants & {
   stale: boolean;
   needsReview: boolean;
 };
-type Settings = {
-  keys: Agent[];
+type Policy = {
   origin: string;
   link: string;
   demo: boolean;
   workspace: boolean;
   sbSave: boolean;
 };
+type Settings = Policy & { keys: Agent[] };
+type Consent = Policy & {
+  requested: Scope[];
+  name: string;
+  redirectURI: string;
+};
+function grantPayload(settings: Policy, grants?: Grants) {
+  return {
+    workspacePolicy: settings.workspace ? "key-v1" : undefined,
+    link: grants?.steam ? settings.link : "",
+    ...grants,
+  };
+}
 type Action = { type: "issue" } | { type: "update" | "revoke"; key: Agent };
 const scopeNames = Object.keys(scopes) as Scope[];
 const prompts = [
@@ -106,12 +120,14 @@ function Endpoint({ origin }: { origin: string }) {
 
 function Permissions({
   agent,
+  consent,
   settings,
   onSave,
   busy,
 }: {
   agent?: Agent;
-  settings: Settings;
+  consent?: { requested: Scope[]; deny: () => void };
+  settings: Policy;
   busy: boolean;
   onSave: (name: string, grants: Grants) => void;
 }) {
@@ -130,18 +146,25 @@ function Permissions({
     if (!next.steam) next.draft = false;
     setGrants(next);
   }
-  const valid = !!name.trim() && Object.values(grants).some(Boolean);
+  const valid = (consent || name.trim()) && Object.values(grants).some(Boolean);
+  const submitLabel = consent
+    ? "允许所选权限"
+    : agent
+      ? "保存权限"
+      : "创建钥匙";
   function submit(event: FormEvent) {
     event.preventDefault();
     if (valid && !busy) onSave(name.trim(), grants);
   }
   return (
     <form onSubmit={submit}>
-      {agent ? (
+      {consent ? null : agent ? (
         <div className="assistantMark">
           <KeyRound size={26} />
           <div>
-            <b>{name}</b>
+            <b>
+              <bdi>{name}</bdi>
+            </b>
             <small>{stamp(agent.expires)} 到期</small>
           </div>
         </div>
@@ -159,12 +182,20 @@ function Permissions({
           />
         </label>
       )}
-      {agent?.stale && (
+      {agent?.oauth && (
+        <p>
+          OAuth
+          连接只能收回权限。要收回全部权限，请撤销连接。要增加权限或更换游戏库，请从客户端重新连接。
+        </p>
+      )}
+      {agent?.stale && !agent.oauth && (
         <p className="agent-warning">
           原来的游戏库授权已失效。请确认当前连接，再决定是否重新授权。
         </p>
       )}
       {scopeNames.map((scope) => {
+        if (consent && !consent.requested.includes(scope)) return null;
+        if (agent?.oauth && !agent[scope]) return null;
         const [label, hint] = scopes[scope];
         const disabled =
           ((scope === "write" || scope === "media") && !grants.read) ||
@@ -198,16 +229,19 @@ function Permissions({
           </button>
         );
       })}
-      {!settings.link && (
-        <Link className="quiet" href="/steam">
-          先连接游戏库 <ChevronRight size={16} />
-        </Link>
-      )}
+      {!settings.link &&
+        !agent?.oauth &&
+        (!consent || consent.requested.includes("steam")) && (
+          <Link className="quiet" href="/steam">
+            先连接游戏库 <ChevronRight size={16} />
+          </Link>
+        )}
       {settings.workspace ? (
         <p>
-          每把钥匙有独立的离线工作区。使用同一把钥匙的 AI
-          会共享文件，重新连接后自动接着上次的工作。闲置 30
-          分钟后，系统会清理临时文件。
+          {consent || agent?.oauth
+            ? "这次授权有独立的离线工作区。使用同一授权的 AI 会共享文件。"
+            : "每把钥匙有独立的离线工作区。使用同一把钥匙的 AI 会共享文件，重新连接后自动接着上次的工作。"}
+          闲置 30 分钟后，系统会清理临时文件。
           {settings.sbSave && grants.write && (
             <>
               AI 可用 <code>sb save</code>{" "}
@@ -223,11 +257,21 @@ function Permissions({
       )}
       <p className="fine">
         <LockKeyhole size={16} />
-        至少选择一项权限，只把钥匙交给信任的客户端。发布作品和开启名片分享都要由你确认。
+        至少选择一项权限，只授权给信任的客户端。发布作品和开启名片分享都要由你确认。
       </p>
       <button className="pill accent wide" disabled={!valid || busy}>
-        {busy ? "提交中…" : agent ? "保存权限" : "创建钥匙"}
+        {busy ? "提交中…" : submitLabel}
       </button>
+      {consent && (
+        <button
+          type="button"
+          className="pill soft wide"
+          disabled={busy}
+          onClick={consent.deny}
+        >
+          拒绝连接
+        </button>
+      )}
     </form>
   );
 }
@@ -274,9 +318,7 @@ function AgentDialog({
               name,
               id: agent?.id,
               revision: agent?.revision,
-              workspacePolicy: settings.workspace ? "key-v1" : undefined,
-              link: grants?.steam ? settings.link : "",
-              ...grants,
+              ...grantPayload(settings, grants),
             },
       );
       if (action.type === "issue" && result.secret) setSecret(result.secret);
@@ -354,7 +396,7 @@ function AgentDialog({
       {unconfirmed ? null : action.type === "revoke" ? (
         <>
           <p>
-            使用「{action.key.name}
+            使用「<bdi>{action.key.name}</bdi>
             」的客户端将无法再访问你的内容。其他钥匙不受影响，已经保存的笔记也会保留。
           </p>
           <button
@@ -425,9 +467,12 @@ function AccountConnections() {
               <div>
                 <h3>
                   <KeyRound size={17} />
-                  {key.name}
+                  <bdi>{key.name}</bdi>
                 </h3>
-                <small>{stamp(key.expires)} 到期</small>
+                <small>
+                  {key.oauth && "OAuth 连接 · 客户端名称未经验证 · "}
+                  {stamp(key.expires)} 到期
+                </small>
                 <div className="scopeInfo">
                   {scopeNames
                     .filter((s) => key[s])
@@ -511,8 +556,114 @@ function AccountConnections() {
   );
 }
 
+function ConsentRequest({ id, username }: { id: string; username: string }) {
+  const valid = /^[0-9a-f]{32}$/.test(id);
+  const { data, error } = useData<Consent>(
+    valid ? "/api/agents/consent?id=" + id : null,
+  );
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  useEffect(() => {
+    // A restored form can hold a consumed request or a previous account's choices.
+    function recheck(event: PageTransitionEvent) {
+      if (event.persisted) location.reload();
+    }
+    window.addEventListener("pageshow", recheck);
+    return () => window.removeEventListener("pageshow", recheck);
+  }, []);
+  async function decide(grants?: Grants) {
+    if (!data || busy) return;
+    setBusy(true);
+    try {
+      const { redirect } = await api<{ redirect: string }>(
+        "/api/agents/consent",
+        grants
+          ? { id, approve: true, ...grantPayload(data, grants) }
+          : { id, approve: false },
+      );
+      const target = new URL(redirect);
+      const expected = new URL(data.redirectURI);
+      if (
+        !["http:", "https:"].includes(target.protocol) ||
+        target.origin !== expected.origin ||
+        target.pathname !== expected.pathname
+      )
+        throw new Error();
+      location.assign(redirect);
+    } catch (e) {
+      setFailure(
+        e instanceof RequestError
+          ? e.message
+          : "未能确认结果，请检查连接管理。",
+      );
+    }
+  }
+  return (
+    <section className="thin agent-page agent-consent">
+      <h1 className="pageHeading">授权 AI 连接</h1>
+      {!valid || failure || error ? (
+        <>
+          <p role="alert" className="agent-warning">
+            {failure || error || "无效的授权请求。"}
+          </p>
+          <p>如果请求已过期，请回到客户端重新发起连接。</p>
+          <div className="row">
+            {valid && (
+              <button className="pill soft" onClick={() => location.reload()}>
+                重新检查
+              </button>
+            )}
+            <Link className="quiet" href="/agents">
+              连接管理
+            </Link>
+          </div>
+        </>
+      ) : !data ? (
+        <p role="status">加载中…</p>
+      ) : (
+        <>
+          <div className="assistantMark">
+            <KeyRound size={26} />
+            <div>
+              <b>
+                <bdi>{data.name}</bdi>
+              </b>
+              <small>客户端自行填写的名称，未经验证</small>
+            </div>
+          </div>
+          <p>
+            当前账号 <b>@{username}</b> · 授权有效期 90
+            天，可随时在连接管理中撤销。
+          </p>
+          <p>请核对返回地址。允许或拒绝后，浏览器都会前往这里。</p>
+          <div className="agent-value">
+            <code dir="ltr">{data.redirectURI}</code>
+          </div>
+          <h2 className="sectitle">选择要授予的权限</h2>
+          <Permissions
+            settings={data}
+            consent={{ requested: data.requested, deny: () => decide() }}
+            busy={busy}
+            onSave={(_, grants) => decide(grants)}
+          />
+        </>
+      )}
+    </section>
+  );
+}
+
 export default function Connections() {
-  const { ready, user, login } = useApp();
+  const { user } = useApp();
+  const ids = useSearchParams().getAll("oauth");
+  if (!user) return null;
+  if (ids.length)
+    return (
+      <ConsentRequest
+        key={user.username + ":" + ids.join(",")}
+        id={ids.length === 1 ? ids[0] : ""}
+        username={user.username}
+      />
+    );
   return (
     <section className="thin manageLinks agent-page">
       <div className="between pageHeading">
@@ -522,15 +673,7 @@ export default function Connections() {
         </Link>
       </div>
       <p>连接自己的 AI 和外部账号。你可以选择愿意提供的内容，随时收回权限。</p>
-      {!ready ? (
-        <p role="status">加载中…</p>
-      ) : user ? (
-        <AccountConnections key={user.username} />
-      ) : (
-        <button className="pill accent" onClick={() => login("/agents")}>
-          登录后管理连接
-        </button>
-      )}
+      <AccountConnections key={user.username} />
       <details className="aboutLinks">
         <summary>如何在自己的 AI 里使用？</summary>
         <p>

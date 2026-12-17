@@ -53,6 +53,15 @@
   font-size: 16px;
   margin: 24px 0 8px;
 }
+.agent-consent {
+  max-width: 660px;
+}
+.agent-consent p:not(.fine) {
+  margin: 14px 0;
+}
+.agent-consent .wide + .wide {
+  margin-top: 10px;
+}
 .agent-value {
   display: flex;
   gap: 12px;
@@ -91,10 +100,10 @@
 .agent-modal .field {
   margin-bottom: 4px;
 }
-.agent-modal .toggle {
+:is(.agent-modal, .agent-consent) .toggle {
   padding: 12px 0;
 }
-.agent-modal .toggle:disabled {
+:is(.agent-modal, .agent-consent) .toggle:disabled {
   opacity: 0.72;
 }
 .agent-page .fine svg,
