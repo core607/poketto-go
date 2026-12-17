@@ -47,6 +47,8 @@ tar -xzf poketto-linux-amd64.tar.gz -C release
 
 若入口还要求浏览器用户登录，将其 Cookie 和原始 Host 转交给 `GET /api/admission`。只在返回 204 时放行。缺少会话或会话过期时返回 401，验证出错时应拒绝访问。通过试点准入的访客仍需能访问登录页、所需资源、`/api/session` 和 `/api/login`。MCP 使用 Bearer 令牌认证。显示登录提示的 HTML 页面也可能返回 200。
 
+配置 `POKETTO_PUBLIC_URL` 后，OAuth 仅为该 HTTPS 来源的 `/mcp` 签发令牌。代理应将 `/.well-known/oauth-protected-resource`、`/.well-known/oauth-protected-resource/mcp`、`/.well-known/oauth-authorization-server` 和 `/oauth/authorize` 的 GET 请求及 `/oauth/register`、`/oauth/token` 的 POST 请求直接转给 Go，无需预先登录。保留 `/agents?oauth=…` 的查询字符串，允许登录后返回原页面。`/api/agents/consent` 仍需登录，写操作还需 CSRF 校验。在入口按来源地址限流。应用还会按直连对端限流，共用反向代理的客户端会共用此额度。不要记录 OAuth 请求参数、响应或返回地址。
+
 ## HTTPS 反向代理
 
 将示例放入 Nginx 的 `http` 配置段。替换主机名和证书路径，先配置好试点准入规则，再接入流量。代理保留收到的 `Host`。应用会将其与 `POKETTO_PUBLIC_URL` 核对，为浏览器会话 Cookie 设置 `Secure`，并校验 MCP 请求中提供的 `Origin`。 [HTTP 边界](../internal/site/site.go)及 [MCP 身份验证](../internal/site/agents.go)
@@ -62,6 +64,9 @@ map $uri $poketto_auth_key {
 map $uri $poketto_work_key {
     default "";
     /mcp $binary_remote_addr;
+    /oauth/register $binary_remote_addr;
+    /oauth/authorize $binary_remote_addr;
+    /oauth/token $binary_remote_addr;
     /save $binary_remote_addr;
     /api/notes/save $binary_remote_addr;
     /api/steam/refresh $binary_remote_addr;

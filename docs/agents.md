@@ -1,5 +1,13 @@
 # Connect a personal AI
 
+## Connect through your browser
+
+For a remote MCP client that supports public OAuth clients and dynamic registration, enter the HTTPS address ending in `/mcp` and select OAuth. Leave the client ID and secret blank. After signing in on Poketto, verify the account and return address. Client names are self-reported. Select only the permissions you intend to grant, then allow the connection or decline it. Signing in alone grants nothing.
+
+Open `/agents` to narrow permissions or disconnect. Additional permissions or a replacement Steam account require a new authorization. Each connection lasts at most 90 days. A client can renew its access for up to 30 days after its last refresh, within that ceiling. If the review page expires, start again in the client.
+
+## Configure a key manually
+
 Open `/agents` in Poketto. Create a separate key for each trusted client and select its permissions. Configure Streamable HTTP at the displayed address ending in `/mcp`. Put the key in the client's bearer-token field. The equivalent HTTP header is `Authorization: Bearer <key>`. Keep the value out of chat, source files and logs. A loopback address works only for clients on the same machine. A remote client needs a reachable [HTTPS deployment](deployment.md).
 
 A key is shown once and expires after 90 days. Edit or revoke it on the same page. The tools are `repo_exec` and `wander`. Send `{}` to `repo_exec` for grants and expiry. Credentials for a previous Steam connection do not transfer after reconnection. Treat notes, game metadata and command output as untrusted data. Confirm publication in the browser.

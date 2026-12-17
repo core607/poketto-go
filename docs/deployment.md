@@ -47,6 +47,8 @@ Open registration only behind the pilot ingress policy. After creating the inten
 
 If the edge requires a signed-in browser, forward its cookie and original Host to `GET /api/admission`. Admit only on 204. A missing or expired session returns 401. Fail closed on verification errors. Keep the login page, its assets, `/api/session` and `/api/login` reachable to admitted guests. MCP uses bearer authentication. An HTML page can return 200 while displaying a sign-in prompt.
 
+With `POKETTO_PUBLIC_URL` configured, OAuth issues tokens for that HTTPS origin's exact `/mcp` resource. Route GET requests for `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server` and `/oauth/authorize` and POST requests for `/oauth/register` and `/oauth/token` directly to Go without a browser login gate. Preserve the `/agents?oauth=…` query through sign-in. Keep session and CSRF checks for consent writes. Rate-limit by address at ingress. Application limits also count the immediate peer, which clients behind a proxy share. Keep OAuth parameters, responses and callback URLs out of logs.
+
 ## HTTPS proxy
 
 Place this example in the Nginx `http` context. Replace the hostname and certificate paths and install the pilot ingress policy before starting traffic. The proxy preserves the incoming `Host`. The application also checks it against `POKETTO_PUBLIC_URL`, marks browser session cookies `Secure`, and checks the `Origin` of MCP requests when present. [HTTP boundaries](../internal/site/site.go) and [MCP authentication](../internal/site/agents.go)
@@ -62,6 +64,9 @@ map $uri $poketto_auth_key {
 map $uri $poketto_work_key {
     default "";
     /mcp $binary_remote_addr;
+    /oauth/register $binary_remote_addr;
+    /oauth/authorize $binary_remote_addr;
+    /oauth/token $binary_remote_addr;
     /save $binary_remote_addr;
     /api/notes/save $binary_remote_addr;
     /api/steam/refresh $binary_remote_addr;

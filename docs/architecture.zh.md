@@ -4,7 +4,7 @@
 
 浏览器统一访问 [Go 服务](../cmd/poketto/main.go)。配置 `POKETTO_WEB_URL` 后，[HTTP 网关](../internal/site/api.go)将页面和静态资源的读取请求转交给回环地址上的 [Next.js 渲染服务](../web/app)，转发时移除 Cookie、授权头和请求正文。未配置时使用旧版 [Go 模板](../internal/site/views)。
 
-[浏览器客户端](../web/lib/client.ts)调用同源 JSON API。Go 在写入时核验[会话](../internal/account)、请求来源和 CSRF 令牌，并直接处理媒体、Steam 回调和 [MCP 请求](../internal/site/agents.go)。MCP 通过可撤销的[个人钥匙](../internal/agents)逐项授权。两种接口都根据已认证的账号确定存储目录。
+[浏览器客户端](../web/lib/client.ts)调用同源 JSON API。Go 在写入时核验[会话](../internal/account)、请求来源和 CSRF 令牌，并直接处理媒体、Steam 回调和 [MCP 请求](../internal/site/agents.go)。MCP 接受[个人钥匙和 OAuth 访问令牌](../internal/agents)，每个连接独立授权。两种接口都根据已认证的账号确定存储目录。
 
 | 用户操作 | 相关代码 | 持久化位置 |
 | --- | --- | --- |

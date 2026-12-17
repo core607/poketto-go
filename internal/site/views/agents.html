@@ -11,6 +11,32 @@
  {{else}}
  <p>当前服务未启用离线工作区。你仍可管理钥匙。服务启用后，请重新保存权限以使用工作区。</p>
  {{end}}
+ {{with $a.Consent}}
+ <section class="paper ai-form">
+  <h2>授权 AI 连接</h2>
+  <p>当前账号为 {{$.Username}}。客户端自称「{{.Name}}」，名称未经验证。请核对返回地址。</p>
+  <p dir="ltr" class="subheading">{{.Callback}}</p>
+  <form method="post" action="/agents/consent" class="fields">
+   <input type="hidden" name="csrf" value="{{$.CSRF}}">
+   <input type="hidden" name="id" value="{{.ID}}">
+   <input type="hidden" name="workspacePolicy" value="{{$a.WorkspacePolicy}}">
+   <input type="hidden" name="link" value="{{$a.Link}}">
+   <fieldset><legend>只选择你愿意提供的权限</legend>
+    {{if .Requested.read}}<label><input type="checkbox" name="read">阅读我的私密笔记</label>{{end}}
+    {{if .Requested.media}}<label><input type="checkbox" name="media">读取笔记原图及图片元数据（需阅读笔记）</label>{{end}}
+    {{if .Requested.write}}<label><input type="checkbox" name="write">新建和修改笔记（需阅读笔记）</label>{{end}}
+    {{if .Requested.profile}}<label><input type="checkbox" name="profile">设计主页和名片草稿</label>{{end}}
+    {{if .Requested.steam}}{{if $a.Link}}
+    <label><input type="checkbox" name="steam">读取 Steam 游戏库、时长与成就{{if $a.Demo}}（示例）{{end}}</label>
+    {{if .Requested.draft}}<label><input type="checkbox" name="draft">布置游戏展柜（需读取游戏库）</label>{{end}}
+    {{else}}<p>尚未连接游戏库。</p>{{end}}{{end}}
+   </fieldset>
+   <p>这些权限最多保留 90 天，可以在连接管理中随时撤销。只有你可以确认发布。</p>
+   <button class="button" name="decision" value="deny">拒绝</button>
+   <button class="button button-primary" name="decision" value="approve">同意并连接</button>
+  </form>
+ </section>
+ {{else}}
  {{if $a.Secret}}
  <section class="ai-secret paper" role="status">
    <h2>保存这把钥匙</h2>
@@ -65,12 +91,12 @@
   <h2>我的钥匙 <span>{{len $a.Keys}}</span></h2>
   {{range $a.Keys}}
    <details class="paper">
-    <summary>{{.Name}} <small>{{date .Expires}} 到期{{if and $a.WorkspacePolicy (not .Workspace)}} · 请重新保存权限以启用工作区{{end}}</small></summary>
+    <summary>{{.Name}} {{if .OAuth}}· OAuth 连接（名称未经验证）{{end}} <small>{{date .Expires}} 到期{{if and $a.WorkspacePolicy (not .Workspace)}} · 请重新保存权限以启用工作区{{end}}</small></summary>
     <form method="post" action="/agents/update">
      <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
      <input type="hidden" name="revision" value="{{.Revision}}">
      {{if $a.WorkspacePolicy}}<input type="hidden" name="workspacePolicy" value="{{$a.WorkspacePolicy}}">{{end}}
-     <fieldset><legend>调整权限</legend>
+     <fieldset><legend>调整权限</legend>{{if .OAuth}}<p>已有连接只能缩小权限范围。需要更多权限时请从客户端重新连接。</p>{{end}}
       <label><input type="checkbox" name="read" {{if .Read}}checked{{end}}>阅读我的私密笔记</label>
       <label><input type="checkbox" name="media" {{if .Media}}checked{{end}}>读取当前笔记原图及图片元数据（需阅读笔记）</label>
       <label><input type="checkbox" name="write" {{if .Write}}checked{{end}}>新建和修改笔记</label>
@@ -88,5 +114,6 @@
    </details>
   {{else}}<p class="subheading">目前还没有 AI 能访问你的内容。</p>{{end}}
  </section>
+{{end}}
 </section>
 {{end}}
