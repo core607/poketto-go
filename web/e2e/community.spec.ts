@@ -13,13 +13,17 @@ test.beforeEach(async ({ context, baseURL }) => {
   });
 });
 
-async function register(api: APIRequestContext, origin: string) {
+async function register(
+  api: APIRequestContext,
+  origin: string,
+  password = randomBytes(18).toString("hex"),
+) {
   const username = "writer_" + randomBytes(10).toString("hex");
   const session = await api.get("/api/session");
   expect(session.status()).toBe(200);
   const result = await api.post("/api/register", {
     headers: { Origin: origin, "X-CSRF-Token": (await session.json()).csrf },
-    data: { username, password: randomBytes(18).toString("hex") },
+    data: { username, password },
     maxRedirects: 0,
   });
   expect(result.status()).toBe(200);
@@ -553,6 +557,176 @@ test("the owner reads before editing, restores a version and selects a single pu
   expect((await request.get(post.media[0])).status()).toBe(404);
   await page.goto(notePath);
   await expect(reader.locator("img")).toHaveCount(2);
+});
+
+const consentId = "a".repeat(32);
+const consentPage = "/agents?oauth=" + consentId;
+const consentAPI = "/api/agents/consent";
+const consentQuery = consentAPI + "?id=" + consentId;
+const client = {
+  name: "<b>海边助手</b>",
+  redirectURI: "https://client.example/callback?app=" + "a".repeat(64),
+  requested: ["read", "media", "write"],
+  workspace: true,
+  sbSave: true,
+  link: "other",
+};
+
+test("signing in resumes OAuth without approving any permissions", async ({
+  page,
+  baseURL,
+  request,
+}) => {
+  const password = randomBytes(18).toString("hex");
+  const { username } = await register(request, baseURL!, password);
+  const destination = client.redirectURI + "&code=example";
+  const submitted: unknown[] = [];
+  await page.route(destination, (route) => route.fulfill({ body: "ok" }));
+  await page.route(baseURL + consentQuery, (route) =>
+    route.fulfill({ json: client }),
+  );
+  await page.route(baseURL + consentAPI, (route) => {
+    submitted.push(route.request().postDataJSON());
+    return route.fulfill({ json: { redirect: destination } });
+  });
+  await page.goto(consentPage);
+  await page.getByLabel("用户名").fill(username);
+  await page.getByLabel("密码").fill(password);
+  await page.getByRole("button", { name: "登录" }).click();
+  await expect(page.getByText("@" + username)).toBeVisible();
+  await expect(page).toHaveURL(consentPage);
+  await expect(page.getByText(client.name)).toBeVisible();
+  await expect(page.getByText(/未经验证/)).toBeVisible();
+  await expect(page.getByText(client.redirectURI)).toBeVisible();
+  await expect(page.getByRole("switch", { checked: false })).toHaveCount(3);
+  await expect(page.getByRole("switch")).toHaveCount(3);
+  const allow = page.getByRole("button", { name: "允许所选权限" });
+  await expect(allow).toBeDisabled();
+  await layout(page);
+  await page.getByRole("switch", { name: "读取我的笔记" }).click();
+  await page.reload();
+  await expect(allow).toBeDisabled();
+  await page.getByRole("switch", { name: "读取我的笔记" }).click();
+  expect(submitted).toEqual([]);
+  const post = page.waitForRequest(baseURL + consentAPI);
+  await allow.click();
+  await expect(page).toHaveURL(destination);
+  expect(!!(await post).headers()["x-csrf-token"]).toBe(true);
+  expect(submitted).toEqual([
+    {
+      id: consentId,
+      approve: true,
+      workspacePolicy: "key-v1",
+      read: true,
+      media: false,
+      write: false,
+      profile: false,
+      steam: false,
+      draft: false,
+      link: "",
+    },
+  ]);
+});
+
+test("a failed decision stays on Poketto and denial sends no grants", async ({
+  page,
+  baseURL,
+}) => {
+  await register(page.request, baseURL!);
+  const destination = client.redirectURI + "&error=access_denied";
+  await page.route(destination, (route) => route.fulfill({ body: "ok" }));
+  await page.route(baseURL + consentQuery, (route) =>
+    route.fulfill({ json: client }),
+  );
+  await page.route(baseURL + consentAPI, (route) =>
+    route.fulfill({ json: { redirect: destination } }),
+  );
+  await page.route(
+    baseURL + consentAPI,
+    (route) =>
+      route.fulfill({
+        status: 409,
+        json: { error: "请刷新页面", redirect: destination },
+      }),
+    { times: 1 },
+  );
+  await page.goto(consentPage);
+  await page.getByRole("switch", { name: "读取我的笔记" }).click();
+  await page.getByRole("button", { name: "允许所选权限" }).click();
+  const alert = page.getByRole("main").getByRole("alert");
+  await expect(alert).toContainText("请刷新页面");
+  await expect(page).toHaveURL(consentPage);
+  await page.getByRole("button", { name: "重新检查" }).click();
+  await page.getByRole("switch", { name: "读取我的笔记" }).click();
+  const post = page.waitForRequest(baseURL + consentAPI);
+  await page.getByRole("button", { name: "拒绝连接" }).click();
+  await expect(page).toHaveURL(destination);
+  expect((await post).postDataJSON()).toEqual({
+    id: consentId,
+    approve: false,
+  });
+  await page.route(baseURL + consentQuery, (route) =>
+    route.fulfill({ status: 404, json: { error: "请求已过期" } }),
+  );
+  await page.goBack();
+  await expect(alert).toContainText("请求已过期");
+  await expect(page.getByRole("switch")).toHaveCount(0);
+});
+
+test("OAuth connections can be narrowed or revoked without rebinding Steam", async ({
+  page,
+  baseURL,
+}) => {
+  await register(page.request, baseURL!);
+  await page.route(baseURL + "/api/agents", (route) =>
+    route.fulfill({
+      json: {
+        ...client,
+        origin: baseURL,
+        keys: [
+          {
+            id: "sample",
+            revision: 1,
+            name: "助手",
+            oauth: true,
+            expires: "2027-01-01",
+            read: true,
+            media: true,
+            stale: true,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/agents");
+  await expect(page.getByText(/OAuth 连接/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "撤销 助手" })).toBeEnabled();
+  await page.getByRole("button", { name: "管理权限 助手" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("switch")).toHaveCount(2);
+  await expect(dialog.getByRole("switch", { name: "读取游戏库" })).toHaveCount(
+    0,
+  );
+  await dialog.getByRole("switch", { name: "读取笔记图片" }).click();
+  await layout(page);
+  for (const action of ["update", "revoke"])
+    await page.route(baseURL + "/api/agents/" + action, (route) =>
+      route.fulfill({ json: { ok: true } }),
+    );
+  const update = page.waitForRequest("**/api/agents/update");
+  await dialog.getByRole("button", { name: "保存权限" }).click();
+  expect((await update).postDataJSON()).toMatchObject({
+    id: "sample",
+    revision: 1,
+    read: true,
+    media: false,
+    steam: false,
+    link: "",
+  });
+  await page.getByRole("button", { name: "撤销 助手" }).click();
+  const revoke = page.waitForRequest("**/api/agents/revoke");
+  await dialog.getByRole("button", { name: "确认撤销" }).click();
+  expect((await revoke).postDataJSON()).toEqual({ id: "sample" });
 });
 
 test("workspace consent and private saves follow the selected permissions", async ({
