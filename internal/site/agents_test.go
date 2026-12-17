@@ -138,7 +138,7 @@ func TestStaleAgentPermissions(t *testing.T) {
 	owner.form(t, "/agents/update", stale, 409)
 	stale.Del("revision")
 	owner.form(t, "/agents/update", stale, 409)
-	includes(t, invoke(t, client, "access", args{}, false), `"read_images":false`, `"write_notes":false`)
+	includes(t, invoke(t, client, "repo_exec", args{}, false), `"read_images":false`, `"write_notes":false`)
 	if _, current := settings(); current != revision+1 {
 		t.Fatal("conflict changed key revision")
 	}
@@ -164,6 +164,16 @@ func TestAgentCatalog(t *testing.T) {
 		}
 		catalog[tool.Name] = string(schema)
 	}
+	for name := range catalog {
+		if name != "repo_exec" && name != "wander" {
+			t.Fatal("unexpected MCP tool", name)
+		}
+	}
+	for _, name := range []string{"notebook", "access", "showcase", "profile_draft"} {
+		if res, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: args{}}); err == nil && !res.IsError {
+			t.Fatal("retired tool accepted", name)
+		}
+	}
 	includes(t, catalog["repo_exec"], "command", "artifact")
 	excludes(t, catalog["repo_exec"], `"copy"`, `"save"`, `"draft"`, `"note_ids"`, `"discard"`)
 	includes(t, catalog["wander"], "command")
@@ -175,7 +185,6 @@ func TestAgentCatalog(t *testing.T) {
 	}
 	includes(t, invoke(t, client, "repo_exec", args{}, false), `"steam":false`, `"write_notes":false`, `"workspace":false`)
 	invoke(t, client, "repo_exec", args{"command": "pwd"}, true)
-
 }
 
 func TestNativeAgentExecution(t *testing.T) {

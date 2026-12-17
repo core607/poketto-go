@@ -18,9 +18,8 @@ import (
 const maxTransfer = 1 << 20
 
 type imageSelection struct {
-	ID       string `json:"id"`
-	Revision string `json:"revision" jsonschema:"Current revision from notebook list or read"`
-	Index    *int   `json:"image_index" jsonschema:"Zero-based image position in this revision"`
+	ID, Revision string
+	Index        *int
 }
 
 // Resolve the current attachment by position. Neither an arbitrary digest nor
