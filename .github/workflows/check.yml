@@ -60,13 +60,6 @@ jobs:
           "$RUNNER_TEMP/ci/bin/python3" scripts/test_ci.py
           "$RUNNER_TEMP/ci/bin/python3" scripts/test_web_ci.py
           "$RUNNER_TEMP/ci/bin/python3" -m unittest discover -s scripts -p 'test_deepseek*.py' -v
-      - name: Rehearse the synthetic MCP task without a provider
-        env:
-          PGPORT: '55467'
-          PGUSER: postgres
-        run: |
-          go build -trimpath -o bin/poketto-eval ./cmd/poketto
-          python3 scripts/deepseek_eval.py
       - name: Exercise accounts, storage and web flows
         shell: bash
         run: |

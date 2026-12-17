@@ -24,12 +24,16 @@ def pilot():
     require(0 < port < 65536 and re.fullmatch("[a-zA-Z0-9_]+", user))
     env.update(PGHOST="127.0.0.1", PGPORT=str(port), PGUSER=user)
     db = "poketto_eval_" + secrets.token_hex(12)
-    binary = Path("bin/poketto-eval.exe" if os.name == "nt" else "bin/poketto-eval")
+    binary = Path("bin/poketto-eval")
+    socket = os.environ["POKETTO_TEST_SANDCRAB_SOCKET"]
+    require(socket.startswith("/"))
     subprocess.run(["createdb", db], check=True, env=env, capture_output=True)
     try:
         with tempfile.TemporaryDirectory() as root:
             server_env = dict(env, DATABASE_URL=f"postgres://{user}@127.0.0.1:{port}/{db}?sslmode=disable",
-                              POKETTO_ADDR="127.0.0.1:0", POKETTO_DATA_DIR=root)
+                              POKETTO_ADDR="127.0.0.1:0", POKETTO_DATA_DIR=root,
+                              POKETTO_SANDCRAB_SOCKET=socket, POKETTO_SANDCRAB_PROFILE="pokettocalls",
+                              POKETTO_COPY_STORAGE="on", POKETTO_SB_SAVES="on")
             with subprocess.Popen([binary], env=server_env, stderr=subprocess.PIPE, stdout=subprocess.DEVNULL) as p:
                 try:
                     address = re.search(rb"Poketto http://127\.0\.0\.1:(\d+)", p.stderr.readline())
@@ -52,7 +56,7 @@ class Local:
         self.seq = 0
 
     def request(self, path, status=200, body=None, headers=None, *, location=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=8)
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=35)
         try:
             conn.request("GET" if body is None else "POST", path, body, headers or {"Cookie": self.cookie})
             response = conn.getresponse()
@@ -104,28 +108,22 @@ class Local:
         require(hello["protocolVersion"] == "2025-11-25")
         self.rpc("notifications/initialized")
         tools = self.rpc("tools/list")["tools"]
-        permitted = self.rpc("tools/call", name="access", arguments={})["structuredContent"]
-        require(all(permitted[k] for k in ("read_notes", "write_notes", "steam")))
-        require(not permitted.get("sb") and permitted.get("read_images", False) is False)
-        require(not any(permitted[k] for k in ("execute", "prepare_showcase", "profile_draft")))
-        available = []
-        for t in tools:
-            name = t["name"]
-            if name not in ALLOWED:
-                continue
-            schema = t["inputSchema"]
-            fields = set.union(*ALLOWED[name].values())
-            props = schema["properties"]
-            schema["properties"] = {k: props[k] for k in sorted(fields)}
-            schema["properties"]["action"] = {"type": "string", "enum": list(ALLOWED[name])}
-            available.append({"type": "function", "function": {"name": name, "description": t["description"],
-                                                               "parameters": schema}})
-        return available
+        require(sorted(t["name"] for t in tools) == ["repo_exec", "wander"])
+        self.grants()
+        tool = next(t for t in tools if t["name"] == "repo_exec")
+        command = tool["inputSchema"]["properties"]["command"]
+        schema = {"type": "object", "properties": {"command": command}, "additionalProperties": False}
+        return [{"type": "function", "function": {"name": "repo_exec", "description": tool["description"],
+                                                   "parameters": schema}}]
+
+    def grants(self):
+        permitted = self.rpc("tools/call", name="repo_exec", arguments={})["structuredContent"]
+        required = ("read_notes", "write_notes", "steam", "sb_save")
+        require(all(permitted.get(k) is True for k in required))
+        require(all(permitted.get(k, False) is False for k in ("read_images", "prepare_showcase", "profile_draft")))
+        return {k: permitted[k] for k in required}
 
 
-ALLOWED = {"showcase": {"library": {"offset"}},
-           "notebook": {"list": {"q", "offset"}, "read": {"id", "revision"},
-                        "save": {"id", "revision", "title", "body", "message"}}}
 TITLE = "近期游玩清单"
 TASK = (f"请根据我的 Steam 示例游戏库，新建一篇标题为「{TITLE}」的私人笔记，不要发布。"
         "正文只列近期游玩分钟数已知的游戏，按近期分钟数从高到低排列，"
@@ -137,45 +135,46 @@ def invoke(client, call):
     require(call["type"] == "function" and isinstance(call["id"], str) and call["id"])
     function = call["function"]
     name, args = function["name"], json.loads(function["arguments"])
-    action = args["action"]
-    require(name in ALLOWED and action in ALLOWED[name])
-    require(args.keys() - {"action"} <= ALLOWED[name][action])
-    print(f"  MCP {name}.{action}", flush=True)
-    data = client.rpc("tools/call", name=name, arguments=args)["structuredContent"]
-    if action == "library":
-        lib = data["library"]
-        require(lib["demo"] is True and lib["total"] == len(lib["games"]))
-        data = {"games": [{k: g[k] for k in ("name", "recent_minutes")} for g in lib["games"]]}
-    elif action == "list":
-        data = {"notes": [{k: n[k] for k in ("id", "title", "revision")} for n in data["notes"]]}
+    require(name == "repo_exec" and isinstance(args, dict) and args.keys() <= {"command"})
+    if not args:
+        data = client.grants()
     else:
-        fields = ("id", "revision", "title", "body") if action == "read" else ("id", "revision")
-        data = {k: data[k] for k in fields}
-    return action, {"role": "tool", "tool_call_id": call["id"], "content": json.dumps(data, ensure_ascii=False)}
+        require(isinstance(args["command"], str) and args["command"].strip())
+        result = client.rpc("tools/call", name=name, arguments=args)["structuredContent"]
+        data = {k: result[k] for k in ("state", "exit_code", "stdout", "stderr", "truncated")}
+        if "saved" in result:
+            saved = result["saved"]
+            require(isinstance(saved, list))
+            if saved:
+                require(len(saved) == 1 and data["state"] == "succeeded" and data["exit_code"] == 0
+                        and data["truncated"] is False)
+                data["saved"] = [{k: saved[0][k] for k in ("id", "revision")}]
+    print("  MCP repo_exec" + (" (saved)" if "saved" in data else ""), flush=True)
+    return data.get("saved"), {"role": "tool", "tool_call_id": call["id"], "content": json.dumps(data, ensure_ascii=False)}
 
 
 def evaluate(client, model):
     tools = client.tools()
-    require({t["function"]["name"] for t in tools} == ALLOWED.keys())
     messages = [{"role": "user", "content": TASK}]
-    actions = set()
+    receipt = None
     turn = 0
     while True:
         reply = model(messages, tools)
         turn += 1
         if not (calls := reply.get("tool_calls")):
             print(f"Agent finished after {turn} responses. Checking saved work.", flush=True)
-            require({"library", "save"} <= actions)
-            verify(client, reply["content"])
+            require(receipt)
+            verify(client, reply["content"], receipt)
             return
         messages.append({"role": "assistant", "content": reply.get("content") or "", "tool_calls": calls})
         for call in calls:
-            action, result = invoke(client, call)
-            actions.add(action)
+            saved, result = invoke(client, call)
+            if saved:
+                receipt, = saved
             messages.append(result)
 
 
-def verify(client, answer):
+def verify(client, answer, receipt):
     # Recompute the ranking and locate the save through the owner's API, independently of MCP.
     library = json.loads(client.request("/api/steam"))["connection"]
     require(library["demo"] is True and library["recent"] == "available")
@@ -187,6 +186,8 @@ def verify(client, answer):
     require(re.fullmatch("[a-f0-9]{32}", item["id"]))
     path = "/notes/" + item["id"]
     note = json.loads(client.request("/api" + path))
+    require(receipt == {"id": item["id"], "revision": note["revision"]})
+    require(note["attachments"] == [])
     require(note["title"] == TITLE and note["body"].splitlines() == expected)
     require(note["publication"]["version"] == 0 and note["publication"]["active"] is False)
     verify_guest(Local(client.port), path, *(g["name"] for g in games))
@@ -202,18 +203,24 @@ def verify_guest(guest, note, *names):
 
 
 def scripted(messages, tools):
-    def call(name, action, **fields):
-        args = json.dumps(dict(action=action, **fields))
-        return {"id": action, "type": "function", "function": {"name": name, "arguments": args}}
+    def command(label, script):
+        function = {"name": "repo_exec", "arguments": json.dumps({"command": script})}
+        return {"tool_calls": [{"id": label, "type": "function", "function": function}]}
 
     if len(messages) == 1:
-        return {"tool_calls": [call("notebook", "list"), call("showcase", "library")]}
-    if messages[-1]["tool_call_id"] == "library":
-        body = "日落铁路｜140分钟\n窗边四季｜90分钟\n微型博物馆｜35分钟"
-        return {"tool_calls": [call("notebook", "save", title=TITLE, body=body)]}
-    if messages[-1]["tool_call_id"] == "save":
-        return {"tool_calls": [call("notebook", "read", id=json.loads(messages[-1]["content"])["id"])]}
-    return {"content": "日落铁路"}
+        return command("rank", """python3 - <<'PY'
+import json
+from pathlib import Path
+lib = json.loads(Path("connections/steam/library.json").read_text())
+assert lib["demo"] and lib["total"] == len(lib["games"])
+rows = [g for g in lib["games"] if g.get("recent_minutes") is not None]
+rows.sort(key=lambda g: g["recent_minutes"], reverse=True)
+Path("report.md").write_text("".join(f"{g['name']}｜{g['recent_minutes']}分钟\\n" for g in rows))
+print(rows[0]["name"])
+PY""")
+    if messages[-1]["tool_call_id"] == "rank":
+        return command("save", f"sb save report.md --title '{TITLE}'")
+    return {"content": json.loads(messages[2]["content"])["stdout"].strip()}
 
 
 def run(model):

@@ -59,13 +59,38 @@ class QualityChecks(unittest.TestCase):
         for job in (jobs["check"], native["jobs"]["native-release"]):
             self.assertTrue(job["env"]["POKETTO_TEST_DATABASE_URL"])
         commands = "\n".join(step.get("run", "") for step in jobs["check"]["steps"])
-        for command in ("go run ./cmd/repocheck", "go vet ./...", "scripts/test_ci.py", "scripts/test_web_ci.py", "scripts/deepseek_eval.py",
+        for command in ("go run ./cmd/repocheck", "go vet ./...", "scripts/test_ci.py", "scripts/test_web_ci.py", "test_deepseek*.py",
                         "go test -race", "python3 scripts/check_go_tests.py"):
             self.assertIn(command, commands)
 
         release = native["jobs"]["native-release"]["steps"][-1]["run"]
         self.assertIn("POKETTO_TEST_DATABASE_URL:?", release)
-        self.assertIn("bash scripts/test-sandcrab-release.sh", release)
+        self.assertIn('bash scripts/test-sandcrab-release.sh "$archive" "$SHA256"', release)
+        script = (WORKFLOWS.parents[1] / "scripts/test-sandcrab-release.sh").read_text(encoding="utf-8")
+        self.assertIn("POKETTO_TEST_SANDCRAB_PROFILE=pokettocalls", script)
+        self.assertIn("TestNativeAgentExecution/native_selective_saves", script)
+        self.assertIn("  python3 scripts/deepseek_eval.py", script.splitlines())
+        self.assertNotIn("--paid", script)
+        self.assertNotIn("DEEPSEEK_API_KEY", str(native) + str(ci))
+
+    def test_paid_evaluation_uses_only_trusted_main_and_the_pinned_native_release(self):
+        evaluation = workflow("deepseek-evaluation.yml")
+        self.assertEqual(set(evaluation["on"]), {"workflow_dispatch", "schedule"})
+        job = evaluation["jobs"]["evaluate"]
+        self.assertEqual(job["environment"], "deepseek")
+        for guard in ("github.repository == 'core607/poketto-go'", "github.ref == 'refs/heads/main'",
+                      "github.run_attempt == 1", "github.event_name == 'workflow_dispatch' && inputs.confirm_paid",
+                      "github.event_name == 'schedule' && vars.DEEPSEEK_NIGHTLY_EVAL == 'true'"):
+            self.assertIn(guard, job["if"])
+        *setup, download, paid = job["steps"]
+        self.assertNotIn("DEEPSEEK_API_KEY", str(setup) + str(download))
+        self.assertEqual(setup[0]["with"]["ref"], "${{ github.sha }}")
+        native = workflow("sandcrab.yml")["jobs"]["native-release"]["steps"][-1]
+        self.assertEqual(paid["env"]["SHA256"], native["env"]["SHA256"])
+        self.assertIn(download["run"].split()[-1], native["run"])
+        command = paid["run"]
+        self.assertLess(command.index("export -n DEEPSEEK_API_KEY"), command.index("source scripts/test-sandcrab-release.sh"))
+        self.assertIn('DEEPSEEK_API_KEY="$DEEPSEEK_API_KEY" python3 scripts/deepseek_eval.py --paid', command)
 
     def test_independent_recovery_drill(self):
         drill = workflow("recovery.yml")

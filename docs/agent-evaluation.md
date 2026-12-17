@@ -15,16 +15,22 @@ Each [request](../scripts/deepseek.py) uses [DeepSeek Flash](https://api-docs.de
 
 For manual review, enter the number of an open same-repository PR targeting `main`. The [reviewer](../scripts/deepseek_review.py) checks both revisions before and after review. Only trusted code from `main` runs. The agent reads public patches and permitted source files at the pinned head through GitHub’s API. One read returns at most 200 lines and 24,000 bytes. Never include secrets in source. Check the Actions summary for the head SHA, actual reads, omitted patches and unread lines. Verify suggestions against the code. The job cannot execute changes, comment or approve.
 
-The [evaluation](../scripts/deepseek_eval.py) starts a loopback server with a fresh database and data directory. It checks the temporary MCP grants and gives the agent the demo library and private notebook tools. The agent chooses when to query, write, verify and finish. The owner API independently checks the reported top game and one never-published note listing known recent minutes in descending order. A guest must be denied both the page and the API. Discovery and the public feed must reveal no private content. The log records tool actions. A pass covers this task only.
+The [evaluation](../scripts/deepseek_eval.py) starts a loopback server with a fresh database and data directory. It checks the temporary key’s grants and gives the agent only `repo_exec` with `{}` or a command. Commands share one offline Sandcrab workspace containing a demo Steam library. The agent can inspect the files, write a report, save it privately with `sb save` and verify its work. The provider receives command output, exit status and save receipts. The server and sandbox receive no provider key.
+
+The owner API independently checks the reported top game and the saved revision of one never-published note listing known recent minutes in descending order. A guest must be denied both the page and the API. Discovery and the public feed must reveal no private content. Logs record calls and saves without command text or output. A pass covers this task only.
 
 ## Rehearse without a key
 
-Use Python 3.10+, the [Go development tools](../README.md) and PostgreSQL clients. Set `PGPORT` and `PGUSER` for a disposable loopback cluster with database creation rights. Use local authentication or a temporary password through `PGPASSWORD`. On Windows append `.exe` to the build output and use `python`.
+Run the mocked tests with Python 3.10+ on any development machine.
 
 ```sh
 python3 -m unittest discover -s scripts -p 'test_deepseek*.py' -v
-go build -trimpath -o bin/poketto-eval ./cmd/poketto
-python3 scripts/deepseek_eval.py
 ```
 
-Quality checks run the mocked tests with no provider access. The default rehearsal command uses a scripted client against real MCP and removes its temporary database on exit. It cannot verify model behavior.
+The required [native job](../.github/workflows/sandcrab.yml) runs a scripted client against real MCP. To repeat it, use a disposable x86-64 Linux host with systemd, cgroup v2, sudo, the [Go development tools](../README.md) and PostgreSQL clients. Set `POKETTO_TEST_DATABASE_URL` for the disposable test database. Set `PGPORT` and `PGUSER` for a disposable loopback cluster with database creation rights. Use local authentication or a temporary password through `PGPASSWORD`. Pass the archive and SHA-256 pinned in the native job.
+
+```sh
+bash scripts/test-sandcrab-release.sh "$archive" "$SHA256"
+```
+
+The client ranks games from the mounted snapshot and saves the report in a second command. The rehearsal removes its temporary database on exit. It makes no provider requests and cannot verify model behavior.

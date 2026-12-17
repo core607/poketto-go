@@ -5,6 +5,7 @@ set -euo pipefail
 # official x86_64 archive and its verified release checksum.
 archive=${1:?Usage: test-sandcrab-release.sh ARCHIVE SHA256}
 digest=${2:?Pass the verified release SHA-256}
+mode=${3:-}
 [[ $(uname -m) == x86_64 && $(stat -fc %T /sys/fs/cgroup) == cgroup2fs ]]
 [[ $digest =~ ^[0-9a-f]{64}$ ]]
 test -x /usr/bin/python3
@@ -24,7 +25,7 @@ started=false
 cleanup() {
   status=$?
   trap - EXIT
-  if (( status != 0 )) && $started; then
+  if (( status != 0 )) && $started && [[ $mode != --serve ]]; then
     sudo journalctl -u "$unit" --no-pager -n 150 >&2 || true
   fi
   if $started && [[ $(systemctl show "$unit" --property LoadState --value) != not-found ]] && ! sudo systemctl stop "$unit" && [[ $(systemctl show "$unit" --property LoadState --value) != not-found ]]; then
@@ -149,6 +150,9 @@ test "$(systemctl show "$unit" --property ControlGroup --value)" = "/system.slic
 for controller in cpu memory pids; do grep -qw "$controller" "$cgroup/cgroup.controllers"; done
 
 export POKETTO_TEST_SANDCRAB_SOCKET=$socket
+# A sourcing caller owns the EXIT trap and runs its own client against this socket.
+if [[ $mode == --serve ]]; then return 0; fi
+
 export POKETTO_TEST_SANDCRAB_PROFILE=poketto
 export POKETTO_TEST_SANDCRAB_SENTINEL=$fixture/host-sentinel
 go test -count=1 -run '^TestNativeRelease$' -v ./internal/sandbox | tee "$staging/native.log"
@@ -160,4 +164,7 @@ if [[ -n ${POKETTO_TEST_DATABASE_URL:-} ]]; then
   export POKETTO_TEST_SANDCRAB_PROFILE=pokettocalls POKETTO_TEST_HOST_CALLS=on
   go test -count=1 -run '^TestNativeAgentExecution$' -v ./internal/site | tee "$staging/site.log"
   grep -q -- '--- PASS: TestNativeAgentExecution/native_selective_saves ' "$staging/site.log"
+  go build -trimpath -o bin/poketto-eval ./cmd/poketto
+  if [[ ${GITHUB_ACTIONS:-} == true ]]; then export PGPORT=55467 PGUSER=postgres; fi
+  python3 scripts/deepseek_eval.py
 fi

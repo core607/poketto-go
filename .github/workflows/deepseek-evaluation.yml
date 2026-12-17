@@ -44,10 +44,22 @@ jobs:
           cache: false
       - run: go build -trimpath -o bin/poketto-eval ./cmd/poketto
       - run: python3 -m unittest discover -s scripts -p 'test_deepseek*.py' -v
+      - name: Download Sandcrab for the offline workspace
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/sandcrab-linux-x86_64.zip"
+          curl --fail --silent --show-error --location --retry 3 --proto '=https' --proto-redir '=https' \
+            --output "$archive" https://github.com/core607/sandcrab/releases/download/v0.5.0/sandcrab-linux-x86_64.zip
       - name: Check a real MCP save in a disposable notebook
         env:
+          SHA256: 53fd7767fa0581c29e9fe05c5d57d3f290417abcef94578545c22c2cfba7a6dc
           PGPORT: '55467'
           PGUSER: postgres
-          PAID_OPT_IN: ${{ inputs.confirm_paid || vars.DEEPSEEK_NIGHTLY_EVAL == 'true' }}
+          PAID_OPT_IN: ${{ inputs.confirm_paid || (github.event_name == 'schedule' && vars.DEEPSEEK_NIGHTLY_EVAL == 'true') }}
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-        run: python3 scripts/deepseek_eval.py --paid
+        shell: bash
+        run: |
+          # Keep the key out of fixture setup, its subprocesses and teardown.
+          export -n DEEPSEEK_API_KEY
+          source scripts/test-sandcrab-release.sh "$RUNNER_TEMP/sandcrab-linux-x86_64.zip" "$SHA256" --serve
+          DEEPSEEK_API_KEY="$DEEPSEEK_API_KEY" python3 scripts/deepseek_eval.py --paid
