@@ -19,15 +19,17 @@ const saveGuide = `Use sb save --help for a private batch of Markdown files. Eac
 For loaded or previously saved paths use the original path to edit the same note.
 Select exactly one batch per command. Use either sb save or repo_exec save, never both.
 A staged reply only confirms file selection. Check the final MCP saved receipt for commit IDs.
-On conflict send only the copy ID to repo_exec. Read the latest note with note_ids and no copy.
-Merge it into your draft, then use repo_exec save with file, title, id and that latest revision on this copy.
+On conflict run sb inspect, then sb read ID for the latest text and revision. Merge input/note.md into
+your draft and use sb save FILE --id ID --revision LATEST. Never overwrite an unseen edit.
 `
 
 type saveSelection struct {
-	Files   []sb.File `json:"files"`
-	Title   string    `json:"title"`
-	Message string    `json:"message"`
-	Image   sb.File   `json:"image"`
+	ID       string    `json:"id"`
+	Revision string    `json:"revision"`
+	Files    []sb.File `json:"files"`
+	Title    string    `json:"title"`
+	Message  string    `json:"message"`
+	Image    sb.File   `json:"image"`
 }
 
 type stagedCommand struct {
@@ -42,6 +44,8 @@ const stagedReply = "{\"staged\":true,\"committed\":false}\n"
 func (p *stagedCommand) saveTool() sb.Tool {
 	return sb.Host(sb.Command{Name: "save", Description: "Stage Markdown for a single private commit after a successful command", Args: []sb.Arg{
 		{Name: "files", Kind: "file", Positional: true, Required: true, Multiple: true, Description: "One to sixteen Markdown files, 1 MiB each and 4 MiB total"},
+		{Name: "id", Kind: "str", Description: "With --revision, edit an existing note by ID after merging"},
+		{Name: "revision", Kind: "str", Description: "Latest revision read for --id"},
 		{Name: "title", Kind: "str", Description: "Title for a single note. Defaults to existing title or filename"},
 		{Name: "message", Kind: "str", Description: "One-line reason for the commit"},
 		{Name: "image", Kind: "file", Description: "Optional PNG, JPEG or GIF attachment for a single note"},
@@ -54,8 +58,12 @@ func (p *stagedCommand) saveTool() sb.Tool {
 	})
 }
 
-func (p *stagedCommand) bind(req *sandbox.Request, k agents.Key, current func(context.Context) bool) error {
-	var tools []sb.Tool
+func (p *stagedCommand) bind(req *sandbox.Request, src *sourceTools, current func(context.Context) bool) error {
+	k := src.k
+	tools := src.tools()
+	if k.Draft && src.c.SteamID == "" {
+		k.Draft = false
+	}
 	var guide string
 	if k.Read && k.Write {
 		tools = append(tools, p.saveTool())
@@ -81,12 +89,21 @@ func (p *stagedCommand) bind(req *sandbox.Request, k agents.Key, current func(co
 	}
 	// The dispatcher delivers calls in sequence. Any rejection invalidates
 	// the whole command, even if the guest ignores a failed call.
-	req.OnCall = func(ctx context.Context, body []byte, read sb.ReadFile) ([]byte, error) {
+	req.OnCall = func(ctx context.Context, body []byte, read sb.ReadFile, deliver sandbox.DeliverFile) ([]byte, error) {
 		if p.rejected || p.draft.Kind != "" || len(p.save.Files) != 0 || !current(ctx) {
 			p.rejected = true
 			return nil, agents.ErrDenied
 		}
+		src.deliver = func(ctx context.Context, name string, b []byte) error {
+			if !current(ctx) {
+				return agents.ErrDenied
+			}
+			return deliver(ctx, name, b)
+		}
 		reply, err := r.Dispatch(ctx, body, read)
+		if !current(ctx) {
+			err = agents.ErrDenied
+		}
 		p.rejected = err != nil
 		return reply, err
 	}
@@ -113,13 +130,16 @@ func (s *site) finishStaged(ctx context.Context, k agents.Key, c *agents.Copy, p
 }
 
 func (p saveSelection) validate() error {
+	if (p.ID == "") != (p.Revision == "") || p.ID != "" && len(p.Files) != 1 {
+		return errors.New("use --id and --revision together for a single file")
+	}
 	if len(p.Files) == 0 || len(p.Files) > 16 || len(p.Files) > 1 && (p.Title != "" || p.Image.Path != "") {
 		return errors.New("title and image apply only to a single file")
 	}
 	names := map[string]bool{}
 	total := len(p.Image.Bytes)
 	for _, f := range p.Files {
-		if names[f.Path] || !strings.EqualFold(path.Ext(f.Path), ".md") || strings.EqualFold(path.Base(f.Path), "AGENTS.md") || strings.HasPrefix(f.Path, "connections/") || len(f.Bytes) > maxTransfer {
+		if f.Path == "README.md" || strings.HasPrefix(f.Path, "input/") || strings.HasPrefix(f.Path, ".sb/") || names[f.Path] || !strings.EqualFold(path.Ext(f.Path), ".md") || strings.EqualFold(path.Base(f.Path), "AGENTS.md") || strings.HasPrefix(f.Path, "connections/") || len(f.Bytes) > maxTransfer {
 			return errors.New("select distinct Markdown drafts up to 1 MiB")
 		}
 		names[f.Path] = true
@@ -149,17 +169,28 @@ func (s *site) commitSelection(ctx context.Context, k agents.Key, c *agents.Copy
 	for i, f := range p.Files {
 		var n notes.Note
 		base, exists := c.Baseline[f.Path]
-		if exists {
+		if !exists {
+			count++
+			if count > 256 {
+				return nil, errors.New("workspace path limit reached")
+			}
+		}
+		if p.ID != "" {
+			if exists && base.ID != p.ID {
+				return nil, errors.New("tracked path belongs to another note")
+			}
+			base.ID, base.Revision = p.ID, p.Revision
+		}
+		if strings.HasPrefix(f.Path, "notes/") && f.Path != "notes/"+base.ID+".md" {
+			return nil, errors.New("use a new path outside notes/ or provide the matching --id and --revision")
+		}
+		if base.ID != "" {
 			current, err := s.notes.Get(ctx, k.Owner, base.ID, "")
 			if err != nil || current.Revision != base.Revision {
-				return nil, errors.New("private note changed; send only the copy ID for conflicts, then read the latest note with note_ids and no copy")
+				return nil, errors.New("private note changed; run sb inspect and sb read ID before merging")
 			}
 			n = current
 		} else {
-			count++
-			if count > 256 {
-				return nil, errors.New("working copy path limit reached")
-			}
 			n.Title = strings.TrimSuffix(path.Base(f.Path), path.Ext(f.Path))
 		}
 		if p.Title != "" {
@@ -194,7 +225,7 @@ func (s *site) commitSelection(ctx context.Context, k agents.Key, c *agents.Copy
 		return nil, err
 	}
 	if errors.Is(err, notes.ErrConflict) {
-		return nil, errors.New("private note changed; no drafts saved. Send only the copy ID for conflicts")
+		return nil, errors.New("private note changed; no drafts saved. Run sb inspect")
 	}
 	if err != nil {
 		return nil, errSaveUnconfirmed

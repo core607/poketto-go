@@ -143,11 +143,7 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 		current := func(ctx context.Context) bool {
 			return in.Save == nil && in.Draft == nil && s.executionCurrent(ctx, k, usesSteam)
 		}
-		allowed := k
-		if !usesSteam && k.Draft && !s.executionCurrent(ctx, k, true) {
-			allowed.Draft = false
-		}
-		if err := staged.bind(&req, allowed, current); err != nil {
+		if err := staged.bind(&req, &sourceTools{site: s, k: k, c: &c}, current); err != nil {
 			return nil, nil, err
 		}
 	}

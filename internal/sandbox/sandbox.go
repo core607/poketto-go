@@ -40,9 +40,12 @@ var (
 	segmentRE = regexp.MustCompile(`^[\pL\pN_][\pL\pN\pM_ .-]{0,119}$`)
 )
 
-// CallHandler receives an untrusted message and a file reader scoped to
+// DeliverFile refreshes an application-selected input in the active session.
+type DeliverFile func(context.Context, string, []byte) error
+
+// CallHandler receives an untrusted message and file transfers scoped to
 // this run. Effects may only be staged until Run has confirmed cleanup.
-type CallHandler func(context.Context, []byte, sb.ReadFile) ([]byte, error)
+type CallHandler func(context.Context, []byte, sb.ReadFile, DeliverFile) ([]byte, error)
 
 type Request struct {
 	OnCall CallHandler
@@ -156,7 +159,7 @@ func (c *Client) Run(ctx context.Context, request Request) (result Result, err e
 		return Result{}, err
 	}
 	for _, name := range paths {
-		if err = work.preload(ctx, name, request.Files[name]); err != nil {
+		if err = work.transfer(ctx, name, request.Files[name], false); err != nil {
 			return Result{}, fmt.Errorf("prepare sandbox file %q: %w", name, err)
 		}
 	}

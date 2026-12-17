@@ -10,7 +10,7 @@ import (
 
 func testNativeSave(t *testing.T, owner *browser, reader *mcp.ClientSession) {
 	t.Run("private presentation drafts", testNativeDrafts)
-	_, client := grantAgent(t, owner, "read", "write", "execute", "retain")
+	_, client := grantAgent(t, owner, "read", "write", "media", "execute", "retain")
 	run := func(copy, cmd string, fail bool) string {
 		t.Helper()
 		return invoke(t, client, "repo_exec", args{"copy": copy, "command": cmd}, fail)
@@ -58,8 +58,14 @@ func testNativeSave(t *testing.T, owner *browser, reader *mcp.ClientSession) {
 	}
 	includes(t, status, latest.Revision)
 	invoke(t, client, "repo_exec", args{"copy": first.Copy, "command": "true", "save": args{"file": "apple.md", "title": "accidental duplicate"}}, true)
-	merge := args{"file": "apple.md", "id": id, "title": "merged", "revision": latest.Revision}
-	out := invoke(t, client, "repo_exec", args{"copy": first.Copy, "command": "grep stale apple.md && echo newer >>apple.md", "save": merge}, false)
+	includes(t, run(first.Copy, "set -e; sb inspect; cat input/status.json; sb index --query changed; cat index.json; sb read "+id+"; cat input/note.md", false), "newer", latest.Revision, "changed", "apple.md")
+	includes(t, run(first.Copy, "sb read "+id+" --revision "+edit.Revision+" && cat input/note.md", false), "orange")
+	includes(t, run(first.Copy, "sb image "+id+" --index 0 --revision "+latest.Revision+" && wc -c input/image", false), "image/png")
+	run(first.Copy, "sb save apple.md --id "+first.Saved[1].ID+" --revision "+first.Saved[1].Revision, true)
+	run(first.Copy, "sb save apple.md --id "+id, true)
+	run(first.Copy, "sb save apple.md --id "+id+" --revision "+edit.Revision, true)
+	merge := "sb save apple.md --title merged --id " + id + " --revision " + latest.Revision
+	out := invoke(t, client, "repo_exec", args{"copy": first.Copy, "command": "grep stale apple.md && echo newer >>apple.md && " + merge}, false)
 	includes(t, out, id, "saved")
 	includes(t, read(id), "newer", "stale", "merged")
 	excludes(t, invoke(t, client, "repo_exec", args{"copy": first.Copy}, false), `"conflict":true`)
@@ -88,6 +94,7 @@ func testNativeDrafts(t *testing.T) {
 		return invoke(t, client, "repo_exec", args{"copy": copy.Copy, "command": cmd}, fail)
 	}
 	const showcase = `echo '{"title":"Private shelf","app_ids":[4000000001]}' > s.json; sb draft showcase s.json`
+	includes(t, run("set -e; sb library; sb achievements 4000000001; cat connections/steam/*.json", false), "4000000001", "items")
 	run(showcase+"; exit 1", true)
 	run(showcase+"; sb draft showcase s.json || true", true)
 	excludes(t, owner.get(t, "/api/steam", 200).body, "Private shelf")
