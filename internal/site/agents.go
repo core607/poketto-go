@@ -19,7 +19,7 @@ const agentConflict = "这把钥匙的权限已更改。请重新查看权限后
 type agentPage struct {
 	Keys                    []agents.Key
 	Origin, Secret, Link    string
-	Demo, Execution, Copies bool
+	Demo, Workspace, SBSave bool
 }
 
 type agentContext struct{}
@@ -30,7 +30,7 @@ func (s *site) registerAgents(mux *http.ServeMux) {
 	basic, full := s.agentServer(false), s.agentServer(true)
 	h := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
 		k, _ := r.Context().Value(agentContext{}).(agents.Key)
-		if s.copies && k.Execute && k.Retain {
+		if s.copies && k.Workspace {
 			return full
 		}
 		return basic
@@ -75,7 +75,7 @@ func unauthorized(w http.ResponseWriter) {
 
 func (s *site) agentPage(w http.ResponseWriter, r *http.Request, u account.User, p page) {
 	ctx := r.Context()
-	v := agentPage{Origin: s.origin(r), Execution: s.runner != nil, Copies: s.copies}
+	v := agentPage{Origin: s.origin(r), Workspace: s.copies, SBSave: s.stageSaves}
 	link, err := s.steam.Connection(ctx, u.ID)
 	if err == nil {
 		v.Link = link.ID
@@ -88,22 +88,16 @@ func (s *site) agentPage(w http.ResponseWriter, r *http.Request, u account.User,
 	if r.Method == http.MethodPost {
 		form := r.PostForm
 		active := func(name string) bool { return form.Get(name) == "on" }
-		grant := agents.Permissions{Read: active("read"), Media: active("media"), Write: active("write"), Execute: active("execute"), Retain: active("retain"), Profile: active("profile")}
+		grant := agents.Permissions{
+			Read: active("read"), Media: active("media"), Write: active("write"),
+			Profile: active("profile"), Draft: active("draft"), Workspace: s.copies,
+		}
 		if r.PathValue("action") != "revoke" && active("steam") {
 			if v.Link == "" || form.Get("link") != v.Link {
 				http.Error(w, "连接已改变，请刷新页面后重新选择。", http.StatusConflict)
 				return
 			}
 			grant.SteamID = v.Link
-		}
-		grant.Draft = active("draft")
-		if r.PathValue("action") != "revoke" && grant.Retain && (!s.copies || !grant.Execute) {
-			http.Error(w, "请先启用隔离执行和临时文件留存。", http.StatusBadRequest)
-			return
-		}
-		if r.PathValue("action") != "revoke" && grant.Execute && s.runner == nil {
-			http.Error(w, "当前未启用隔离执行。", http.StatusBadRequest)
-			return
 		}
 		switch r.PathValue("action") {
 		case "issue":

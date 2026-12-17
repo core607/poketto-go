@@ -41,80 +41,21 @@ type Copy struct {
 	ticket              string
 }
 
-// BeginCopy journals a new volume before creation or exclusively claims an
-// existing copy. The busy deadline outlasts the bounded command and cleanup.
-func (s *Store) BeginCopy(ctx context.Context, k Key, id string, steam bool) (Copy, error) {
-	if !k.Execute || !k.Retain || k.ID == "" || (steam && k.SteamID == "") {
-		return Copy{}, ErrDenied
-	}
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return Copy{}, err
-	}
-	defer tx.Rollback(ctx)
-	if id == "new" {
-		// All keys of one account share the same storage budget.
-		if _, err = tx.Exec(ctx, "SELECT id FROM poketto_users WHERE id=$1 FOR UPDATE", k.Owner); err != nil {
-			return Copy{}, err
-		}
-	}
-	current, err := scan(tx.QueryRow(ctx, projection+"owner=$1 AND id=$2 FOR SHARE", k.Owner, k.ID))
-	if err != nil || current.Revision != k.Revision || current.Permissions != k.Permissions {
-		return Copy{}, ErrDenied
-	}
-	c := Copy{ID: id, ticket: randomID(16), Baseline: map[string]Baseline{}}
-	if id == "new" {
-		var count int
-		if err = tx.QueryRow(ctx, "SELECT count(*) FROM poketto_agent_copies WHERE owner=$1", k.Owner).Scan(&count); err != nil {
-			return Copy{}, err
-		}
-		if count >= 4 {
-			return Copy{}, ErrCopyLimit
-		}
-		if steam {
-			var linked bool
-			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM poketto_steam_links WHERE owner_id=$1 AND link_id=$2)", k.Owner, k.SteamID).Scan(&linked); err != nil || !linked {
-				return Copy{}, ErrDenied
-			}
-			c.SteamID = k.SteamID
-		}
-		err = createCopy(ctx, tx, k, &c, false)
-	} else {
-		err = tx.QueryRow(ctx, `UPDATE poketto_agent_copies
-          SET ticket=$1,busy_until=now()+interval '3 minutes'
-          WHERE id=$2 AND owner=$3 AND agent=$4 AND revision=$5 AND phase='ready' AND NOT workspace
-           AND expires>now() AND ticket='' AND busy_until<=now() AND (steam_link='' OR (steam_link=$6 AND EXISTS (
-             SELECT 1 FROM poketto_steam_links WHERE owner_id=$3 AND link_id=$6)))
-          RETURNING volume,steam_link,baseline,expires`, c.ticket, id, k.Owner, k.ID, k.Revision, k.SteamID).
-			Scan(&c.Volume, &c.SteamID, &c.Baseline, &c.Expires)
-	}
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Copy{}, ErrCopy
-	}
-	if err != nil {
-		return Copy{}, err
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return Copy{}, err
-	}
-	return c, nil
-}
-
-func createCopy(ctx context.Context, tx pgx.Tx, k Key, c *Copy, workspace bool) error {
+func createCopy(ctx context.Context, tx pgx.Tx, k Key, c *Copy) error {
 	c.ID = randomID(16)
 	c.Volume = sandbox.NewVolumeID()
 	return tx.QueryRow(ctx, `INSERT INTO poketto_agent_copies
           (id,volume,owner,agent,revision,steam_link,phase,ticket,busy_until,expires,workspace)
           VALUES ($1,$2,$3,$4,$5,$6,'creating',$7,statement_timestamp()+interval '3 minutes',
-                  statement_timestamp()+interval '30 minutes',$8)
-          RETURNING expires`, c.ID, c.Volume, k.Owner, k.ID, k.Revision, c.SteamID, c.ticket, workspace).Scan(&c.Expires)
+                  statement_timestamp()+interval '30 minutes',true)
+          RETURNING expires`, c.ID, c.Volume, k.Owner, k.ID, k.Revision, c.SteamID, c.ticket).Scan(&c.Expires)
 }
 
 // BeginWorkspace waits for the key's previous command without holding a
 // transaction or a pool connection. A fresh volume must be created by the
 // caller, who must discard it via FinishCopy if preparation fails.
 func (s *Store) BeginWorkspace(ctx context.Context, k Key) (Copy, bool, error) {
-	if !k.Execute || !k.Retain || k.ID == "" {
+	if !k.Workspace || k.ID == "" {
 		return Copy{}, false, ErrDenied
 	}
 	for {
@@ -196,7 +137,7 @@ func (s *Store) tryWorkspace(ctx context.Context, k Key) (Copy, bool, error) {
 		if count >= 4 {
 			return Copy{}, false, ErrCopyLimit
 		}
-		err = createCopy(ctx, tx, k, &c, true)
+		err = createCopy(ctx, tx, k, &c)
 	}
 	if err != nil {
 		return Copy{}, false, err

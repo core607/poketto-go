@@ -33,7 +33,7 @@ func TestSourceTools(t *testing.T) {
 	check(err)
 	draft, err := s.steam.SaveDraft(ctx, owner.ID, steam.ShowcaseDraft{ConnectionID: link.ID, AppIDs: []uint32{4000000001}})
 	check(err)
-	token, err := s.keys.Issue(ctx, owner.ID, "sources", agents.Permissions{Execute: true, Retain: true, Read: true, Media: true, SteamID: link.ID, Draft: true})
+	token, err := s.keys.Issue(ctx, owner.ID, "sources", agents.Permissions{Workspace: true, Read: true, Media: true, SteamID: link.ID, Draft: true})
 	check(err)
 	k, err := s.keys.Resolve(ctx, token)
 	check(err)

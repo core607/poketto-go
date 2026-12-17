@@ -45,7 +45,7 @@ func (w *workspaceTest) check(err error) {
 
 func (w *workspaceTest) issue(link string) Key {
 	w.Helper()
-	token, err := w.Issue(w.ctx, w.owner, "workspace", Permissions{Execute: true, Retain: true, Read: true, SteamID: link})
+	token, err := w.Issue(w.ctx, w.owner, "workspace", Permissions{Workspace: true, Read: true, SteamID: link})
 	w.check(err)
 	k, err := w.Resolve(w.ctx, token)
 	w.check(err)
@@ -65,15 +65,10 @@ func (w *workspaceTest) claim(k Key, wantFresh bool) Copy {
 func TestWorkspaceIgnoresExplicitCopies(t *testing.T) {
 	w := workspaceSetup(t)
 	k := w.issue("")
-	var old Copy
-	var err error
-	for range 4 {
-		old, err = w.BeginCopy(w.ctx, k, "new", false)
-		w.check(err)
-		w.check(w.FinishCopy(w.ctx, &old, false))
-	}
+	old := w.claim(k, true)
+	w.check(w.FinishCopy(w.ctx, &old, false))
 	// Simulate the table before automatic workspaces.
-	_, err = w.db.Exec(w.ctx, "ALTER TABLE poketto_agent_copies DROP COLUMN workspace")
+	_, err := w.db.Exec(w.ctx, "ALTER TABLE poketto_agent_copies DROP COLUMN workspace")
 	w.check(err)
 	w.Store, err = New(w.ctx, w.db)
 	w.check(err)
@@ -82,8 +77,23 @@ func TestWorkspaceIgnoresExplicitCopies(t *testing.T) {
 	if c.Volume == old.Volume {
 		t.Fatal("adopted explicit copy")
 	}
-	if _, err := w.BeginCopy(w.ctx, k, c.ID, false); !errors.Is(err, ErrCopy) {
-		t.Fatal("explicit lookup admitted a workspace", err)
+}
+
+func TestLegacyExecutionAloneCannotOpenWorkspace(t *testing.T) {
+	w := workspaceSetup(t)
+	k := w.issue("")
+	_, err := w.db.Exec(w.ctx, "UPDATE poketto_agent_keys SET retain=false WHERE id=$1", k.ID)
+	w.check(err)
+	if _, _, err := w.BeginWorkspace(w.ctx, k); !errors.Is(err, ErrDenied) {
+		t.Fatal("stale grant admitted", err)
+	}
+	keys, err := w.List(w.ctx, k.Owner)
+	w.check(err)
+	if keys[0].Workspace {
+		t.Fatal("old key gained storage")
+	}
+	if _, _, err := w.BeginWorkspace(w.ctx, keys[0]); !errors.Is(err, ErrDenied) {
+		t.Fatal("old key admitted", err)
 	}
 }
 
@@ -128,7 +138,7 @@ func TestWorkspaceBindsGrantAndLiveSteamLink(t *testing.T) {
 		func(f *Key) { f.Owner = "another" },
 		func(f *Key) { f.SteamID = replacement.ID },
 		func(f *Key) { f.Write = true },
-		func(f *Key) { f.Retain = false },
+		func(f *Key) { f.Workspace = false },
 	} {
 		forged := k
 		mutate(&forged)

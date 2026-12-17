@@ -76,7 +76,7 @@ func testNativeGrantChange(t *testing.T, action string) {
 	t.Cleanup(server.Close)
 	owner := newBrowser(t, server.URL)
 	owner.authenticate(t, "/register", "Writer")
-	_, client := grantAgent(t, owner, "read", "write", "execute", "retain")
+	_, client := grantAgent(t, owner, "read", "write")
 	form := formFields(t, owner.get(t, "/agents", 200).body, "csrf", "id", "revision")
 	if allocate {
 		action = "revoke"
@@ -102,9 +102,7 @@ func testNativeGrantChange(t *testing.T, action string) {
 		t.Fatalf("command ended before revocation gate: %v", err)
 	case <-ready:
 	}
-	for _, scope := range []string{"read", "execute", "retain"} {
-		form.Set(scope, "on")
-	}
+	form.Set("read", "on")
 	var volumeID string
 	if err := pool.QueryRow(ctx, "SELECT volume FROM poketto_agent_copies").Scan(&volumeID); err != nil {
 		t.Fatal(err)
@@ -128,7 +126,7 @@ func testNativeGrantChange(t *testing.T, action string) {
 
 	retry := args{"command": "test ! -f work.md && echo isolated"}
 	if action == "update" {
-		includes(t, invoke(t, client, "repo_exec", args{}, false), `"write_notes":false`, `"retain":true`)
+		includes(t, invoke(t, client, "repo_exec", args{}, false), `"write_notes":false`, `"workspace":true`)
 		includes(t, invoke(t, client, "repo_exec", retry, false), "isolated")
 	} else {
 		_, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "repo_exec", Arguments: retry})

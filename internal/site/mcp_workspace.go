@@ -29,7 +29,7 @@ func (s *site) agentExec(ctx context.Context, _ *mcp.CallToolRequest, in execInp
 	if !s.copies {
 		return nil, nil, errors.New("workspace unavailable on this server")
 	}
-	if !k.Execute || !k.Retain {
+	if !k.Workspace {
 		return nil, nil, errors.New("ask the owner to review and save this connection at /agents")
 	}
 	if strings.TrimSpace(in.Command) == "" || len(in.Command) > sandbox.MaxCommandBytes {

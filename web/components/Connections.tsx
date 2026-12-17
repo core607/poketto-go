@@ -22,11 +22,6 @@ const scopes = {
   profile: ["起草个人主页", "提出主页和名片设计，由你审核并保存"],
   steam: ["读取游戏库", "仅限当前连接的游戏、时长和成就"],
   draft: ["起草游戏展柜", "需先允许读取游戏库"],
-  execute: ["隔离执行", "在离线沙箱内运行命令，其他数据权限仍需单独开启"],
-  retain: [
-    "跨步骤保留文件",
-    "让 AI 接着上次的工作继续。闲置 30 分钟后清理未保存的文件",
-  ],
 } as const;
 type Scope = keyof typeof scopes;
 type Grants = Record<Scope, boolean>;
@@ -36,14 +31,15 @@ type Agent = Grants & {
   name: string;
   expires: string;
   stale: boolean;
+  needsReview: boolean;
 };
 type Settings = {
   keys: Agent[];
   origin: string;
   link: string;
   demo: boolean;
-  execution: boolean;
-  copies: boolean;
+  workspace: boolean;
+  sbSave: boolean;
 };
 type Action = { type: "issue" } | { type: "update" | "revoke"; key: Agent };
 const scopeNames = Object.keys(scopes) as Scope[];
@@ -125,22 +121,16 @@ function Permissions({
     write: !!agent?.write,
     media: !!agent?.media,
     profile: !!agent?.profile,
-    execute: !!agent?.execute,
-    retain: settings.copies && !!agent?.retain,
     steam: !!agent?.steam,
     draft: !!agent?.draft,
   }));
   function toggle(scope: Scope) {
     const next = { ...grants, [scope]: !grants[scope] };
     if (!next.read) next.write = next.media = false;
-    if (!next.execute) next.retain = false;
     if (!next.steam) next.draft = false;
     setGrants(next);
   }
-  const valid =
-    !!name.trim() &&
-    Object.values(grants).some(Boolean) &&
-    (!grants.execute || settings.execution);
+  const valid = !!name.trim() && Object.values(grants).some(Boolean);
   function submit(event: FormEvent) {
     event.preventDefault();
     if (valid && !busy) onSave(name.trim(), grants);
@@ -175,14 +165,11 @@ function Permissions({
         </p>
       )}
       {scopeNames.map((scope) => {
-        if (scope === "retain" && (!settings.copies || !grants.execute))
-          return null;
         const [label, hint] = scopes[scope];
         const disabled =
           ((scope === "write" || scope === "media") && !grants.read) ||
           (scope === "draft" && !grants.steam) ||
-          (scope === "steam" && !settings.link) ||
-          (scope === "execute" && !settings.execution && !grants.execute);
+          (scope === "steam" && !settings.link);
         return (
           <button
             type="button"
@@ -204,11 +191,7 @@ function Permissions({
                     : settings.demo
                       ? "当前为示例游戏库"
                       : hint
-                  : scope === "execute" && !settings.execution
-                    ? grants.execute
-                      ? "服务暂未启用，请先关闭此授权再保存"
-                      : "当前服务未启用隔离执行"
-                    : hint}
+                  : hint}
               </small>
             </span>
             <span className="switch" />
@@ -219,6 +202,24 @@ function Permissions({
         <Link className="quiet" href="/steam">
           先连接游戏库 <ChevronRight size={16} />
         </Link>
+      )}
+      {settings.workspace ? (
+        <p>
+          每把钥匙有独立的离线工作区。使用同一把钥匙的 AI
+          会共享文件，重新连接后自动接着上次的工作。闲置 30
+          分钟后，系统会清理临时文件。
+          {settings.sbSave && grants.write && (
+            <>
+              AI 可用 <code>sb save</code>{" "}
+              保存私密笔记。清理工作区不会删除已保存的笔记。
+            </>
+          )}
+          {agent && "保存权限后，AI 将使用新的工作区。请先保存要保留的文件。"}
+        </p>
+      ) : (
+        <p>
+          当前服务未启用离线工作区。服务启用后，请重新保存权限以使用工作区。
+        </p>
       )}
       <p className="fine">
         <LockKeyhole size={16} />
@@ -405,7 +406,7 @@ function AccountConnections() {
             <Sparkles size={25} className="ic" />
             <div>
               <h3>个人助手</h3>
-              <small>每个客户端单独授权，钥匙有效期 90 天</small>
+              <small>每把钥匙单独授权，有效期 90 天</small>
             </div>
             <button
               className="pill accent"
@@ -417,6 +418,7 @@ function AccountConnections() {
               创建钥匙
             </button>
           </div>
+          {!data.workspace && <p>当前服务未启用离线工作区。你仍可管理钥匙。</p>}
           {data.keys.map((key) => (
             <article key={key.id} className="agent-key">
               <div>
@@ -437,6 +439,11 @@ function AccountConnections() {
                 </div>
                 {key.stale && (
                   <small className="agent-warning">原游戏库授权已失效</small>
+                )}
+                {key.needsReview && (
+                  <small className="agent-warning">
+                    请重新保存权限以启用工作区
+                  </small>
                 )}
               </div>
               <div className="row">

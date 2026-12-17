@@ -5,6 +5,12 @@
    <div><h1>连接我的 AI</h1><p class="subheading">把复杂的事交给你常用的 AI。公开内容前，由你亲自确认。</p></div>
  </header>
  {{template "alerts" .}}
+ {{if $a.Workspace}}
+ <p>每把钥匙有独立的离线工作区。使用同一把钥匙的 AI 会共享文件，重新连接后自动接着上次的工作。闲置 30 分钟后，系统会清理临时文件。</p>
+ {{if $a.SBSave}}<p>有编辑权限的 AI 可用 <code>sb save</code> 把成果保存为私密笔记。清理工作区不会删除已保存的笔记，也不会公开它们。</p>{{end}}
+ {{else}}
+ <p>当前服务未启用离线工作区。你仍可管理钥匙。服务启用后，请重新保存权限以使用工作区。</p>
+ {{end}}
  {{if $a.Secret}}
  <section class="ai-secret paper" role="status">
    <h2>保存这把钥匙</h2>
@@ -32,8 +38,6 @@
     {{else}}
     <a href="/steam">先连接 Steam，再授权它布置展柜 →</a>
     {{end}}
-    {{if $a.Execution}}<label><input type="checkbox" name="execute">在隔离环境里运行代码</label>{{end}}
-    {{if $a.Copies}}<label><input type="checkbox" name="retain">允许隔离执行保留临时文件，闲置 30 分钟后清理</label>{{end}}
    </fieldset>
    <small>所选数据会交给你配置的 AI 服务。钥匙有效期 90 天，可随时调整或撤销。</small>
    <button type="submit" class="button button-primary">创建钥匙</button>
@@ -60,7 +64,7 @@
   <h2>我的钥匙 <span>{{len $a.Keys}}</span></h2>
   {{range $a.Keys}}
    <details class="paper">
-    <summary>{{.Name}} <small>{{date .Expires}} 到期</small></summary>
+    <summary>{{.Name}} <small>{{date .Expires}} 到期{{if and $a.Workspace (not .Workspace)}} · 请重新保存权限以启用工作区{{end}}</small></summary>
     <form method="post" action="/agents/update">
      <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
      <input type="hidden" name="revision" value="{{.Revision}}">
@@ -74,9 +78,8 @@
       <label><input type="checkbox" name="steam" {{if eq .SteamID $a.Link}}checked{{end}}>读取 Steam 游戏库、时长与成就{{if $a.Demo}}（示例）{{end}}</label>
       <label><input type="checkbox" name="draft" {{if and .Draft (eq .SteamID $a.Link)}}checked{{end}}>帮我布置游戏展柜</label>
       {{else}}<a href="/steam">连接 Steam</a>{{end}}
-      {{if $a.Execution}}<label><input type="checkbox" name="execute" {{if .Execute}}checked{{end}}>在隔离环境里运行代码</label>{{end}}
-      {{if $a.Copies}}<label><input type="checkbox" name="retain" {{if .Retain}}checked{{end}}>允许隔离执行保留临时文件，闲置 30 分钟后清理</label>{{end}}
      </fieldset>
+     {{if $a.Workspace}}<small>保存权限后，AI 将使用新的工作区。请先保存要保留的文件。</small>{{end}}
      <button type="submit" class="button button-secondary">保存权限</button>
      <button type="submit" class="ai-revoke" formaction="/agents/revoke">撤销这把钥匙</button>
     </form>
