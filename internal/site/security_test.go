@@ -97,7 +97,7 @@ func TestRevokedWhileReadingRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body := &revokingReader{Reader: bytes.NewReader([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"access","arguments":{}}}`)), before: func() {
+	body := &revokingReader{Reader: bytes.NewReader([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"repo_exec","arguments":{}}}`)), before: func() {
 		if err := keys.Revoke(ctx, owner.ID, key.ID); err != nil {
 			t.Fatal(err)
 		}

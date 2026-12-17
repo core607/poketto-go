@@ -24,7 +24,7 @@ func (s *site) agentExec(ctx context.Context, _ *mcp.CallToolRequest, in execInp
 		return nil, nil, agents.ErrDenied
 	}
 	if in == (execInput{}) {
-		return s.access(ctx, nil, noArgs{})
+		return nil, s.grants(ctx, k), nil
 	}
 	if !s.copies {
 		return nil, nil, errors.New("workspace unavailable on this server")

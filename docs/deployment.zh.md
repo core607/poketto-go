@@ -35,8 +35,8 @@ tar -xzf poketto-linux-amd64.tar.gz -C release
 | `POKETTO_DATA_DIR` | 私有可写目录的绝对路径，例如 `/var/lib/poketto-go`。 |
 | `DATABASE_URL` | 专用数据库的连接串。通过受保护的环境变量提供凭据。 |
 | `POKETTO_STEAM_API_KEY` | 可选的服务端 Steam 密钥。留空时仍可使用演示，真实 Steam 连接不可用。 |
-| `POKETTO_SB_SAVES` | 设为 `on` 允许已授权的工作副本选择多份私稿。需要工作副本存储、原生工具箱和启用宿主调用的离线配置。 |
-| `POKETTO_COPY_STORAGE` | 仅在独立的 Sandcrab 实例启用原生存储后设为 `on`。每卷允许 64 MiB 和 4096 个文件系统节点。恢复备份时使用独立的空临时存储。清理程序在启动时及之后每分钟检查未完成的删除。 |
+| `POKETTO_SB_SAVES` | 设为 `on` 启用 `sb` 的数据刷新、读取原图、笔记保存和草稿命令。需要工作区存储、原生工具箱和允许宿主调用的离线配置。关闭时，工作区只能运行离线命令和处理预载快照。 |
+| `POKETTO_COPY_STORAGE` | 运行 `repo_exec` 命令需要设为 `on` 并在独立的 Sandcrab 实例启用原生存储。每卷允许 64 MiB 和 4096 个文件系统节点。恢复备份时使用独立的空临时存储。清理程序在启动时及之后每分钟检查未完成的删除。 |
 | `POKETTO_SANDCRAB_SOCKET` 和 `POKETTO_SANDCRAB_PROFILE` | 可选的 Unix 套接字绝对路径与配置名称。启用代理执行须同时设置。 |
 
 ### 注册与准入

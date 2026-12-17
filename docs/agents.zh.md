@@ -2,7 +2,9 @@
 
 在 Poketto 打开 `/agents`，为每个可信客户端单独创建钥匙，逐项选择权限。在客户端选择 Streamable HTTP，填入页面显示的地址，末尾为 `/mcp`。将钥匙填入客户端的令牌栏，对应的 HTTP 请求头为 `Authorization: Bearer <key>`。不要把钥匙写进聊天、源码或日志。本机地址仅供同一台电脑上的客户端使用。远程客户端需要可访问的 [HTTPS 站点](deployment.zh.md)。
 
-钥匙只显示一次，有效期 90 天，可以在同一页面修改权限或撤销。根据可用工具，调用 `access` 或向 `repo_exec` 发送空对象来查看权限和到期时间。重新连接 Steam 后，旧连接的授权不会自动转移。笔记、游戏资料和命令输出都可能含有不可信内容。发布由本人在浏览器中确认。
+钥匙只显示一次，有效期 90 天，可以在同一页面修改权限或撤销。MCP 只提供 `repo_exec` 和 `wander`。向 `repo_exec` 发送 `{}` 查看权限和到期时间。重新连接 Steam 后，旧连接的授权不会自动转移。笔记、游戏资料和命令输出都可能含有不可信内容。发布由本人在浏览器中确认。
+
+若 `workspace` 为假，仍可查看权限和浏览公开作品。按 `hint` 判断是需要重新保存旧授权，还是服务器未配置工作区。`host_calls` 为假时只能处理已加载的快照和本地文件。读取原图须单独授权，按当前版本和从 0 开始的位置取图。返回原图时会包含嵌入的元数据。
 
 在开启宿主调用的工作副本里，可用 `sb draft profile profile.json` 或 `sb draft showcase showcase.json` 准备私有草稿。每次执行只暂存一次，以最终返回的 `draft` 回执为准。字段见 `AGENTS.md`。
 
@@ -30,20 +32,10 @@
 
 命令成功退出且沙箱清理成功后才会保存，以最终 `saved` 回执为准。版本冲突时先用 `sb inspect` 检查，再用 `sb read ID` 读取最新正文，合并后提交。如果回执丢失，重试前先检查私有历史。
 
-## 未开启临时文件时的直接工具
+## 准备私有展柜
 
-| 工具 | 参数和权限 |
-| --- | --- |
-| `notebook` | 有阅读权限时，用 `action: "list"` 列出笔记，可用 `q` 按标题搜索。每页最多 50 条。`more` 为真时，将 `offset` 加上本页数量读取下一页。用 `action: "read"` 和 `id` 读取笔记，指定 `revision` 可读取历史版本。 |
-| `notebook` 原图 | 同时授权阅读笔记和读取原图。使用 `action: "image"`，提供笔记 ID、**当前**版本 `revision` 和从 0 开始、小于 `images` 的 `image_index`。成功时通过 MCP 图片内容返回原始字节，包括图片内嵌元数据。上限 1 MiB。 |
-| `notebook` 保存 | 需要阅读和写入权限。使用 `action: "save"`，提供 `title`、完整的 `body` 和可选的 `message`。编辑已有笔记还需 ID 和准确的当前版本。旧版本会被拒绝。已有图片、类型、简介和署名保留。结果不确定时，先检查最新版本再重试。 |
-| `profile_draft` | 授权设计主页后，提交 `display_name`、`bio`、`world_intro`、`theme`（sea、print、tools、night、fern 或 peach）和 `order`（recent、games 或 writing）。在 `/profile?draft=1` 审阅。 |
-| `showcase` | 有 Steam 权限时，用 `action: "library"` 查看游戏库，或用 `action: "achievements"` 和返回的 `app_id` 查成就。两者均可用 `offset` 翻页，每页最多 50 条。未知时长为 null。准备私人展柜草稿还需展柜权限。 |
-
-使用 `showcase` 时，请从已连接的游戏库复制 ID。以下草稿使用一个示例 ID。最多选择 12 款不重复的游戏，每款至多一条短评。仅在本人要求时开启 `show_playtime`。
-
-更新展柜草稿时，把 `library` 返回的最新 `draft_revision` 一起传给 `prepare`。版本已变化时，保存会失败。
+从 `connections/steam/library.json` 选 1 到 12 个不同的游戏。以下是示例库中的一项。把 JSON 写入 `showcase.json`，用 `sb draft showcase showcase.json` 提交草稿。替换旧草稿时带上最新的 `draft_revision`。只在本人要求时设置 `show_playtime`。由本人到 `/steam/preview` 确认发布。
 
 ```json
-{"action":"prepare","app_ids":[4000000001],"title":"回家的火车","description":"下班路上玩","reviews":[{"app_id":4000000001,"review":"短途旅行刚好适合通勤。"}],"show_playtime":false}
+{"app_ids":[4000000001],"title":"The train home","reviews":[{"app_id":4000000001,"review":"Short trips fit my schedule."}]}
 ```

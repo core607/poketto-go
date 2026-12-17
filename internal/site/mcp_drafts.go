@@ -9,10 +9,7 @@ import (
 	"github.com/core607/sandcrab/sdk/go/sb"
 )
 
-type draftSelection struct {
-	Kind string `json:"kind" jsonschema:"profile or showcase"`
-	File string `json:"file" jsonschema:"Relative JSON file in this working copy"`
-}
+type draftSelection struct{ Kind string }
 
 func (d draftSelection) allowed(k agents.Key) bool {
 	return d.Kind == "profile" && k.Profile || d.Kind == "showcase" && k.Draft && k.SteamID != ""
@@ -28,7 +25,6 @@ func (p *stagedCommand) draftTool(d draftSelection) sb.Tool {
 		if len(in.File.Bytes) == 0 || len(in.File.Bytes) > 32<<10 {
 			return nil, errors.New("select a JSON draft up to 32 KiB")
 		}
-		d.File = in.File.Path
 		p.draft, p.data = d, in.File.Bytes
 		return []byte(stagedReply), nil
 	})
@@ -87,14 +83,11 @@ func (s *site) preparePresentation(ctx context.Context, k agents.Key, d draftSel
 		if !ok {
 			return nil, invalid
 		}
-		_, out, err := s.agentProfile(ctx, nil, profile)
-		return out, err
+		return s.prepareProfile(ctx, k, profile)
 	}
 	var selection showcaseInput
-	if json.Unmarshal(data, &selection, json.RejectUnknownMembers(true)) != nil || selection.Action != "" || selection.AppID != 0 || selection.Offset != 0 {
+	if json.Unmarshal(data, &selection, json.RejectUnknownMembers(true)) != nil {
 		return nil, invalid
 	}
-	selection.Action = "prepare"
-	_, out, err := s.agentShowcase(ctx, nil, selection)
-	return out, err
+	return s.prepareShowcase(ctx, k, selection)
 }
