@@ -20,7 +20,7 @@ TOC_ENTRY = re.compile(
 )
 PG_REQUIRED = ("PGHOST", "PGPORT", "PGUSER", "PGDATABASE")
 PG_STRIP = frozenset({"PGHOSTADDR", "PGSERVICE", "PGSERVICEFILE", "PGOPTIONS", "DATABASE_URL"})
-EXCLUDED_TABLES = ("poketto_sessions", "poketto_agent_keys", "poketto_agent_copies", "poketto_steam_attempts", "poketto_steam_nonces")
+EXCLUDED_TABLES = ("poketto_sessions", "poketto_agent_keys", "poketto_agent_copies", "poketto_oauth_grants", "poketto_oauth_tokens", "poketto_steam_attempts", "poketto_steam_nonces")
 POKETTO_TABLES = frozenset({
     "poketto_users", *EXCLUDED_TABLES, "poketto_profiles", "poketto_profile_drafts",
     "poketto_public_posts", "poketto_follows", "poketto_comments", "poketto_reposts",
