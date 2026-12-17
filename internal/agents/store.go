@@ -32,6 +32,8 @@ type Key struct {
 	ID, Owner, Name string
 	Expires         time.Time
 	Revision        int64
+	OAuth           bool
+	accessHash      [32]byte
 	Permissions
 }
 
@@ -47,7 +49,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Store, error) {
  ALTER TABLE poketto_agent_keys ADD COLUMN IF NOT EXISTS read_images boolean NOT NULL DEFAULT false CHECK (NOT read_images OR read_notes);
  ALTER TABLE poketto_agent_keys ADD COLUMN IF NOT EXISTS revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0);
  ALTER TABLE poketto_agent_keys ADD COLUMN IF NOT EXISTS retain boolean NOT NULL DEFAULT false CHECK (NOT retain OR execute);
- CREATE INDEX IF NOT EXISTS poketto_keys_owner ON poketto_agent_keys(owner,expires_at);`+copySchema)
+ CREATE INDEX IF NOT EXISTS poketto_keys_owner ON poketto_agent_keys(owner,expires_at);`+copySchema+oauthSchema)
 	if err != nil {
 		return nil, err
 	}
@@ -66,29 +68,45 @@ func (p Permissions) valid() bool {
 
 // Issue returns the secret exactly once. Browser sessions are never agent keys.
 func (s *Store) Issue(ctx context.Context, owner, name string, p Permissions) (string, error) {
-	name = strings.TrimSpace(name)
-	if !p.valid() || name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 48 || strings.ContainsAny(name, "\x00\r\n") {
-		return "", ErrInvalid
-	}
 	token := "pkt_" + randomID(32)
-	digest := sha256.Sum256([]byte(token))
-	_, err := s.db.Exec(ctx, `INSERT INTO poketto_agent_keys
- (id,owner,name,token_hash,read_notes,write_notes,execute,steam_link,draft,profile,read_images,retain)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$7)`, randomID(16), owner, name, digest[:], p.Read, p.Write, p.Workspace, p.SteamID, p.Draft, p.Profile, p.Media)
-	if err != nil {
+	if _, err := insertKey(ctx, s.db, owner, name, p, token); err != nil {
 		return "", err
 	}
 	return token, nil
 }
 
+func insertKey(ctx context.Context, db interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, owner, name string, p Permissions, token string) (string, error) {
+	name = strings.TrimSpace(name)
+	if !p.valid() || name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 48 || strings.ContainsAny(name, "\x00\r\n") {
+		return "", ErrInvalid
+	}
+	oauth := token == ""
+	if oauth {
+		token = randomID(32) // Unique placeholder for the non-null legacy digest. Never issued.
+	}
+	var id string
+	err := db.QueryRow(ctx, `INSERT INTO poketto_agent_keys
+ (id,owner,name,token_hash,read_notes,write_notes,execute,steam_link,draft,profile,read_images,retain,oauth)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$7,$12) RETURNING id`,
+		randomID(16), owner, name, digest(token), p.Read, p.Write, p.Workspace, p.SteamID, p.Draft, p.Profile, p.Media, oauth).Scan(&id)
+	return id, err
+}
+
+func digest(token string) []byte {
+	hash := sha256.Sum256([]byte(token))
+	return hash[:]
+}
+
 // Read both legacy columns together so enabling the workspace service never
 // upgrades an execution-only key. New grants always write the same value.
-const projection = `SELECT id,owner,name,expires_at,read_notes,write_notes,(execute AND retain),steam_link,draft,profile,read_images,revision
+const projection = `SELECT id,owner,name,expires_at,read_notes,write_notes,(execute AND retain),steam_link,draft,profile,read_images,revision,oauth
  FROM poketto_agent_keys WHERE expires_at > statement_timestamp() AND `
 
 func scan(row pgx.Row) (Key, error) {
 	var k Key
-	err := row.Scan(&k.ID, &k.Owner, &k.Name, &k.Expires, &k.Read, &k.Write, &k.Workspace, &k.SteamID, &k.Draft, &k.Profile, &k.Media, &k.Revision)
+	err := row.Scan(&k.ID, &k.Owner, &k.Name, &k.Expires, &k.Read, &k.Write, &k.Workspace, &k.SteamID, &k.Draft, &k.Profile, &k.Media, &k.Revision, &k.OAuth)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Key{}, ErrDenied
 	}
@@ -99,12 +117,11 @@ func (s *Store) Resolve(ctx context.Context, token string) (Key, error) {
 	if !strings.HasPrefix(token, "pkt_") || len(token) != 68 {
 		return Key{}, ErrDenied
 	}
-	digest := sha256.Sum256([]byte(token))
-	return scan(s.db.QueryRow(ctx, projection+"token_hash=$1", digest[:]))
+	return scan(s.db.QueryRow(ctx, projection+"NOT oauth AND token_hash=$1", digest(token)))
 }
 
 func (s *Store) Current(ctx context.Context, k Key) error {
-	latest, err := scan(s.db.QueryRow(ctx, projection+"owner=$1 AND id=$2", k.Owner, k.ID))
+	latest, err := scan(s.db.QueryRow(ctx, projection+"owner=$1 AND id=$3 AND (NOT oauth OR "+liveAccess+")", k.Owner, k.accessHash[:], k.ID))
 	if err != nil || latest.Revision != k.Revision || latest.Permissions != k.Permissions {
 		return ErrDenied
 	}
@@ -135,13 +152,20 @@ func (s *Store) Update(ctx context.Context, owner, id string, expected int64, p 
 		return ErrInvalid
 	}
 	tag, err := s.db.Exec(ctx, `UPDATE poketto_agent_keys SET read_notes=$3,write_notes=$4,execute=$5,steam_link=$6,draft=$7,profile=$8,read_images=$9,retain=$5,revision=revision+1
- WHERE owner=$1 AND id=$2 AND revision=$10 AND expires_at > statement_timestamp()`, owner, id, p.Read, p.Write, p.Workspace, p.SteamID, p.Draft, p.Profile, p.Media, expected)
+ WHERE owner=$1 AND id=$2 AND revision=$10 AND expires_at > statement_timestamp()
+ AND (NOT oauth OR ((NOT $3 OR read_notes) AND (NOT $4 OR write_notes)
+ AND ($6='' OR $6=steam_link) AND (NOT $7 OR draft) AND (NOT $8 OR profile) AND (NOT $9 OR read_images)))`,
+		owner, id, p.Read, p.Write, p.Workspace, p.SteamID, p.Draft, p.Profile, p.Media, expected)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() != 1 {
-		if _, err := scan(s.db.QueryRow(ctx, projection+"owner=$1 AND id=$2", owner, id)); err != nil {
+		k, err := scan(s.db.QueryRow(ctx, projection+"owner=$1 AND id=$2", owner, id))
+		if err != nil {
 			return err
+		}
+		if k.OAuth && k.Revision == expected {
+			return ErrInvalid
 		}
 		return ErrConflict
 	}
