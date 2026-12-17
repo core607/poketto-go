@@ -582,6 +582,15 @@ test("workspace consent and private saves follow the selected permissions", asyn
   await dialog.getByRole("switch", { name: "新建和编辑笔记" }).click();
   await expect(dialog).toContainText("sb save");
   await layout(page);
+  // The live server has workspaces off. A page showing them must be rejected.
+  await page.unroute("**/api/agents");
+  const submission = page.waitForRequest("**/api/agents/issue");
+  await create.click();
+  expect((await submission).postDataJSON().workspacePolicy).toBe("key-v1");
+  await expect(dialog.getByRole("alert")).toContainText("请刷新页面");
+  expect(
+    (await (await page.request.get("/api/agents")).json()).keys,
+  ).toHaveLength(0);
 });
 
 test("appearance persists and AI keys stay scoped, editable and revocable", async ({

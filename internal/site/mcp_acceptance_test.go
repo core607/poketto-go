@@ -87,7 +87,7 @@ func testOwnerPublication(t *testing.T) {
 	owner.form(t, "/steam/demo", csrf, 303)
 	includes(t, grants(), `"steam":false`)
 	unavailableCommand(t, client, "sb library")
-	form := formFields(t, owner.get(t, "/agents", 200).body, "csrf", "id", "revision", "link")
+	form := agentFields(t, owner.get(t, "/agents", 200).body, "csrf", "id", "revision", "link")
 	for _, scope := range []string{"steam", "draft", "read", "write", "profile"} {
 		form.Set(scope, "on")
 	}
@@ -214,7 +214,7 @@ func testImageScopes(t *testing.T) {
 		requireAgentImage(t, client, "repo_exec", args{"command": cmd, "artifact": "out.png"}, picture)
 	}
 	unavailableCommand(t, client, image(rev)+" --index 0")
-	update := formFields(t, owner.get(t, "/agents", 200).body, "csrf", "id", "revision")
+	update := agentFields(t, owner.get(t, "/agents", 200).body, "csrf", "id", "revision")
 	update.Set("media", "on")
 	owner.form(t, "/agents/update", update, 422)
 	update.Set("read", "on")
