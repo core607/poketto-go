@@ -95,6 +95,7 @@ func testOwnerPublication(t *testing.T) {
 	includes(t, grants(), `"steam":true`, `"write_notes":true`, `"profile_draft":true`)
 	raw := run("test ! -e hidden.md && cp connections/steam/library.json .tmp/cache && cat .tmp/cache").Stdout
 	includes(t, raw, "日落铁路", `"demo":true`, `"playtime_minutes":null`, `"recently_played":true`)
+	includes(t, raw, `"total_playtime_status":"unknown"`, `"total_playtime_status":"zero_recorded"`, `"total_playtime_status":"played"`, `"purchase_status":"unknown"`)
 	excludes(t, raw, form.Get("link"), "steam_id", token)
 	includes(t, run("sb achievements 4000000001 && cat connections/steam/achievements.json").Stdout, "初次出发")
 	invoke(t, client, "repo_exec", args{"command": "sb achievements 999"}, true)

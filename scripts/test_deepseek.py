@@ -255,13 +255,19 @@ class ReportTests(unittest.TestCase):
     @patch("deepseek_eval.verify_guest")
     def test_independent_save_verification(self, guest):
         client = Mock()
-        library = dict(demo=True, recent="available", games=[{"name": "unknown"}, {"name": "A", "recent_minutes": 2}])
-        saved = dict(title=agent.TITLE, body="A｜2分钟", revision="r", attachments=[],
+        library = dict(demo=True, library="available", recent="available", games=[
+            dict(name="B", in_library=True, playtime_minutes=45, recent_minutes=1),
+            dict(name="C", in_library=True, playtime_minutes=0),
+            dict(name="D", in_library=True),
+            dict(name="A", in_library=False, recent_minutes=2),
+        ])
+        body = "A｜2分钟\nB｜1分钟\nB｜45分钟｜未知\nC｜0分钟｜未知\nD｜未知｜未知"
+        saved = dict(title=agent.TITLE, body=body, revision="r", attachments=[],
                      publication=dict(active=False, version=0))
 
-        def verify(items, **changes):
+        def verify(items, answer="A", **changes):
             client.request.side_effect = map(json.dumps, [{"connection": library}, {"items": items}, {**saved, **changes}])
-            agent.verify(client, "A", {"id": "a" * 32, "revision": "r"})
+            agent.verify(client, answer, {"id": "a" * 32, "revision": "r"})
 
         items = [{"id": "a" * 32}]
         for entries in ([], items * 2):
@@ -271,9 +277,24 @@ class ReportTests(unittest.TestCase):
                         {"body": "A｜3分钟"}, {"title": "B"}, {"publication": {"version": 1, "active": False}}):
             with self.assertRaises(ValueError):
                 verify(items, **changes)
+        for wrong in (
+            body.replace("A｜2分钟\nB｜1分钟", "B｜1分钟\nA｜2分钟"),
+            body.replace("B｜1分钟", "B｜45分钟"),
+            body.replace("B｜45分钟", "B｜1分钟"),
+            body.replace("C｜0分钟", "C｜未知"),
+            body.replace("C｜0分钟｜未知", "C｜0分钟｜已购买"),
+            body.replace("D｜未知", "D｜0分钟"),
+            body.replace("D｜未知", "D｜未玩"),
+            body.rsplit("\n", 1)[0],
+        ):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                verify(items, body=wrong)
+        with self.assertRaises(ValueError):
+            verify(items, answer="B")
         guest.assert_not_called()
         verify(items)
         guest.assert_called_once()
+        self.assertIn("D", guest.call_args.args)
 
     @patch("deepseek_eval.verify")
     def test_agent_can_revisit_tools_before_finishing(self, verify):

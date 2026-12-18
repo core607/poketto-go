@@ -71,7 +71,15 @@ func TestSourceTools(t *testing.T) {
 		t.Fatal(meta)
 	}
 	call("image", im, "input/image", picture.String())
+	files, err := s.workspaceFiles(ctx, k, &c, false)
+	check(err)
+	for _, field := range []string{"playtime_minutes", "recent_minutes", "purchase"} {
+		if !bytes.Contains(files["AGENTS.md"], []byte(field)) {
+			t.Fatalf("missing Steam guidance for %s", field)
+		}
+	}
 	call("library", "{}", "connections/steam/library.json", draft.Revision)
+	call("library", `{"offset":7}`, "connections/steam/library.json", `"total_playtime_status":"unknown"`)
 	call("achievements", `{"app_id":4000000001,"offset":1}`, "connections/steam/achievements.json", "发现一条新路线")
 	call("achievements", `{"app_id":8294967297}`, "", "")
 	call("library", `{"offset":-1}`, "", "")
@@ -87,6 +95,11 @@ func TestSourceTools(t *testing.T) {
 	call("achievements", `{"app_id":4000000001}`, "", "")
 	c.SteamID = ""
 	call("library", "{}", "", "")
+	files, err = s.workspaceFiles(ctx, p.k, &c, false)
+	check(err)
+	if bytes.Contains(files["AGENTS.md"], []byte("playtime_minutes")) {
+		t.Fatal("Steam guidance without a linked workspace")
+	}
 
 	_, err = pool.Exec(ctx, `UPDATE poketto_steam_links SET snapshot=jsonb_set(snapshot,'{games}',
 		(SELECT jsonb_agg(jsonb_build_object('app_id',i,'name',repeat('a',150))) FROM generate_series(1,12000) i))

@@ -28,13 +28,17 @@ func TestOfflineCommands(t *testing.T) {
 	if err := os.MkdirAll("connections/steam", 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile("connections/steam/library.json", []byte(`{"games":[{"playtime_minutes":null},{"playtime_minutes":0},{"playtime_minutes":420}]}`), 0600); err != nil {
+	const unknown = `{"playtime_minutes":null,"recent_minutes":88,"total_playtime_status":"unknown"}`
+	const zero = `{"playtime_minutes":0,"total_playtime_status":"zero_recorded","purchase_status":"unknown"}`
+	const played = `{"playtime_minutes":420,"total_playtime_status":"played","purchase_status":"unknown"}`
+	const snapshot = `{"games":[` + unknown + "," + zero + "," + played + "]}"
+	if err := os.WriteFile("connections/steam/library.json", []byte(snapshot), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if got := run("games", `{"limit":1}`); got != `[{"playtime_minutes":420}]` {
+	if got := run("games", `{"limit":1}`); got != "["+played+"]" {
 		t.Fatal(got)
 	}
-	if got := run("games", "{}"); got != `[{"playtime_minutes":420},{"playtime_minutes":0}]` {
+	if got := run("games", "{}"); got != "["+played+","+zero+"]" {
 		t.Fatal(got)
 	}
 	if err := os.WriteFile("index.json", []byte(`{"notes":[{"id":"x"},{"id":"y"}],"total":2}`), 0600); err != nil {
