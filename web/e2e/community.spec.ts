@@ -490,6 +490,45 @@ test("saving a profile leaves its separate share card closed until the owner con
   );
 });
 
+test("a short note needs only a body and stays private", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  await register(page.request, baseURL!);
+  await page.goto("/create?type=note");
+  const form = page.locator("form.privateEditor");
+  const save = form.getByRole("button", { name: "保存私稿" });
+  const body = form.getByRole("textbox", { name: "正文", exact: true });
+  await expect(form.getByRole("textbox").first()).toHaveAccessibleName("正文");
+  await expect(save).toBeDisabled();
+  await body.fill("  \n ");
+  await expect(save).toBeDisabled();
+  await body.fill("<!-- private -->\n后面还有话");
+  await page.getByRole("button", { name: "预览排版" }).click();
+  await expect(form.locator(".proof h2")).toHaveText("未命名笔记");
+  await form.getByRole("button", { name: "返回编辑" }).click();
+  const entry = "## 这包豆子下次不买了\n手冲试了两次，尾韵发苦。";
+  await body.fill(entry);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.reload();
+  await form.getByRole("button", { name: "恢复文字", exact: true }).click();
+  await expect(body).toHaveValue(entry);
+  await layout(page);
+  await save.click();
+  await expect(page).toHaveURL(/\/notes\/[a-f0-9]{32}$/);
+  const path = "/api" + new URL(page.url()).pathname;
+  const result = await (await page.request.get(path)).json();
+  expect(result.title).toBe("这包豆子下次不买了");
+  expect(result.body).toBe(entry);
+  expect(result.publication.active).toBe(false);
+  expect((await request.get(path)).ok()).toBe(false);
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: result.title, exact: true }).first(),
+  ).toBeVisible();
+});
+
 test("interrupted draft is recoverable and a stale edit cannot overwrite newer work", async ({
   page,
   baseURL,
@@ -573,6 +612,7 @@ test("the owner reads before editing, restores a version and selects a single pu
   await page.getByLabel("标题", { exact: true }).fill("沿海公路上的两种蓝");
   const body = page.getByRole("textbox", { name: "正文", exact: true });
   await body.fill("天刚亮，海面像一块**蓝玻璃**。");
+  await page.getByText("简介和版本说明（选填）").click();
   await page.getByLabel(/版本说明/).fill("清晨初稿");
   const photos = (
     await page.evaluate(() =>

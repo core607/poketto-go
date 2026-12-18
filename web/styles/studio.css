@@ -50,6 +50,14 @@
 .privateEditor .addPhoto:focus-within {
   outline: 2px solid var(--blue);
 }
+.privateEditor .noteOptions {
+  margin: 18px 0;
+}
+.privateEditor .noteOptions summary {
+  cursor: pointer;
+  color: var(--blue);
+  padding: 8px 0;
+}
 .privateEditor .versionMessage {
   margin-top: 20px;
 }
