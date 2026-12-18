@@ -26,7 +26,7 @@ Use `wander` with `{"command":"look"}` or `{"command":"--help"}`. Search with `s
 
 Call `repo_exec` with `{}` for permissions, then `{"command":"cat AGENTS.md && sb --help"}`. With a workspace enabled, clients sharing a key run commands in sequence and see the same files after reconnecting. Give separate keys to clients that need isolation. Changing grants or disconnecting an authorized Steam account invalidates the workspace.
 
-Each command starts a fresh offline shell. Processes, environment variables and `/tmp` disappear on exit. Keep scratch files in `.tmp/`. Unsaved files expire after 30 idle minutes. Each account can have four live workspaces. Check for partial changes before retrying. Ask before starting if the owner wants to review before saving. Otherwise save completed work privately before finishing.
+Each command starts a fresh offline shell. Processes, environment variables and `/tmp` disappear on exit. Keep scratch files in `.tmp/`. Unsaved files expire after 30 idle minutes. Each account can have eight live workspaces. When full, existing connections can still use their workspaces. New ones must wait for a slot. Check for partial changes before retrying. Ask before starting if the owner wants to review before saving. Otherwise save completed work privately before finishing.
 
 The initial snapshot includes up to 50 recent notes and the Steam library as permitted. Use `sb notes` for loaded paths and `sb games` for rankings by known minutes. Page with `--offset` in steps of 50 for the index or 1,000 for games and achievements. Check `total`, `updated` and coverage before combining pages. Achievement queries can contact Steam and encounter rate limits.
 

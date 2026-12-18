@@ -28,7 +28,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS poketto_workspace_agent ON poketto_agent_copie
 `
 
 var ErrCopy = errors.New("working copy expired, busy or unavailable for this key")
-var ErrCopyLimit = errors.New("four workspaces in use for this account; release one or wait for 30 minutes of inactivity")
+
+const workspaceLimit = 8
+
+var ErrCopyLimit = errors.New("account workspace limit reached. No files were removed. Retry after a workspace has been idle for 30 minutes")
 
 // Baselines never come from a guest. They describe the exact revision and
 // content made available at preparation or after a confirmed private save.
@@ -134,7 +137,7 @@ func (s *Store) tryWorkspace(ctx context.Context, k Key) (Copy, bool, error) {
 		if err != nil {
 			return Copy{}, false, err
 		}
-		if count >= 4 {
+		if count >= workspaceLimit {
 			return Copy{}, false, ErrCopyLimit
 		}
 		err = createCopy(ctx, tx, k, &c)
