@@ -16,6 +16,19 @@ import { labels } from "./public/Shared";
 import { NoteContent } from "./NoteContent";
 
 type Upload = { file: File; url: string };
+function firstLineTitle(body: string) {
+  const start = body.trimStart();
+  if (!start) return "";
+  const line = start
+    .split(/[\r\n]/, 1)[0]
+    .trimEnd()
+    .replace(/^#{1,6}\s+/, "");
+  // Keep Markdown destinations and hidden comments out of title previews.
+  if (/[<\[\x60]/.test(line) || !line) return "未命名笔记";
+  const head = Array.from(line.slice(0, 80));
+  return head.length > 36 ? head.slice(0, 36).join("") + "…" : line;
+}
+
 function recover(key: string, initial: TextDraft) {
   try {
     const value = JSON.parse(sessionStorage.getItem(key) ?? "null");
@@ -65,6 +78,8 @@ export default function Editor({
   const images = note?.attachments.filter((img) => !remove.includes(img)) ?? [];
   const changed = dirty || remove.length > 0 || uploads.length > 0;
   const back = note ? "/notes/" + note.id : "/create";
+  const quick = !note && kind === "note";
+  const title = text.title.trim() || (quick ? firstLineTitle(text.body) : "");
   function dropCache() {
     rememberPhotos(null);
     try {
@@ -175,7 +190,7 @@ export default function Editor({
   }
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (busy || recovered) return;
+    if (busy || recovered || !title) return;
     const action = (e.nativeEvent as SubmitEvent).submitter?.getAttribute(
       "value",
     );
@@ -183,6 +198,7 @@ export default function Editor({
     const form = new FormData();
     for (const [k, v] of Object.entries(text))
       if (k !== "revision" || !copy) form.set(k, v);
+    form.set("title", title);
     form.set("kind", kind);
     if (note && !copy) form.set("id", note.id);
     for (const img of remove) form.append("remove", img);
@@ -206,6 +222,45 @@ export default function Editor({
       setBusy(false);
     }
   }
+  const titleInput = (
+    <label className="field">
+      标题
+      <input
+        value={text.title}
+        maxLength={200}
+        required={!quick}
+        placeholder={
+          quick
+            ? "选填，留空会用正文开头"
+            : kind === "interactive"
+              ? "今晚玩什么？"
+              : "给它起个名字"
+        }
+        onChange={(e) => update({ ...text, title: e.target.value })}
+      />
+    </label>
+  );
+  const descriptionInput = (
+    <label className="field">
+      简介 <small>选填，展示在发现页</small>
+      <input
+        maxLength={300}
+        value={text.description}
+        onChange={(e) => update({ ...text, description: e.target.value })}
+      />
+    </label>
+  );
+  const versionInput = (
+    <label className="field versionMessage">
+      版本说明 <small>选填，仅自己可见</small>
+      <input
+        maxLength={200}
+        value={text.message}
+        placeholder="这次改了什么？"
+        onChange={(e) => update({ ...text, message: e.target.value })}
+      />
+    </label>
+  );
   return (
     <form className="thin editor privateEditor" onSubmit={save}>
       <div className="between">
@@ -251,26 +306,12 @@ export default function Editor({
       )}
       <fieldset disabled={busy || !!recovered}>
         <div hidden={preview}>
-          <label className="field">
-            标题
-            <input
-              value={text.title}
-              maxLength={200}
-              required
-              placeholder={
-                kind === "interactive" ? "今晚玩什么？" : "给它起个名字"
-              }
-              onChange={(e) => update({ ...text, title: e.target.value })}
-            />
-          </label>
-          <label className="field">
-            简介 <small>选填，展示在发现页</small>
-            <input
-              maxLength={300}
-              value={text.description}
-              onChange={(e) => update({ ...text, description: e.target.value })}
-            />
-          </label>
+          {!quick && (
+            <>
+              {titleInput}
+              {descriptionInput}
+            </>
+          )}
           <label className="field">
             {kind === "interactive"
               ? "抽签选项，每行一个游戏名"
@@ -291,6 +332,7 @@ export default function Editor({
               onChange={(e) => update({ ...text, body: e.target.value })}
             />
           </label>
+          {quick && titleInput}
           {kind === "interactive" && (
             <aside className="pickerGuide">
               <p>
@@ -316,7 +358,7 @@ export default function Editor({
         </div>
         {preview && (
           <article className="proof">
-            <h2>{text.title || "还没有标题"}</h2>
+            <h2>{title || "还没有标题"}</h2>
             <NoteContent
               note={{
                 ...text,
@@ -386,15 +428,17 @@ export default function Editor({
             />
           </label>
           <small>每张不超过 8 MB。保存后可单独选择要公开的照片。</small>
-          <label className="field versionMessage">
-            版本说明 <small>选填，仅自己可见</small>
-            <input
-              maxLength={200}
-              value={text.message}
-              placeholder="这次改了什么？"
-              onChange={(e) => update({ ...text, message: e.target.value })}
-            />
-          </label>
+          {quick ? (
+            <>
+              <details className="noteOptions">
+                <summary>简介和版本说明（选填）</summary>
+                {descriptionInput}
+                {versionInput}
+              </details>
+            </>
+          ) : (
+            versionInput
+          )}
         </div>
       </fieldset>
       {conflict && note && (
@@ -428,7 +472,7 @@ export default function Editor({
             type="submit"
             value="draft"
             className="pill accent"
-            disabled={busy || !!recovered || !text.title.trim()}
+            disabled={busy || !!recovered || !title}
           >
             {busy ? "保存中…" : "保存私稿"}
           </button>
@@ -436,7 +480,7 @@ export default function Editor({
             type="submit"
             value="preview"
             className="pill soft"
-            disabled={busy || !!recovered || !text.title.trim()}
+            disabled={busy || !!recovered || !title}
           >
             保存并预览发布
           </button>
