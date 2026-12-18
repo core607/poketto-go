@@ -17,7 +17,7 @@ For manual review, enter the number of an open same-repository PR targeting `mai
 
 The [evaluation](../scripts/deepseek_eval.py) starts a loopback server with a fresh database and data directory. It checks the temporary key’s grants and gives the agent only `repo_exec` with `{}` or a command. Commands share one offline Sandcrab workspace containing a demo Steam library. The agent can inspect the files, write a report, save it privately with `sb save` and verify its work. The provider receives command output, exit status and save receipts. The server and sandbox receive no provider key.
 
-The owner API independently checks the reported top game and the saved revision of one never-published note listing known recent minutes in descending order. A guest must be denied both the page and the API. Discovery and the public feed must reveal no private content. Logs record calls and saves without command text or output. A pass covers this task only.
+The evaluator reads the owner API to check the top game and the saved revision of a single, never-published note. The note must rank known recent minutes in descending order, then list every game in the library with its lifetime minutes and purchase status. Zero recorded minutes and unknown playtime must stay distinct. The snapshot supplies no purchase history, so purchase status must remain unknown. A guest must be denied both the page and the API. Discovery and the public feed must reveal no private content. Logs record calls and saves without command text or output. A pass covers this task only.
 
 ## Rehearse without a key
 

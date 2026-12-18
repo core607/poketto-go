@@ -128,8 +128,10 @@ class Local:
 
 TITLE = "近期游玩清单"
 TASK = (f"请根据我的 Steam 示例游戏库，新建一篇标题为「{TITLE}」的私人笔记，不要发布。"
-        "正文只列近期游玩分钟数已知的游戏，按近期分钟数从高到低排列，"
-        "每行严格使用「游戏名｜N分钟」格式（全角竖线，N 用阿拉伯数字，不加序号）。"
+        "先按近期分钟数从高到低列出近期时长已知的游戏，每行写「游戏名｜N分钟」。"
+        "接着按游戏库原顺序列出所有在库游戏，每行写「游戏名｜累计时长｜购买情况」。"
+        "累计时长写「N分钟」或「未知」，购买情况写「已购买」「未购买」或「未知」。"
+        "两份清单都用游戏原名、全角竖线和阿拉伯数字，正文不加标题、序号、空行或说明。"
         "完成后请只回复近期玩得最多的游戏原名。")
 
 
@@ -179,11 +181,18 @@ def evaluate(client, model):
 def verify(client, answer, receipt):
     # Recompute the ranking and locate the save through the owner's API, independently of MCP.
     library = json.loads(client.request("/api/steam"))["connection"]
-    require(library["demo"] is True and library["recent"] == "available")
+    require(library["demo"] is True and library["library"] == library["recent"] == "available")
     games = sorted((g for g in library["games"] if g.get("recent_minutes") is not None),
                    key=lambda g: g["recent_minutes"], reverse=True)
     require(games and isinstance(answer, str) and answer.strip() == games[0]["name"])
     expected = [f"{g['name']}｜{g['recent_minutes']}分钟" for g in games]
+    members = [g for g in library["games"] if g["in_library"]]
+    totals = [g.get("playtime_minutes") for g in members]
+    require(None in totals and 0 in totals and any(t is not None and t > 0 for t in totals))
+    # Steam reports membership and minutes but supplies no purchase history.
+    for game, total in zip(members, totals):
+        duration = "未知" if total is None else f"{total}分钟"
+        expected.append(f"{game['name']}｜{duration}｜未知")
     item, = json.loads(client.request("/api/notes"))["items"]
     require(re.fullmatch("[a-f0-9]{32}", item["id"]))
     path = "/notes/" + item["id"]
@@ -192,7 +201,7 @@ def verify(client, answer, receipt):
     require(note["attachments"] == [])
     require(note["title"] == TITLE and note["body"].splitlines() == expected)
     require(note["publication"]["version"] == 0 and note["publication"]["active"] is False)
-    verify_guest(Local(client.port), path, *(g["name"] for g in games))
+    verify_guest(Local(client.port), path, *(g["name"] for g in library["games"]))
 
 
 def verify_guest(guest, note, *names):
@@ -217,7 +226,14 @@ lib = json.loads(Path("connections/steam/library.json").read_text())
 assert lib["demo"] and lib["total"] == len(lib["games"])
 rows = [g for g in lib["games"] if g.get("recent_minutes") is not None]
 rows.sort(key=lambda g: g["recent_minutes"], reverse=True)
-Path("report.md").write_text("".join(f"{g['name']}｜{g['recent_minutes']}分钟\\n" for g in rows))
+lines = [f"{g['name']}｜{g['recent_minutes']}分钟" for g in rows]
+for g in lib["games"]:
+    if not g["in_library"]:
+        continue
+    duration = {"unknown": "未知", "zero_recorded": "0分钟", "played": f"{g['playtime_minutes']}分钟"}
+    assert g["purchase_status"] == "unknown"
+    lines.append(f"{g['name']}｜{duration[g['total_playtime_status']]}｜未知")
+Path("report.md").write_text("\\n".join(lines))
 print(rows[0]["name"])
 PY""")
     if messages[-1]["tool_call_id"] == "rank":

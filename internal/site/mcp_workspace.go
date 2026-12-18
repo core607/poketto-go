@@ -61,6 +61,12 @@ func (s *site) workspaceFiles(ctx context.Context, k agents.Key, c *agents.Copy,
 		allowed.SteamID = c.SteamID
 		files["AGENTS.md"] = append(files["AGENTS.md"], draftGuide(allowed)...)
 	}
+	if c.SteamID != "" {
+		files["AGENTS.md"] = append(files["AGENTS.md"], `Check connections/steam/library.json for all loaded games. sb games ranks only known lifetime totals on this page.
+playtime_minutes is the lifetime total. recent_minutes is separate. Null means unknown. Zero means zero recorded minutes.
+Neither in_library nor playtime establishes a purchase.
+`...)
+	}
 	if !fresh {
 		return files, nil
 	}

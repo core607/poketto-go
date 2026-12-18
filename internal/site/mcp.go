@@ -93,9 +93,26 @@ type gameInfo struct {
 	Name           string `json:"name"`
 	Playtime       *int   `json:"playtime_minutes"`
 	Recent         *int   `json:"recent_minutes"`
-	Owned          bool   `json:"in_library"`
+	InLibrary      bool   `json:"in_library"`
 	RecentlyPlayed bool   `json:"recently_played"`
+	TotalStatus    string `json:"total_playtime_status"`
+	PurchaseStatus string `json:"purchase_status"`
 }
+
+func projectGame(g steam.Game) gameInfo {
+	status := "unknown"
+	switch {
+	case g.PlaytimeMinutes != nil && *g.PlaytimeMinutes == 0:
+		status = "zero_recorded"
+	case g.PlaytimeMinutes != nil && *g.PlaytimeMinutes > 0:
+		status = "played"
+	}
+	return gameInfo{
+		ID: g.AppID, Name: g.Name, InLibrary: g.InLibrary, RecentlyPlayed: g.RecentlyPlayed,
+		Playtime: g.PlaytimeMinutes, Recent: g.RecentMinutes, TotalStatus: status, PurchaseStatus: "unknown",
+	}
+}
+
 type library struct {
 	Demo     bool         `json:"demo"`
 	Updated  time.Time    `json:"updated"`
@@ -115,7 +132,7 @@ func (s *site) linkedLibrary(ctx context.Context, k agents.Key) (library, error)
 	}
 	lib := library{c.Demo, c.UpdatedAt, c.Library, c.Recent, make([]gameInfo, 0, len(c.Games)), len(c.Games)}
 	for _, g := range c.Games {
-		lib.Games = append(lib.Games, gameInfo{g.AppID, g.Name, g.PlaytimeMinutes, g.RecentMinutes, g.InLibrary, g.RecentlyPlayed})
+		lib.Games = append(lib.Games, projectGame(g))
 	}
 	return lib, nil
 }
