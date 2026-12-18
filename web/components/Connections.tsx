@@ -9,8 +9,6 @@ import {
   Gamepad2,
   KeyRound,
   LockKeyhole,
-  Plus,
-  Sparkles,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, RequestError, useApp, useData } from "@/lib/client";
@@ -28,6 +26,7 @@ type Scope = keyof typeof scopes;
 type Grants = Record<Scope, boolean>;
 type Agent = Grants & {
   oauth: boolean;
+  alias: string;
   revision: number;
   id: string;
   name: string;
@@ -55,7 +54,8 @@ function grantPayload(settings: Policy, grants?: Grants) {
     ...grants,
   };
 }
-type Action = { type: "issue" } | { type: "update" | "revoke"; key: Agent };
+type Action =
+  { type: "issue" } | { type: "update" | "revoke" | "alias"; key: Agent };
 const scopeNames = Object.keys(scopes) as Scope[];
 const prompts = [
   [
@@ -118,6 +118,53 @@ function Endpoint({ origin }: { origin: string }) {
   );
 }
 
+function title(agent: Agent) {
+  return agent.oauth
+    ? (agent.alias || agent.name) + " · " + agent.id.slice(0, 10)
+    : agent.name;
+}
+
+function Identity({ agent }: { agent: Agent }) {
+  return (
+    <>
+      <h3>
+        <KeyRound size={17} />
+        <bdi>{title(agent)}</bdi>
+      </h3>
+      {agent.oauth && (
+        <small>
+          OAuth 连接 · 客户端名称未经验证 · <bdi>{agent.name}</bdi>
+        </small>
+      )}
+      <small>{stamp(agent.expires)} 到期</small>
+    </>
+  );
+}
+
+function AliasField({
+  value,
+  edit,
+  busy,
+}: {
+  value: string;
+  edit: (value: string) => void;
+  busy: boolean;
+}) {
+  return (
+    <label className="field">
+      连接备注（选填，仅自己可见）
+      <input
+        maxLength={48}
+        autoComplete="off"
+        placeholder="例如，Windows 电脑、家里服务器"
+        value={value}
+        onChange={(e) => edit(e.target.value)}
+        disabled={busy}
+      />
+    </label>
+  );
+}
+
 function Permissions({
   agent,
   consent,
@@ -159,15 +206,7 @@ function Permissions({
   return (
     <form onSubmit={submit}>
       {consent ? null : agent ? (
-        <div className="assistantMark">
-          <KeyRound size={26} />
-          <div>
-            <b>
-              <bdi>{name}</bdi>
-            </b>
-            <small>{stamp(agent.expires)} 到期</small>
-          </div>
-        </div>
+        <Identity agent={agent} />
       ) : (
         <label className="field">
           钥匙名称
@@ -293,6 +332,7 @@ function AgentDialog({
   const [error, setError] = useState("");
   const [unconfirmed, setUnconfirmed] = useState(false);
   const agent = action.type === "issue" ? undefined : action.key;
+  const [alias, setAlias] = useState(agent?.alias ?? "");
   useEffect(() => {
     function clear() {
       setSecret("");
@@ -312,23 +352,31 @@ function AgentDialog({
     try {
       const result = await api<{ ok: true; secret?: string }>(
         "/api/agents/" + action.type,
-        action.type === "revoke"
-          ? { id: action.key.id }
-          : {
-              name,
-              id: agent?.id,
-              revision: agent?.revision,
-              ...grantPayload(settings, grants),
-            },
+        action.type === "alias"
+          ? {
+              id: action.key.id,
+              previous: action.key.alias,
+              alias: alias.trim(),
+            }
+          : action.type === "revoke"
+            ? { id: action.key.id }
+            : {
+                name,
+                id: agent?.id,
+                revision: agent?.revision,
+                ...grantPayload(settings, grants),
+              },
       );
       if (action.type === "issue" && result.secret) setSecret(result.secret);
       else {
         toast(
-          action.type === "update"
-            ? "权限已保存"
-            : action.type === "revoke"
-              ? "钥匙已撤销"
-              : "没有收到钥匙，请撤销后重新创建。",
+          action.type === "alias"
+            ? "备注已保存"
+            : action.type === "update"
+              ? "权限已保存"
+              : action.type === "revoke"
+                ? "连接已撤销"
+                : "没有收到钥匙，请撤销后重新创建。",
         );
         onClose();
       }
@@ -346,7 +394,7 @@ function AgentDialog({
       setError(
         e instanceof RequestError
           ? e.message
-          : "操作结果未确认，请关闭弹窗并检查钥匙列表后再试。",
+          : "操作结果未确认，请关闭弹窗并检查连接列表后再试。",
       );
     } finally {
       setBusy(false);
@@ -381,9 +429,11 @@ function AgentDialog({
       title={
         action.type === "issue"
           ? "创建专属钥匙"
-          : action.type === "update"
-            ? "管理 AI 权限"
-            : "撤销钥匙？"
+          : action.type === "alias"
+            ? "编辑连接备注"
+            : action.type === "update"
+              ? "管理 AI 权限"
+              : "撤销连接？"
       }
       className="agent-modal"
       onClose={() => {
@@ -393,11 +443,26 @@ function AgentDialog({
         if (busy && e.key === "Escape") e.preventDefault();
       }}
     >
-      {unconfirmed ? null : action.type === "revoke" ? (
+      {unconfirmed ? null : action.type === "alias" ? (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void change();
+          }}
+        >
+          <Identity agent={action.key} />
+          <AliasField value={alias} edit={setAlias} busy={busy} />
+          <p>留空可清除备注。保存备注不会改变权限或重置工作区。</p>
+          <button className="pill accent wide" disabled={busy}>
+            保存备注
+          </button>
+        </form>
+      ) : action.type === "revoke" ? (
         <>
+          <Identity agent={action.key} />
           <p>
-            使用「<bdi>{action.key.name}</bdi>
-            」的客户端将无法再访问你的内容。其他钥匙不受影响，已经保存的笔记也会保留。
+            撤销后，AI
+            无法再通过这条连接访问你的内容。其他连接不受影响，已经保存的笔记也会保留。
           </p>
           <button
             className="pill soft wide agent-danger"
@@ -425,7 +490,7 @@ function AgentDialog({
       )}
       {unconfirmed && (
         <button className="plain wide" onClick={onClose}>
-          返回钥匙列表
+          返回连接列表
         </button>
       )}
     </Modal>
@@ -434,6 +499,7 @@ function AgentDialog({
 
 function AccountConnections() {
   const { data, error, reload } = useData<Settings>("/api/agents");
+  const browserAuth = data?.origin.startsWith("https://");
   const [dialog, setDialog] = useState<{
     settings: Settings;
     action: Action;
@@ -444,35 +510,58 @@ function AccountConnections() {
         <Loading error={error} reload={reload} />
       ) : (
         <>
-          <h2 className="sectitle">我的 AI</h2>
-          <div className="connectionRow">
-            <Sparkles size={25} className="ic" />
-            <div>
-              <h3>个人助手</h3>
-              <small>每把钥匙单独授权，有效期 90 天</small>
-            </div>
+          <h2 className="sectitle">连接自己的 AI</h2>
+          <Endpoint origin={data.origin} />
+          {browserAuth && (
+            <ol className="agent-steps">
+              <li>在 AI 应用里添加远程 MCP 服务，粘贴上面的地址。</li>
+              <li>选择浏览器授权（OAuth），客户端 ID 和密钥留空。</li>
+              <li>
+                登录
+                Poketto，核对账号和返回地址。可给设备写个备注，只勾选这次需要的权限，再点「允许所选权限」。
+              </li>
+            </ol>
+          )}
+          <details className="aboutLinks" open={!browserAuth}>
+            <summary>
+              {browserAuth
+                ? "应用不支持浏览器授权？手动配置钥匙"
+                : "使用钥匙连接本机 AI"}
+            </summary>
+            <p>
+              为每个应用单独创建钥匙，有效期 90 天。添加 Streamable HTTP
+              服务，粘贴上面的地址，把钥匙填入令牌栏。如果需要填写请求头，使用
+              Authorization，值为 Bearer
+              加一个空格和钥匙。不要把钥匙发到聊天里。
+            </p>
             <button
-              className="pill accent"
+              className="pill soft"
               onClick={() =>
                 setDialog({ action: { type: "issue" }, settings: data })
               }
             >
-              <Plus size={17} />
+              <KeyRound size={17} />
               创建钥匙
             </button>
-          </div>
-          {!data.workspace && <p>当前服务未启用离线工作区。你仍可管理钥匙。</p>}
+          </details>
+          {!data.workspace && (
+            <p>当前服务未启用离线工作区。AI 只能查看权限和浏览公开作品。</p>
+          )}
+          {!!data.keys.length && <h2 className="sectitle">已授权的 AI</h2>}
+          {data.keys.some((key) => key.oauth) && (
+            <details className="agent-help">
+              <summary>同名应用，怎么认出是哪台设备？</summary>
+              <p>
+                在各台设备上问 AI「请用空参数调用 Poketto 的 repo_exec，告诉我
+                connection
+                编号。」对照下方编号，再给连接加备注。共用同一条连接的设备会显示相同编号。
+              </p>
+            </details>
+          )}
           {data.keys.map((key) => (
             <article key={key.id} className="agent-key">
               <div>
-                <h3>
-                  <KeyRound size={17} />
-                  <bdi>{key.name}</bdi>
-                </h3>
-                <small>
-                  {key.oauth && "OAuth 连接 · 客户端名称未经验证 · "}
-                  {stamp(key.expires)} 到期
-                </small>
+                <Identity agent={key} />
                 <div className="scopeInfo">
                   {scopeNames
                     .filter((s) => key[s])
@@ -493,9 +582,23 @@ function AccountConnections() {
                 )}
               </div>
               <div className="row">
+                {key.oauth && (
+                  <button
+                    className="quiet"
+                    aria-label={"备注 " + title(key)}
+                    onClick={() =>
+                      setDialog({
+                        settings: data,
+                        action: { type: "alias", key },
+                      })
+                    }
+                  >
+                    备注
+                  </button>
+                )}
                 <button
                   className="quiet"
-                  aria-label={"管理权限 " + key.name}
+                  aria-label={"管理权限 " + title(key)}
                   onClick={() =>
                     setDialog({
                       settings: data,
@@ -507,7 +610,7 @@ function AccountConnections() {
                 </button>
                 <button
                   className="quiet agent-danger"
-                  aria-label={"撤销 " + key.name}
+                  aria-label={"撤销 " + title(key)}
                   onClick={() =>
                     setDialog({
                       settings: data,
@@ -520,8 +623,6 @@ function AccountConnections() {
               </div>
             </article>
           ))}
-          <h3 className="agent-address">MCP 服务地址</h3>
-          <Endpoint origin={data.origin} />
           <h2 className="sectitle">外部账号</h2>
           <div className="connectionRow">
             <Gamepad2 size={25} className="ic" />
@@ -563,6 +664,7 @@ function ConsentRequest({ id, username }: { id: string; username: string }) {
   );
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
+  const [alias, setAlias] = useState("");
   useEffect(() => {
     // A restored form can hold a consumed request or a previous account's choices.
     function recheck(event: PageTransitionEvent) {
@@ -578,7 +680,12 @@ function ConsentRequest({ id, username }: { id: string; username: string }) {
       const { redirect } = await api<{ redirect: string }>(
         "/api/agents/consent",
         grants
-          ? { id, approve: true, ...grantPayload(data, grants) }
+          ? {
+              id,
+              approve: true,
+              alias: alias.trim(),
+              ...grantPayload(data, grants),
+            }
           : { id, approve: false },
       );
       const target = new URL(redirect);
@@ -639,6 +746,7 @@ function ConsentRequest({ id, username }: { id: string; username: string }) {
           <div className="agent-value">
             <code dir="ltr">{data.redirectURI}</code>
           </div>
+          <AliasField value={alias} edit={setAlias} busy={busy} />
           <h2 className="sectitle">选择要授予的权限</h2>
           <Permissions
             settings={data}
@@ -675,12 +783,7 @@ export default function Connections() {
       <p>连接自己的 AI 和外部账号。你可以选择愿意提供的内容，随时收回权限。</p>
       <AccountConnections key={user.username} />
       <details className="aboutLinks">
-        <summary>如何在自己的 AI 里使用？</summary>
-        <p>
-          创建钥匙，勾选任务需要的权限。在支持 MCP 的客户端添加 Streamable HTTP
-          服务，填入这里的地址和专属钥匙。如果客户端要求填写请求头，使用
-          Authorization，值为 Bearer 加一个空格和钥匙。
-        </p>
+        <summary>连好以后，可以请 AI 做什么？</summary>
         <p>把下面的请求复制给你的 AI。它完成后，回到 Poketto 检查结果。</p>
         {prompts.map(([href, label, permission, text]) => (
           <div key={href} className="agent-example">

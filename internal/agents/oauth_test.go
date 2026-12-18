@@ -11,7 +11,7 @@ func consent(w *workspaceTest, p Permissions) (CodeGrant, string, string) {
 	w.Helper()
 	verifier := randomID(32)
 	g := CodeGrant{"client", "http://localhost:49151/return", "https://example.test/mcp", base64.RawURLEncoding.EncodeToString(digest(verifier))}
-	code, err := w.Authorize(w.ctx, w.owner, "Desktop client", p, g)
+	code, err := w.Authorize(w.ctx, w.owner, "Desktop client", "desktop", p, g)
 	w.check(err)
 	return g, code, verifier
 }
@@ -69,6 +69,8 @@ func TestOAuthBindingAndWorkspace(t *testing.T) {
 	w.check(w.Current(ctx, k))
 	c := w.claim(k, true)
 	w.check(w.FinishCopy(ctx, &c, false))
+	w.check(w.SetAlias(ctx, w.owner, k.ID, "desktop", "server"))
+	w.check(w.Current(ctx, k))
 	w.Store, err = New(ctx, w.db)
 	w.check(err)
 	next, err := w.Refresh(ctx, g.ClientID, g.Resource, tok.RefreshToken, "steam draft profile write media read")
@@ -81,7 +83,7 @@ func TestOAuthBindingAndWorkspace(t *testing.T) {
 	}
 	fresh, err := w.ResolveOAuth(ctx, next.AccessToken, g.Resource)
 	w.check(err)
-	if fresh.ID != k.ID || tok.RefreshToken == next.RefreshToken {
+	if fresh.ID != k.ID || fresh.Alias != "server" || fresh.Revision != k.Revision || fresh.Permissions != p || tok.RefreshToken == next.RefreshToken {
 		t.Fatal("rotation changed connection or reused refresh")
 	}
 	if after := w.claim(fresh, false); after.Volume != c.Volume {

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -30,6 +31,7 @@ type Permissions struct {
 
 type Key struct {
 	ID, Owner, Name string
+	Alias           string
 	Expires         time.Time
 	Revision        int64
 	OAuth           bool
@@ -48,6 +50,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Store, error) {
  );
  ALTER TABLE poketto_agent_keys ADD COLUMN IF NOT EXISTS read_images boolean NOT NULL DEFAULT false CHECK (NOT read_images OR read_notes);
  ALTER TABLE poketto_agent_keys ADD COLUMN IF NOT EXISTS revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0);
+ ALTER TABLE poketto_agent_keys ADD COLUMN IF NOT EXISTS alias text NOT NULL DEFAULT '';
  ALTER TABLE poketto_agent_keys ADD COLUMN IF NOT EXISTS retain boolean NOT NULL DEFAULT false CHECK (NOT retain OR execute);
  CREATE INDEX IF NOT EXISTS poketto_keys_owner ON poketto_agent_keys(owner,expires_at);`+copySchema+oauthSchema)
 	if err != nil {
@@ -69,7 +72,7 @@ func (p Permissions) valid() bool {
 // Issue returns the secret exactly once. Browser sessions are never agent keys.
 func (s *Store) Issue(ctx context.Context, owner, name string, p Permissions) (string, error) {
 	token := "pkt_" + randomID(32)
-	if _, err := insertKey(ctx, s.db, owner, name, p, token); err != nil {
+	if _, err := insertKey(ctx, s.db, owner, name, "", p, token); err != nil {
 		return "", err
 	}
 	return token, nil
@@ -77,9 +80,9 @@ func (s *Store) Issue(ctx context.Context, owner, name string, p Permissions) (s
 
 func insertKey(ctx context.Context, db interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
-}, owner, name string, p Permissions, token string) (string, error) {
+}, owner, name, alias string, p Permissions, token string) (string, error) {
 	name = strings.TrimSpace(name)
-	if !p.valid() || name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 48 || strings.ContainsAny(name, "\x00\r\n") {
+	if !p.valid() || !ValidAlias(alias) || name == "" || !utf8.ValidString(name) || utf8.RuneCountInString(name) > 48 || strings.ContainsAny(name, "\x00\r\n") {
 		return "", ErrInvalid
 	}
 	oauth := token == ""
@@ -88,9 +91,9 @@ func insertKey(ctx context.Context, db interface {
 	}
 	var id string
 	err := db.QueryRow(ctx, `INSERT INTO poketto_agent_keys
- (id,owner,name,token_hash,read_notes,write_notes,execute,steam_link,draft,profile,read_images,retain,oauth)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$7,$12) RETURNING id`,
-		randomID(16), owner, name, digest(token), p.Read, p.Write, p.Workspace, p.SteamID, p.Draft, p.Profile, p.Media, oauth).Scan(&id)
+ (id,owner,name,token_hash,read_notes,write_notes,execute,steam_link,draft,profile,read_images,retain,oauth,alias)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$7,$12,$13) RETURNING id`,
+		randomID(16), owner, name, digest(token), p.Read, p.Write, p.Workspace, p.SteamID, p.Draft, p.Profile, p.Media, oauth, strings.TrimSpace(alias)).Scan(&id)
 	return id, err
 }
 
@@ -101,12 +104,12 @@ func digest(token string) []byte {
 
 // Read both legacy columns together so enabling the workspace service never
 // upgrades an execution-only key. New grants always write the same value.
-const projection = `SELECT id,owner,name,expires_at,read_notes,write_notes,(execute AND retain),steam_link,draft,profile,read_images,revision,oauth
+const projection = `SELECT id,owner,name,expires_at,read_notes,write_notes,(execute AND retain),steam_link,draft,profile,read_images,revision,oauth,alias
  FROM poketto_agent_keys WHERE expires_at > statement_timestamp() AND `
 
 func scan(row pgx.Row) (Key, error) {
 	var k Key
-	err := row.Scan(&k.ID, &k.Owner, &k.Name, &k.Expires, &k.Read, &k.Write, &k.Workspace, &k.SteamID, &k.Draft, &k.Profile, &k.Media, &k.Revision, &k.OAuth)
+	err := row.Scan(&k.ID, &k.Owner, &k.Name, &k.Expires, &k.Read, &k.Write, &k.Workspace, &k.SteamID, &k.Draft, &k.Profile, &k.Media, &k.Revision, &k.OAuth, &k.Alias)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Key{}, ErrDenied
 	}
@@ -143,6 +146,33 @@ func (s *Store) List(ctx context.Context, owner string) ([]Key, error) {
 		keys = append(keys, key)
 	}
 	return keys, rows.Err()
+}
+
+func ValidAlias(alias string) bool {
+	return utf8.ValidString(alias) && utf8.RuneCountInString(alias) <= 48 && strings.IndexFunc(alias, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '\u2028' || r == '\u2029'
+	}) < 0
+}
+
+// SetAlias compares the previous label independently of the grant revision.
+// Incrementing that revision would invalidate tokens and the workspace.
+func (s *Store) SetAlias(ctx context.Context, owner, id, previous, alias string) error {
+	if !ValidAlias(alias) || !ValidAlias(previous) {
+		return ErrInvalid
+	}
+	tag, err := s.db.Exec(ctx, `UPDATE poketto_agent_keys SET alias=$4
+ WHERE owner=$1 AND id=$2 AND oauth AND alias=$3 AND expires_at > statement_timestamp()`,
+		owner, id, previous, strings.TrimSpace(alias))
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		if _, err := scan(s.db.QueryRow(ctx, projection+"owner=$1 AND id=$2 AND oauth", owner, id)); err != nil {
+			return err
+		}
+		return ErrConflict
+	}
+	return nil
 }
 
 // Update only applies the grant the owner reviewed. Even restoring identical

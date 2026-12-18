@@ -606,6 +606,7 @@ test("signing in resumes OAuth without approving any permissions", async ({
   await page.getByRole("switch", { name: "读取我的笔记" }).click();
   await page.reload();
   await expect(allow).toBeDisabled();
+  await page.getByLabel(/连接备注/).fill("桌面");
   await page.getByRole("switch", { name: "读取我的笔记" }).click();
   expect(submitted).toEqual([]);
   const post = page.waitForRequest(baseURL + consentAPI);
@@ -616,6 +617,7 @@ test("signing in resumes OAuth without approving any permissions", async ({
     {
       id: consentId,
       approve: true,
+      alias: "桌面",
       workspacePolicy: "key-v1",
       read: true,
       media: false,
@@ -671,6 +673,48 @@ test("a failed decision stays on Poketto and denial sends no grants", async ({
   await page.goBack();
   await expect(alert).toContainText("请求已过期");
   await expect(page.getByRole("switch")).toHaveCount(0);
+});
+
+test("identify two OAuth connections and label just one", async ({
+  page,
+  baseURL,
+}) => {
+  await register(page.request, baseURL!);
+  const keys = ["a", "b"].map((char) => ({
+    id: char.repeat(32),
+    alias: "",
+    name: "Google Antigravity",
+    oauth: true,
+    read: true,
+    expires: "2027-02-01",
+  }));
+  await page.route(baseURL + "/api/agents", (route) =>
+    route.fulfill({
+      json: { ...client, origin: "https://example.test", keys },
+    }),
+  );
+  await page.route(baseURL + "/api/agents/alias", (route) => {
+    const body = route.request().postDataJSON();
+    expect(body).toEqual({ id: keys[1].id, previous: "", alias: "服务器" });
+    keys[1].alias = body.alias;
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto("/agents");
+  await expect(page.getByText(/选择浏览器授权/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "创建钥匙" })).toHaveCount(0);
+  await page.getByText(/应用不支持浏览器授权/).click();
+  await expect(page.getByRole("button", { name: "创建钥匙" })).toBeVisible();
+  await page.getByRole("button", { name: /备注 .*bbbbbbbbbb/ }).click();
+  await page.getByRole("textbox", { name: /连接备注/ }).fill("服务器");
+  await page.getByRole("button", { name: "保存备注" }).click();
+  await expect(page.getByText(/服务器 · bbbbbbbbbb/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/Google Antigravity · aaaaaaaaaa/)).toBeVisible();
+  await layout(page);
+  await page.getByRole("button", { name: /撤销 服务器/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("服务器 · bbbbbbbbbb");
+  await expect(dialog).toContainText("客户端名称未经验证 · Google Antigravity");
 });
 
 test("OAuth connections can be narrowed or revoked without rebinding Steam", async ({
@@ -783,7 +827,7 @@ test("appearance persists and AI keys stay scoped, editable and revocable", asyn
   );
   await layout(page);
   await page.locator('main a[href="/agents"]').click();
-  await expect(page.getByText(/你仍可管理钥匙/)).toBeVisible();
+  await expect(page.getByText(/当前服务未启用离线工作区/)).toBeVisible();
   await page.getByRole("button", { name: "创建钥匙" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("switch", { checked: true })).toHaveCount(0);

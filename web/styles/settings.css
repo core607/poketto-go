@@ -49,9 +49,27 @@
 .agent-modal .assistantMark > div {
   min-width: 0;
 }
-.agent-page .agent-address {
-  font-size: 16px;
-  margin: 24px 0 8px;
+.agent-steps {
+  margin: 14px 0;
+  padding-left: 1.4em;
+  line-height: 1.8;
+}
+.agent-page .aboutLinks button.pill {
+  margin-top: 12px;
+}
+.agent-help summary {
+  color: var(--blue);
+  cursor: pointer;
+}
+.agent-help p {
+  margin-top: 10px;
+}
+:is(.agent-key, .agent-modal) bdi {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+:is(.agent-key, .agent-modal) small {
+  display: block;
 }
 .agent-consent {
   max-width: 660px;
@@ -125,7 +143,7 @@
   flex-shrink: 0;
   gap: 20px;
 }
-.agent-key h3 {
+:is(.agent-key, .agent-modal) h3 {
   display: flex;
   align-items: center;
   gap: 8px;

@@ -32,7 +32,8 @@ func (s *site) grants(ctx context.Context, k agents.Key) responseMap {
 	bridge := workspace && s.stageSaves
 	linked := k.SteamID != "" && s.executionCurrent(ctx, k, true)
 	out := responseMap{
-		"workspace": workspace, "sb": workspace && len(s.toolbox) > 0, "sb_save": bridge && k.Write,
+		"connection": k.ID[:10],
+		"workspace":  workspace, "sb": workspace && len(s.toolbox) > 0, "sb_save": bridge && k.Write,
 		"read_notes": k.Read, "read_images": k.Read && k.Media, "write_notes": k.Write,
 		"steam": linked, "prepare_showcase": linked && k.Draft, "profile_draft": k.Profile,
 		"host_calls": bridge, "settings": "/agents", "link_steam": "/steam", "expires": k.Expires.UTC(),
