@@ -35,7 +35,41 @@ export class RequestError extends Error {
     super(message);
   }
 }
-export async function api<T>(url: string, body?: unknown): Promise<T> {
+function publicRead(url: string) {
+  const { pathname, searchParams } = new URL(url, location.origin);
+  if (pathname === "/api/feed")
+    return ["discover", "edition", "topic"].includes(
+      searchParams.get("mode") ?? "discover",
+    );
+  if (pathname === "/api/authors") return !searchParams.has("following");
+  return /^\/api\/(users|posts|games|world)\/[a-zA-Z0-9_-]+$/.test(pathname);
+}
+
+async function fetchPublic(url: string, options: RequestInit) {
+  for (let attempt = 0; ; attempt++) {
+    options.signal?.throwIfAborted();
+    try {
+      const response = await fetch(url, options);
+      if (
+        attempt ||
+        ![502, 503, 504].includes(response.status) ||
+        response.headers.has("Retry-After")
+      )
+        return response;
+      void response.body?.cancel().catch(() => {});
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error;
+      if (attempt) throw new Error("网络连接失败，请检查网络后重试。");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+}
+
+export async function api<T>(
+  url: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   if (!url.startsWith("/api/") || url.includes("\\"))
     throw new Error("无效的请求地址");
   const writing = body !== undefined;
@@ -46,7 +80,9 @@ export async function api<T>(url: string, body?: unknown): Promise<T> {
     headers.set("X-CSRF-Token", csrf);
     if (!isForm) headers.set("Content-Type", "application/json");
   }
-  const response = await fetch(url, {
+  const request = !writing && signal && publicRead(url) ? fetchPublic : fetch;
+  const response = await request(url, {
+    signal,
     method: writing ? "POST" : "GET",
     body: isForm ? body : writing ? JSON.stringify(body) : undefined,
     credentials: "same-origin",
@@ -62,7 +98,9 @@ export async function api<T>(url: string, body?: unknown): Promise<T> {
       result?.error ??
         (response.status === 413
           ? "图片或正文过大。"
-          : "暂时没有收到服务的回应，请重试。"),
+          : response.status === 429
+            ? "请求过于频繁，请稍后重试。"
+            : "暂时没有收到服务的回应，请重试。"),
     );
   }
   return (await response.json()) as T;
@@ -72,18 +110,19 @@ export function useData<T>(url: string | null, version?: unknown) {
   const [state, setState] = useState<Resource<T> | null>(null);
   const [refresh, bump] = useState(0);
   useEffect(() => {
-    let valid = true;
+    const controller = new AbortController();
     if (url)
-      api<T>(url).then(
+      api<T>(url, undefined, controller.signal).then(
         (data) => {
-          if (valid) setState({ url, data, error: "" });
+          if (!controller.signal.aborted) setState({ url, data, error: "" });
         },
         (e) => {
-          if (valid) setState({ url, data: null, error: e.message });
+          if (!controller.signal.aborted)
+            setState({ url, data: null, error: e.message });
         },
       );
     return () => {
-      valid = false;
+      controller.abort();
     };
   }, [url, refresh, version]);
   const active = state?.url === url ? state : null;
