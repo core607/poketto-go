@@ -2,7 +2,9 @@
 
 ## Connect through your browser
 
-For a remote MCP client that supports public OAuth clients and dynamic registration, enter the HTTPS address ending in `/mcp` and select OAuth. Leave the client ID and secret blank. After signing in on Poketto, verify the account and return address. Client names are self-reported. Select only the permissions you intend to grant, then allow the connection or decline it. Signing in alone grants nothing.
+Copy the HTTPS address ending in `/mcp` from connection settings at `/agents`. Add it as a remote MCP service in your AI app and choose OAuth. Leave the client ID and secret blank. This requires public client support and dynamic registration. After signing in on Poketto, verify the account and return address. Client names are self-reported. Select only the permissions you intend to grant, then allow the connection or decline it. Signing in alone grants nothing.
+
+You can add a private label such as “Windows PC” during approval or later on the web settings page. To tell identical client names apart, ask each AI to call `repo_exec` with `{}` and match its `connection` number to the one on the page. Devices sharing a grant share a number. Editing a label leaves permissions and workspace files intact. The label stays private to the owner.
 
 Open `/agents` to narrow permissions or disconnect. Additional permissions or a replacement Steam account require a new authorization. Each connection lasts at most 90 days. A client can renew its access for up to 30 days after its last refresh, within that ceiling. If the review page expires, start again in the client.
 

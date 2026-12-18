@@ -26,6 +26,7 @@ func (s *site) registerOAuth(mux *http.ServeMux) {
 const expiredConsent = "授权请求已过期或浏览器会话已更改。请从客户端重新连接。"
 
 type consentDecision struct {
+	Alias                                     string
 	ID, WorkspacePolicy, Link                 string
 	Approve                                   *bool
 	Read, Media, Write, Profile, Steam, Draft bool
@@ -77,6 +78,9 @@ func (s *site) decide(r *http.Request, u account.User, in consentDecision) (stri
 	if s.staleWorkspacePolicy("issue", in.WorkspacePolicy) {
 		return workspaceConflict, 409
 	}
+	if !agents.ValidAlias(in.Alias) {
+		return invalidAlias, 422
+	}
 	p := agents.Permissions{Read: in.Read, Media: in.Media, Write: in.Write, Profile: in.Profile, Draft: in.Draft, Workspace: s.copies}
 	if in.Steam {
 		link, err := s.steam.Connection(ctx, u.ID)
@@ -105,7 +109,7 @@ func (s *site) decide(r *http.Request, u account.User, in consentDecision) (stri
 	if _, ok = s.pending.lookup(r, in.ID, true); !ok {
 		return expiredConsent, 400
 	}
-	code, err := s.keys.Authorize(ctx, u.ID, a.name, p, a.grant)
+	code, err := s.keys.Authorize(ctx, u.ID, a.name, in.Alias, p, a.grant)
 	if err != nil {
 		return "授权未确认，请在连接管理里检查后重新发起。", 503
 	}

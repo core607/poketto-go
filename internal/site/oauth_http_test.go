@@ -158,6 +158,8 @@ func TestOAuthBrowserToMCP(t *testing.T) {
 	b.token = sessionToken
 	b.post(consent, responseMap{"id": id, "approve": true, "profile": true}, 403)
 	b.post(consent, responseMap{"id": id, "approve": true, "write": true}, 422)
+	b.post(consent, responseMap{"id": id, "approve": true, "read": true, "alias": "bad\nlabel"}, 422)
+	approve["alias"] = "desktop"
 	result := b.post(consent, approve, 200)
 	b.post(consent, approve, 400)
 	target, err := url.Parse(result["redirect"].(string))
@@ -171,9 +173,52 @@ func TestOAuthBrowserToMCP(t *testing.T) {
 	b.redeem(v, 400)
 	v.Del("resource")
 	pair := b.redeem(v, 200)
+	var listing struct {
+		Keys []struct {
+			ID, Alias, Name string
+			Revision        int64
+		}
+	}
+	first := func() string {
+		t.Helper()
+		page := b.do("GET", "/api/agents", "", "", 200)
+		if json.Unmarshal(page.Body.Bytes(), &listing) != nil || len(listing.Keys) != 1 || listing.Keys[0].Name != "Mobile reader" || listing.Keys[0].Revision != 1 {
+			t.Fatal("unexpected client identity or revision")
+		}
+		return listing.Keys[0].Alias
+	}
+	if first() != "desktop" || strings.Contains(target.String(), "desktop") {
+		t.Fatal("private alias missing or leaked")
+	}
+	keyID := listing.Keys[0].ID
+	const endpoint = "/api/agents/alias"
+	change := responseMap{"id": keyID, "previous": "desktop", "alias": " server "}
+	b.token = ""
+	b.post(endpoint, change, 403)
+	b.token = sessionToken
+	b.post(endpoint, responseMap{"id": keyID, "alias": "test", "write": true}, 400)
+	b.post(endpoint, responseMap{"id": keyID, "alias": strings.Repeat("字", 49)}, 422)
+	otherUser := &oauthBrowser{T: t, h: b.h, cookies: map[string]*http.Cookie{}}
+	otherUser.do("GET", "/api/session", "", "", 200)
+	otherUser.token = otherUser.cookies[cookieName].Value
+	otherUser.post("/api/register", responseMap{"username": "Other", "password": "a secure local password"}, 200)
+	otherUser.token = otherUser.cookies[cookieName].Value
+	otherUser.post(endpoint, change, 404)
+	b.post(endpoint, change, 200)
+	b.post(endpoint, change, 409)
+	if first() != "server" {
+		t.Fatal("alias not saved")
+	}
 	b.token = pair["access"]
-	if !strings.Contains(mcp(200).Body.String(), `"read_notes":true`) {
-		t.Fatal("granted scope unavailable")
+	status := mcp(200).Body.String()
+	if !strings.Contains(status, `"read_notes":true`) || !strings.Contains(status, `"connection":"`+keyID[:10]+`"`) ||
+		strings.Contains(status, `"server"`) || strings.Contains(status, keyID) {
+		t.Fatal("unexpected grant or connection disclosure")
+	}
+	b.token = sessionToken
+	b.post(endpoint, responseMap{"id": keyID, "previous": "server", "alias": ""}, 200)
+	if first() != "" {
+		t.Fatal("alias not cleared")
 	}
 	refresh := url.Values{"grant_type": {"refresh_token"}, "client_id": {b.client}, "refresh_token": {pair["refresh"]}, "scope": {"read write"}}
 	other := b.post("/oauth/register", responseMap{"redirect_uris": []string{oauthCallback}}, 201)

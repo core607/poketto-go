@@ -75,7 +75,7 @@ func (s *Store) oauthTx(ctx context.Context) (pgx.Tx, error) {
 }
 
 // Authorize binds the reviewed permissions and exact callback to one connection.
-func (s *Store) Authorize(ctx context.Context, owner, name string, p Permissions, g CodeGrant) (string, error) {
+func (s *Store) Authorize(ctx context.Context, owner, name, alias string, p Permissions, g CodeGrant) (string, error) {
 	raw, err := base64.RawURLEncoding.Strict().DecodeString(g.Challenge)
 	if g.ClientID == "" || g.RedirectURI == "" || g.Resource == "" || err != nil || len(raw) != 32 || len(g.Challenge) != 43 {
 		return "", ErrInvalid
@@ -87,7 +87,7 @@ func (s *Store) Authorize(ctx context.Context, owner, name string, p Permissions
 		return "", err
 	}
 	defer tx.Rollback(ctx)
-	id, err := insertKey(ctx, tx, owner, name, p, "")
+	id, err := insertKey(ctx, tx, owner, name, alias, p, "")
 	if err != nil {
 		return "", err
 	}
