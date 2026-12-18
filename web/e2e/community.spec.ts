@@ -239,6 +239,105 @@ test("the profile and share card keep the account badge across themes", async ({
   await expect(notices.nth(1).locator(".botBadge")).toHaveCount(0);
 });
 
+test("a guest reads through the author without looping; a new account starts fresh", async ({
+  request,
+  page,
+  baseURL,
+}) => {
+  const { username, headers } = await register(request, baseURL!);
+  async function publish(title: string, kind = "note") {
+    const saved = await request.post("/api/notes/save", {
+      headers,
+      multipart: { title, body: "晚饭时的雨声", kind },
+    });
+    expect(saved.status()).toBe(200);
+    const { id, revision } = await saved.json();
+    const published = await request.post("/api/notes/" + id + "/publish", {
+      headers,
+      data: { revision, version: 0, confirm: true },
+    });
+    expect(published.status()).toBe(200);
+    return "/p/" + (await published.json()).id;
+  }
+  const rain = await publish("厨房的雨声", "audio");
+  const cabbage = await publish("白菜");
+  const rice = await publish("番茄饭");
+  const links = page.locator("article.article a.mini");
+  await page.goto(rice);
+  await expect(links.first()).toHaveAttribute("href", cabbage);
+  await page
+    .locator('article.article a.byline[href="/u/' + username + '"]')
+    .click();
+  await page.locator('main a[href="' + cabbage + '"]').click();
+  await expect(links.first()).toHaveAttribute("href", rain);
+  await expect(
+    page.locator('article.article a.mini[href="' + rice + '"]'),
+  ).toHaveCount(0);
+  await page.reload();
+  await expect(links.first()).toHaveAttribute("href", rain);
+  await layout(page);
+
+  // Register directly so the old guest history is still present on reload.
+  await register(page.request, baseURL!);
+  await page.reload();
+  await expect(links.first()).toHaveAttribute("href", rice);
+  await links.first().click();
+  await expect(page).toHaveURL(rice);
+  await expect(links.first()).toHaveAttribute("href", rain);
+  await page.goBack();
+  await expect(page).toHaveURL(cabbage);
+  await expect(links.first()).toHaveAttribute("href", rain);
+  await expect(
+    page.locator('article.article a.mini[href="' + rice + '"]'),
+  ).toHaveCount(0);
+});
+
+test("empty Discover filters lead to their own creation flow or back to all works", async ({
+  page,
+  baseURL,
+}) => {
+  await page.route(baseURL + "/api/feed?*", (route) =>
+    route.fulfill({
+      json: { items: [], more: false, topicAuthors: 0, topicWorks: 0 },
+    }),
+  );
+  await page.goto("/discover");
+  const empty = page.locator(".pub-empty");
+  for (const [tab, target] of [
+    ["笔记", "/create?type=note"],
+    ["展柜", "/steam/create"],
+    ["相册", "/create?type=album"],
+    ["互动", "/create?type=interactive"],
+    ["声音", "/create?type=audio"],
+  ]) {
+    await page.locator(".riverNav").getByRole("link", { name: tab }).click();
+    await expect(empty.getByRole("heading")).toContainText(tab);
+    await expect(empty.locator(".pill")).toHaveAttribute("href", target);
+    await expect(empty.getByRole("link", { name: "查看全部" })).toHaveAttribute(
+      "href",
+      "/discover",
+    );
+    await layout(page);
+  }
+  await empty.getByRole("link", { name: "做一段旋律" }).click();
+  await expect(page).toHaveURL("/create?type=audio");
+  await expect(
+    page.getByRole("heading", { name: "登录 Poketto" }),
+  ).toBeVisible();
+  await page.goBack();
+  await empty.getByRole("link", { name: "查看全部" }).click();
+  await expect(page).toHaveURL("/discover");
+  await expect(page.locator(".firstPost")).toBeVisible();
+
+  await register(page.request, baseURL!);
+  await page.goto("/discover?kind=album");
+  await empty.getByRole("link", { name: "整理一本相册" }).click();
+  await expect(page.getByRole("heading", { name: "新建相册" })).toBeVisible();
+  await page.goto("/saved?kind=album");
+  await expect(empty.getByRole("heading")).toHaveText("这里还没有这种作品");
+  await expect(empty.locator('a[href^="/create"]')).toHaveCount(0);
+});
+
 test("a reader finds and follows a writer while later edits remain private", async ({
   request,
   page,

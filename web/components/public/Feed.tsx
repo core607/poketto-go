@@ -373,6 +373,14 @@ export function TopicTicket({ data, join }: { data: Feed; join?: boolean }) {
   );
 }
 
+const firstWork: Record<Kind, [string, string]> = {
+  note: ["还没有公开笔记", "写一篇笔记"],
+  album: ["还没有公开相册", "整理一本相册"],
+  showcase: ["还没有公开展柜", "布置游戏展柜"],
+  audio: ["还没有人分享声音作品", "做一段旋律"],
+  interactive: ["还没有人分享互动作品", "做个游戏抽签器"],
+};
+
 const titles: Record<string, string> = {
   following: "关注动态",
   topic: "坐慢车去看海",
@@ -392,6 +400,10 @@ export default function Stream({ mode }: { mode: string }) {
       page,
   );
   const { data, reload } = feed;
+  const emptyKind =
+    mode === "discover" && page === 1
+      ? kinds.find((k) => k === kind)
+      : undefined;
   if (!data) return <Loading {...feed} />;
   return (
     <div className="river">
@@ -489,6 +501,22 @@ export default function Stream({ mode }: { mode: string }) {
             </Link>
           </section>
         </>
+      ) : !data.items.length && emptyKind ? (
+        <Empty title={firstWork[emptyKind][0]}>
+          <Link
+            className="pill warm"
+            href={
+              emptyKind === "showcase"
+                ? "/steam/create"
+                : "/create?type=" + emptyKind
+            }
+          >
+            {firstWork[emptyKind][1]}
+          </Link>
+          <Link className="tlink" href={href({ kind: "" })}>
+            查看全部
+          </Link>
+        </Empty>
       ) : (
         !data.items.length && (
           <Empty

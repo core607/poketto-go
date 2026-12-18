@@ -18,7 +18,15 @@ import {
   withLibraryTags,
   type Choice,
 } from "@/lib/picker";
-import type { Detail, Feed, Game, GamePage, Post } from "@/lib/community";
+import { nextReads, sharedGames } from "@/lib/reading";
+import type {
+  Detail,
+  Feed,
+  Game,
+  GamePage,
+  Post,
+  Profile,
+} from "@/lib/community";
 import { AccountName, Avatar } from "@/components/Avatar";
 import Markdown from "@/components/Markdown";
 import Sound from "@/components/Sound";
@@ -530,37 +538,45 @@ export default function Reader({ id }: { id: string }) {
   );
   const { prefs, setPrefs, user } = useApp();
   const visited = detail.data?.post.id;
-  const username = user?.username;
+  // Reader mounts per post, after the session resolves. An empty username
+  // is reserved for guests. The library shows only the most recent 12.
+  const key = "poketto:seen:" + (user?.username ?? "");
+  const [seen, setSeen] = useState(() => recentIds(key));
   useEffect(() => {
-    if (!visited || !username) return;
-    const key = "poketto:seen:" + username;
-    const ids = [
-      visited,
-      ...recentIds(key).filter((id) => id !== visited),
-    ].slice(0, 12);
+    if (!visited) return;
     try {
+      const ids = [visited, ...seen.filter((id) => id !== visited)].slice(
+        0,
+        12,
+      );
       sessionStorage.setItem(key, JSON.stringify(ids));
     } catch {
       /* History is optional. */
     }
-  }, [visited, username]);
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) setSeen(recentIds(key));
+    }
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, [visited, key, seen]);
+  const author = useData<Profile>(
+    detail.data
+      ? "/api/users/" +
+          encodeURIComponent(detail.data.post.author.username) +
+          "?kind=original"
+      : null,
+  );
   const related = useData<Feed>(
     detail.data ? "/api/feed?kind=" + detail.data.post.kind : null,
   );
   if (!detail.data) return <Loading {...detail} />;
   const { post } = detail.data;
-  const suggestions = related.data?.items.filter((p) => p.id !== id) ?? [];
-  const sharedGames = (other: Post) =>
-    post.games.filter((game) =>
-      other.games.some((g) => g.appId === game.appId),
-    );
-  const shared = suggestions
-    .filter(
-      (p) =>
-        p.author.username !== post.author.username && sharedGames(p).length,
-    )
-    .slice(0, 4);
-  const others = suggestions.filter((p) => !shared.includes(p)).slice(0, 3);
+  const { shared, others } = nextReads(
+    post,
+    seen,
+    author.data?.posts.items ?? [],
+    author.loading ? [] : (related.data?.items ?? []),
+  );
   return (
     <div className="container readpage readerNarrow">
       <article className={"article" + (prefs.large ? " larger" : "")}>
@@ -637,7 +653,7 @@ export default function Reader({ id }: { id: string }) {
                 <span className="who">
                   <small>
                     <AccountName account={other.author} /> ·{" "}
-                    {sharedGames(other)
+                    {sharedGames(post, other)
                       .map((g) => g.name)
                       .join("、")}
                   </small>
@@ -651,7 +667,7 @@ export default function Reader({ id }: { id: string }) {
           </details>
         )}
         <Discussion detail={detail.data} reload={detail.reload} />
-        {!!others?.length && (
+        {!!others.length && (
           <>
             <h2 className="sectitle">接着逛逛</h2>
             {others.map((p) => (
