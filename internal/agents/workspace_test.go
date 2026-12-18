@@ -237,7 +237,7 @@ func TestWorkspaceCapacityAndCollection(t *testing.T) {
 	revoke := w.issue("")
 	retired := w.claim(revoke, true)
 	w.check(w.FinishCopy(w.ctx, &retired, false))
-	for range 2 {
+	for range workspaceLimit - 2 {
 		w.claim(w.issue(""), true)
 	}
 	extra := w.issue("")
@@ -274,7 +274,7 @@ func TestWorkspaceIdleExpiryAndCleanupRetry(t *testing.T) {
 	}
 	_, err := w.db.Exec(w.ctx, "UPDATE poketto_agent_copies SET expires='epoch' WHERE id=$1", idle.ID)
 	w.check(err)
-	for range 4 {
+	for range workspaceLimit {
 		w.claim(w.issue(""), true)
 	}
 	unavailable := errors.New("unavailable")
@@ -298,5 +298,30 @@ func TestWorkspaceIdleExpiryAndCleanupRetry(t *testing.T) {
 	}))
 	if retried != idle.Volume {
 		t.Fatal("restart lost a cleanup retry")
+	}
+}
+
+func TestIndependentClientsKeepTheirVolumesAtCapacity(t *testing.T) {
+	w := workspaceSetup(t)
+	clients := make(map[string]Key)
+	for range 8 {
+		key := w.issue("")
+		c := w.claim(key, true)
+		if _, shared := clients[c.Volume]; shared {
+			t.Fatal("distinct connections shared a volume")
+		}
+		clients[c.Volume] = key
+		w.check(w.FinishCopy(w.ctx, &c, false))
+	}
+	waiting := w.issue("")
+	if _, _, err := w.BeginWorkspace(w.ctx, waiting); !errors.Is(err, ErrCopyLimit) {
+		t.Fatal("expected capacity rejection", err)
+	}
+	for volume, key := range clients {
+		c := w.claim(key, false)
+		if c.Volume != volume {
+			t.Fatal("workspace was replaced at capacity")
+		}
+		w.check(w.FinishCopy(w.ctx, &c, false))
 	}
 }
