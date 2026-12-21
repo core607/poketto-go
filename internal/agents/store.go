@@ -52,7 +52,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Store, error) {
  ALTER TABLE poketto_agent_keys ADD COLUMN IF NOT EXISTS revision bigint NOT NULL DEFAULT 1 CHECK (revision > 0);
  ALTER TABLE poketto_agent_keys ADD COLUMN IF NOT EXISTS alias text NOT NULL DEFAULT '';
  ALTER TABLE poketto_agent_keys ADD COLUMN IF NOT EXISTS retain boolean NOT NULL DEFAULT false CHECK (NOT retain OR execute);
- CREATE INDEX IF NOT EXISTS poketto_keys_owner ON poketto_agent_keys(owner,expires_at);`+copySchema+oauthSchema)
+ CREATE INDEX IF NOT EXISTS poketto_keys_owner ON poketto_agent_keys(owner,expires_at);`+copySchema+oauthSchema+operationSchema)
 	if err != nil {
 		return nil, err
 	}

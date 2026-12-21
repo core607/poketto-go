@@ -196,5 +196,5 @@ func (s *Store) CollectCopies(ctx context.Context, remove func(context.Context, 
 			return errors.Join(failure, err)
 		}
 	}
-	return failure
+	return errors.Join(failure, s.collectOperations(ctx))
 }
