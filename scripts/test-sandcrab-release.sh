@@ -97,6 +97,7 @@ timeout_millis = 10000
 session_ttl_millis = 60000
 output_limit_bytes = 32768
 network = "none"
+reduce_host_metadata = true
 host_calls = false
 
 [profiles.pokettocalls]
@@ -113,6 +114,7 @@ timeout_millis = 10000
 session_ttl_millis = 60000
 output_limit_bytes = 32768
 network = "none"
+reduce_host_metadata = true
 host_calls = true
 EOF
 

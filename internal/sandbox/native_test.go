@@ -15,7 +15,7 @@ import (
 func TestNativeRelease(t *testing.T) {
 	socket := os.Getenv("POKETTO_TEST_SANDCRAB_SOCKET")
 	if socket == "" {
-		t.Skip("requires POKETTO_TEST_SANDCRAB_SOCKET for a disposable Sandcrab v0.5.0 daemon")
+		t.Skipf("requires POKETTO_TEST_SANDCRAB_SOCKET for a disposable Sandcrab v%s daemon", supportedRelease)
 	}
 	client, err := New(socket, os.Getenv("POKETTO_TEST_SANDCRAB_PROFILE"))
 	if err != nil {
@@ -123,8 +123,17 @@ PY`, controlSocket, hostSentinel, port)
 	})
 	t.Run("toolbox", func(t *testing.T) {
 		result, err := client.Run(t.Context(), Request{
-			Command: "sb --help && sb hello --name Forest",
-			Files:   map[string][]byte{".sb/commands.json": []byte(`{"version":1,"commands":[{"name":"hello","args":[{"name":"name","kind":"str"}],"exec":["/bin/cat"]}]}`)},
+			Command: `python3 - <<'PY'
+import ctypes, errno, json, os, subprocess
+assert os.listdir('/proc') == [] and os.statvfs('/proc').f_flag & os.ST_RDONLY
+libc = ctypes.CDLL(None, use_errno=True)
+for call in (libc.uname, libc.sysinfo):
+    assert call(ctypes.create_string_buffer(1024)) == -1 and ctypes.get_errno() == errno.EPERM
+subprocess.run(['sb', '--help'], check=True)
+reply = subprocess.check_output(['sb', 'hello', '--name', 'Forest'])
+print(json.loads(reply)['name'])
+PY`,
+			Files: map[string][]byte{".sb/commands.json": []byte(`{"version":1,"commands":[{"name":"hello","args":[{"name":"name","kind":"str"}],"exec":["/bin/cat"]}]}`)},
 		})
 		if err != nil || result.State != "succeeded" || !strings.Contains(result.Stdout, "Forest") {
 			t.Fatalf("native sb invocation: %+v (%v)", result, err)

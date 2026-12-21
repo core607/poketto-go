@@ -1,5 +1,5 @@
-github.com/core607/sandcrab/sdk/go v0.5.0 h1:+Tk4Tg6bBs2IDvCBDUfY/s1AuFUJFdrq4Ls8GbZLn54=
-github.com/core607/sandcrab/sdk/go v0.5.0/go.mod h1:4Lz0DzY6/TyvH6+BCiMYiJH0s27DJ4Plim74OqhPpBQ=
+github.com/core607/sandcrab/sdk/go v0.6.0 h1:ibFri/73B6DTWjjoZEo0eFpVFe98f7cirl/o6yzxhJY=
+github.com/core607/sandcrab/sdk/go v0.6.0/go.mod h1:4Lz0DzY6/TyvH6+BCiMYiJH0s27DJ4Plim74OqhPpBQ=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=

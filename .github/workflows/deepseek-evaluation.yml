@@ -49,10 +49,10 @@ jobs:
           set -euo pipefail
           archive="$RUNNER_TEMP/sandcrab-linux-x86_64.zip"
           curl --fail --silent --show-error --location --retry 3 --proto '=https' --proto-redir '=https' \
-            --output "$archive" https://github.com/core607/sandcrab/releases/download/v0.5.0/sandcrab-linux-x86_64.zip
+            --output "$archive" https://github.com/core607/sandcrab/releases/download/v0.6.0/sandcrab-linux-x86_64.zip
       - name: Check a real MCP save in a disposable notebook
         env:
-          SHA256: 53fd7767fa0581c29e9fe05c5d57d3f290417abcef94578545c22c2cfba7a6dc
+          SHA256: 74683634c7ac9517b19e9b8fd2f192459c5b677402ae2a58caba0cae28b055eb
           PGPORT: '55467'
           PGUSER: postgres
           PAID_OPT_IN: ${{ inputs.confirm_paid || (github.event_name == 'schedule' && vars.DEEPSEEK_NIGHTLY_EVAL == 'true') }}

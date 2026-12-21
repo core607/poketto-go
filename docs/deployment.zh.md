@@ -108,7 +108,9 @@ server {
 
 ## 可选的离线执行
 
-在使用 systemd 和 cgroup v2 的 Linux 主机上运行官方 Sandcrab `v0.5.0`。使用专用配置，将 Unix 套接字限制给 Poketto 服务身份。来宾命令以非特权用户运行，只以只读方式挂载所需运行环境和工具。来宾挂载范围须排除应用数据、套接字、数据库访问和密钥。设置 `network = "none"` 和 `host_calls = false`。仅当 `POKETTO_SB_SAVES=on` 时，在专用离线配置中启用 `host_calls = true`。限制 CPU、内存、进程数、临时磁盘、传输量、输出和执行时间。适配器在每次准入时核对发布版本、会话及文件能力和离线配置。 [适配器检查](../internal/sandbox/protocol.go)及[已测试配置](../scripts/test-sandcrab-release.sh)
+在使用 systemd 和 cgroup v2 的 Linux 主机上运行官方 Sandcrab `v0.6.0`。使用专用配置，将 Unix 套接字限制给 Poketto 服务身份。来宾命令以非特权用户运行，只以只读方式挂载所需运行环境和工具。来宾挂载范围须排除应用数据、套接字、数据库访问和密钥。设置 `network = "none"` 和 `host_calls = false`。仅当 `POKETTO_SB_SAVES=on` 时，在专用离线配置中启用 `host_calls = true`。限制 CPU、内存、进程数、临时磁盘、传输量、输出和执行时间。适配器在每次准入时核对发布版本、会话及文件能力和离线配置。 [适配器检查](../internal/sandbox/protocol.go)及[已测试配置](../scripts/test-sandcrab-release.sh)
+
+两种离线配置都设置 `reduce_host_metadata = true`。来宾看到的 `/proc` 为空且只读，调用 `uname` 和 `sysinfo` 会收到 `EPERM`。上线前请验证依赖这些接口的工具能否正常运行。来宾仍与宿主共享内核。
 
 将发布包的 `poketto-tools` 作为可执行文件安装到隔离环境配置指定的只读工具目录。Sandcrab 提供原生 `sb`，部署时确保配套的 `sandcrab-native`、`sandcrab-agent`、`sb` 和 `bwrap` 与服务程序在同一目录。安装后校验发布包并运行[真实代理命令](../.github/workflows/sandcrab.yml)。
 

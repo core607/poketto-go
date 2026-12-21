@@ -207,7 +207,7 @@ func TestNativeAgentExecution(t *testing.T) {
 	owner.form(t, "/steam/demo", formFields(t, owner.get(t, "/steam", 200).body, "csrf"), 303)
 	seed := owner.saveAPI(t, map[string]string{"title": "Private report", "body": "private work"}, 200)
 	key, client := grantAgent(t, owner, "read", "write", "steam", "media")
-	cmd := "set -e; cat AGENTS.md; sb status; sb notes; sb games --limit 1; cat notes/" + seed.ID + ".md; echo hello > .tmp/word; echo once >/tmp/ephemeral"
+	cmd := "set -e; test ! -e /proc/meminfo; cat AGENTS.md; sb status; sb notes; sb games --limit 1; cat notes/" + seed.ID + ".md; echo hello > .tmp/word; echo once >/tmp/ephemeral"
 	out := invoke(t, client, "repo_exec", args{"command": cmd, "artifact": ".tmp/word"}, false)
 	includes(t, out, seed.ID, "private work", "Private report", "日落铁路", "offline", "hello", "workspace_expires")
 	excludes(t, out, "苔藓邮局", `"copy"`, key)

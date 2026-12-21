@@ -69,7 +69,7 @@ type Result struct {
 	ExitCode  *int
 	Truncated bool
 	// Files is complete or nil. Each named file is snapshotted with guest
-	// writers frozen. Sandcrab v0.5.0 does not freeze across multiple snapshots.
+	// writers frozen. Writers can resume between snapshots.
 	Files map[string][]byte
 }
 
