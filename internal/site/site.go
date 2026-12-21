@@ -46,7 +46,7 @@ type site struct {
 	community          *community.Store
 	steam              *steam.Store
 	keys               *agents.Store
-	runner             *sandbox.Client
+	routes             *sandbox.Router
 	copies             bool
 	stageSaves         bool
 	publicHost         string
@@ -116,28 +116,42 @@ func New(ctx context.Context, pool *pgxpool.Pool, root string) (*Server, error) 
 	default:
 		return nil, errors.New("invalid POKETTO_SB_SAVES")
 	}
-	if socket := os.Getenv("POKETTO_SANDCRAB_SOCKET"); socket != "" {
-		tools, e := guestcmd.Registry()
-		if e != nil {
-			return nil, e
+	socket, profile := os.Getenv("POKETTO_SANDCRAB_SOCKET"), os.Getenv("POKETTO_SANDCRAB_PROFILE")
+	raw, state := os.Getenv("POKETTO_SANDCRAB_NODES"), os.Getenv("POKETTO_SANDCRAB_STATE")
+	storage := os.Getenv("POKETTO_COPY_STORAGE")
+	if raw != "" || state != "" {
+		if socket != "" || profile != "" || storage != "on" {
+			return nil, errors.New("Sandcrab nodes require copy storage and no single socket or profile")
 		}
-		s.toolbox = tools.Manifest()
+		s.routes, err = sandbox.NewRouter(raw, state, s.stageSaves)
+		if err != nil {
+			return nil, err
+		}
+	} else if socket != "" {
 		connect := sandbox.New
 		if s.stageSaves {
 			connect = sandbox.NewStagingClient
 		}
-		s.runner, err = connect(socket, os.Getenv("POKETTO_SANDCRAB_PROFILE"))
+		client, err := connect(socket, profile)
 		if err != nil {
 			return nil, errors.New("invalid Sandcrab socket or profile")
 		}
+		if storage == "on" {
+			if err := client.CheckCopies(ctx); err != nil {
+				return nil, err
+			}
+		}
+		s.routes = sandbox.Local(client)
 	}
-	if option := os.Getenv("POKETTO_COPY_STORAGE"); option != "" {
-		if option != "on" || s.runner == nil {
+	if storage != "" {
+		if storage != "on" || s.routes == nil {
 			return nil, errors.New("POKETTO_COPY_STORAGE needs on and a Sandcrab profile")
 		}
-		if err := s.runner.CheckCopies(ctx); err != nil {
+		tools, err := guestcmd.Registry()
+		if err != nil {
 			return nil, err
 		}
+		s.toolbox = tools.Manifest()
 		s.copies = true
 	}
 	if raw := os.Getenv("POKETTO_PUBLIC_URL"); raw != "" {

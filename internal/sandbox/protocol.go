@@ -55,13 +55,14 @@ func unixProtocol(socketPath string) protocol {
 }
 
 type profileLimits struct {
-	volumes          bool
-	Network          json.RawMessage `json:"network"`
-	HostCalls        *bool           `json:"hostCalls"`
-	SessionTTLMillis int             `json:"sessionTtlMillis"`
-	TimeoutMillis    int             `json:"timeoutMillis"`
-	OutputLimitBytes int             `json:"outputLimitBytes"`
-	TransferBytes    int             `json:"transferBytes"`
+	volumes            bool
+	ReduceHostMetadata bool            `json:"reduceHostMetadata"`
+	Network            json.RawMessage `json:"network"`
+	HostCalls          *bool           `json:"hostCalls"`
+	SessionTTLMillis   int             `json:"sessionTtlMillis"`
+	TimeoutMillis      int             `json:"timeoutMillis"`
+	OutputLimitBytes   int             `json:"outputLimitBytes"`
+	TransferBytes      int             `json:"transferBytes"`
 }
 
 func (c *Client) discover(ctx context.Context) (string, profileLimits, error) {
@@ -90,6 +91,9 @@ func (c *Client) discover(ctx context.Context) (string, profileLimits, error) {
 		return "", profileLimits{}, errors.New("Sandcrab profile reports invalid limits")
 	}
 	profile.volumes = slices.Contains(info.Capabilities, "volumes")
+	if c.reduced && (!profile.ReduceHostMetadata || !profile.volumes) {
+		return "", profileLimits{}, errors.New("routed Sandcrab profile requires reduced host metadata and volumes")
+	}
 	return info.ServerID, profile, nil
 }
 

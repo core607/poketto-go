@@ -62,6 +62,27 @@ func (w *workspaceTest) claim(k Key, wantFresh bool) Copy {
 	return c
 }
 
+func TestWorkspaceAbandonBeforePlacement(t *testing.T) {
+	w := workspaceSetup(t)
+	k := w.issue("")
+	empty := w.claim(k, true)
+	w.check(w.AbandonUnplaced(w.ctx, empty))
+	actual := w.claim(k, true)
+	if err := w.AbandonUnplaced(w.ctx, empty); !errors.Is(err, ErrCopy) {
+		t.Fatal("stale admission changed the new reservation", err)
+	}
+	w.check(w.FinishCopy(w.ctx, &actual, false))
+	live := w.claim(k, false)
+	if err := w.AbandonUnplaced(w.ctx, live); !errors.Is(err, ErrCopy) {
+		t.Fatal("a reusable volume lost its cleanup record", err)
+	}
+	w.check(w.FinishCopy(w.ctx, &live, false))
+	w.check(w.CollectCopies(w.ctx, func(context.Context, string, string) error {
+		t.Fatal("unplaced reservation queued for remote cleanup")
+		return nil
+	}))
+}
+
 func TestWorkspaceIgnoresExplicitCopies(t *testing.T) {
 	w := workspaceSetup(t)
 	k := w.issue("")
@@ -247,7 +268,10 @@ func TestWorkspaceCapacityAndCollection(t *testing.T) {
 	w.check(w.Revoke(w.ctx, revoke.Owner, revoke.ID))
 	w.claim(extra, true)
 	removed := map[string]bool{}
-	w.check(w.CollectCopies(w.ctx, func(_ context.Context, v string) error {
+	w.check(w.CollectCopies(w.ctx, func(_ context.Context, owner, v string) error {
+		if owner != w.owner {
+			t.Fatal("lost owner")
+		}
 		removed[v] = true
 		return nil
 	}))
@@ -278,8 +302,8 @@ func TestWorkspaceIdleExpiryAndCleanupRetry(t *testing.T) {
 		w.claim(w.issue(""), true)
 	}
 	unavailable := errors.New("unavailable")
-	err = w.CollectCopies(w.ctx, func(_ context.Context, v string) error {
-		if v != idle.Volume {
+	err = w.CollectCopies(w.ctx, func(_ context.Context, owner, v string) error {
+		if owner != k.Owner || v != idle.Volume {
 			t.Fatal("removed a live volume")
 		}
 		return unavailable
@@ -292,7 +316,10 @@ func TestWorkspaceIdleExpiryAndCleanupRetry(t *testing.T) {
 	w.Store, err = New(w.ctx, w.db)
 	w.check(err)
 	var retried string
-	w.check(w.CollectCopies(w.ctx, func(_ context.Context, v string) error {
+	w.check(w.CollectCopies(w.ctx, func(_ context.Context, owner, v string) error {
+		if owner != k.Owner {
+			t.Fatal("lost owner")
+		}
 		retried = v
 		return nil
 	}))

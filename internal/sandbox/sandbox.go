@@ -77,6 +77,7 @@ type Client struct {
 	protocol
 	calls   *sandcrab.Client
 	profile string
+	reduced bool
 	slots   chan struct{}
 }
 

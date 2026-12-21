@@ -24,7 +24,19 @@ func TestProxyAndCopySettings(t *testing.T) {
 	if _, err := New(ctx, db, root); err == nil {
 		t.Fatal("accepted copies without a sandbox")
 	}
+	t.Setenv("POKETTO_SANDCRAB_NODES", `[{"id":"a","socket":"/run/a.sock","profile":"tools"}]`)
+	t.Setenv("POKETTO_SANDCRAB_STATE", root)
+	t.Setenv("POKETTO_SANDCRAB_PROFILE", "tools")
+	if _, err := New(ctx, db, root); err == nil {
+		t.Fatal("mixed single and routed profiles")
+	}
+	t.Setenv("POKETTO_SANDCRAB_PROFILE", "")
 	t.Setenv("POKETTO_COPY_STORAGE", "")
+	if _, err := New(ctx, db, root); err == nil {
+		t.Fatal("routed without copy storage")
+	}
+	t.Setenv("POKETTO_SANDCRAB_NODES", "")
+	t.Setenv("POKETTO_SANDCRAB_STATE", "")
 	h, err := New(ctx, db, root)
 	if err != nil {
 		t.Fatal(err)
