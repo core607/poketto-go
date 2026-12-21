@@ -14,8 +14,9 @@ import (
 )
 
 type execInput struct {
-	Command  string `json:"command,omitempty" jsonschema:"Offline Bash in /workspace. Start with cat AGENTS.md and sb --help. Omit for current permissions."`
-	Artifact string `json:"artifact,omitempty" jsonschema:"Return one relative path as UTF-8 text or PNG, JPEG or GIF up to 1 MiB after success."`
+	OperationID operationID `json:"operation_id,omitempty" jsonschema:"Optional random 32 lowercase hex digits per command. Retry only with the same ID and identical arguments on this connection. Without it every call can run."`
+	Command     string      `json:"command,omitempty" jsonschema:"Offline Bash in /workspace. Start with cat AGENTS.md and sb --help. Omit for current permissions."`
+	Artifact    string      `json:"artifact,omitempty" jsonschema:"Return one relative path as UTF-8 text or PNG, JPEG or GIF up to 1 MiB after success."`
 }
 
 func (s *site) agentExec(ctx context.Context, _ *mcp.CallToolRequest, in execInput) (*mcp.CallToolResult, responseMap, error) {
@@ -35,7 +36,10 @@ func (s *site) agentExec(ctx context.Context, _ *mcp.CallToolRequest, in execInp
 	if strings.TrimSpace(in.Command) == "" || len(in.Command) > sandbox.MaxCommandBytes {
 		return nil, nil, errors.New("provide a command up to 8 KiB")
 	}
-	return s.execCopy(ctx, k, in)
+	if in.OperationID == "" {
+		return s.execCopy(ctx, k, in)
+	}
+	return s.execOnce(ctx, k, in, s.execCopy)
 }
 
 func (s *site) executionCurrent(ctx context.Context, k agents.Key, steam bool) bool {

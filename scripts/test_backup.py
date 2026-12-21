@@ -33,6 +33,7 @@ DEFAULT_TABLES = (
     "poketto_sessions",
     "poketto_agent_keys",
     "poketto_agent_copies",
+    "poketto_agent_operations",
     "poketto_oauth_grants",
     "poketto_oauth_tokens",
     "poketto_oauth_clients",
@@ -233,6 +234,7 @@ class BackupTests(unittest.TestCase):
         manifest = bk.backup(src, bak, environ=BASE_ENV, runner=b_runner)
         self.assertEqual(manifest["format_version"], 1)
         self.assertEqual(manifest["accounts"], [ACCT_A, ACCT_B])
+        self.assertIn("public.poketto_agent_operations",manifest["excluded_table_data"])
         self.assertIn("public.poketto_agent_copies",manifest["excluded_table_data"])
         self.assertEqual(set(manifest["excluded_table_data"]), {f"public.{t}" for t in bk.EXCLUDED_TABLES})
 

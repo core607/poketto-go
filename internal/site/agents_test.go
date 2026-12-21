@@ -174,7 +174,7 @@ func TestAgentCatalog(t *testing.T) {
 			t.Fatal("retired tool accepted", name)
 		}
 	}
-	includes(t, catalog["repo_exec"], "command", "artifact")
+	includes(t, catalog["repo_exec"], "command", "artifact", "operation_id")
 	excludes(t, catalog["repo_exec"], `"copy"`, `"save"`, `"draft"`, `"note_ids"`, `"discard"`)
 	includes(t, catalog["wander"], "command")
 	for _, old := range []args{{"copy": "new"}, {"save": args{}}, {"draft": args{}}, {"discard": true}, {"note_ids": []string{}}, {"steam": true}} {
@@ -238,6 +238,19 @@ func TestNativeAgentExecution(t *testing.T) {
 	if os.Getenv("POKETTO_TEST_HOST_CALLS") == "on" {
 		t.Run("owner publication", testOwnerPublication)
 		t.Run("image permissions", testImageScopes)
+		op := args{"operation_id": "e56c02df1fc84a7d9eab8ae74975ed9c", "command": "echo private >> once.md && sb save once.md --title Once && echo first-output"}
+		first := invoke(t, client, "repo_exec", op, false)
+		var initial workspaceReceipt
+		if json.Unmarshal([]byte(first), &initial) != nil || len(initial.Saved) != 1 {
+			t.Fatal("missing first receipt")
+		}
+		ref := initial.Saved[0]
+		again := invoke(t, resumeAgent(t, owner, key), "repo_exec", op, false)
+		includes(t, again, "completed", ref.ID, ref.Revision)
+		excludes(t, again, "first-output", "once.md", "stdout")
+		includes(t, invoke(t, client, "repo_exec", args{"command": "test $(wc -l < once.md) -eq 1 && echo single-write"}, false), "single-write")
+		op["command"] = "echo changed"
+		invoke(t, client, "repo_exec", op, true)
 		t.Run("native selective saves", func(t *testing.T) { testNativeSave(t, owner) })
 		page := invoke(t, client, "repo_exec", args{"command": "set -e; sb library --offset 7; sb achievements 4000000001 --offset 1; cat connections/steam/*.json"}, false)
 		includes(t, page, "发现一条新路线")

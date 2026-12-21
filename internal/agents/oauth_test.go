@@ -69,6 +69,9 @@ func TestOAuthBindingAndWorkspace(t *testing.T) {
 	w.check(w.Current(ctx, k))
 	c := w.claim(k, true)
 	w.check(w.FinishCopy(ctx, &c, false))
+	op := randomID(16)
+	_, err = w.ClaimOperation(ctx, k, op, [32]byte{})
+	w.check(err)
 	w.check(w.SetAlias(ctx, w.owner, k.ID, "desktop", "server"))
 	w.check(w.Current(ctx, k))
 	w.Store, err = New(ctx, w.db)
@@ -85,6 +88,9 @@ func TestOAuthBindingAndWorkspace(t *testing.T) {
 	w.check(err)
 	if fresh.ID != k.ID || fresh.Alias != "server" || fresh.Revision != k.Revision || fresh.Permissions != p || tok.RefreshToken == next.RefreshToken {
 		t.Fatal("rotation changed connection or reused refresh")
+	}
+	if _, err = w.ClaimOperation(ctx, fresh, op, [32]byte{}); !errors.Is(err, ErrUnconfirmed) {
+		t.Fatal("rotation forgot the operation", err)
 	}
 	if after := w.claim(fresh, false); after.Volume != c.Volume {
 		t.Fatal("workspace changed")

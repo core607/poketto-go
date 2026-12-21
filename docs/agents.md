@@ -32,6 +32,18 @@ Each command starts a fresh offline shell. Processes, environment variables and 
 
 The initial snapshot includes up to 50 recent notes and the Steam library as permitted. Use `sb notes` for loaded paths and `sb games` for rankings by known minutes. Page with `--offset` in steps of 50 for the index or 1,000 for games and achievements. Check `total`, `updated` and coverage before combining pages. Achievement queries can contact Steam and encounter rate limits.
 
+### Retry after a lost reply
+
+To prevent duplicate execution, generate a random `operation_id` of 32 lowercase hexadecimal digits for each new operation and include it in the first `repo_exec` call. Every call without an ID may execute. Keep using `{}` for permissions.
+
+```json
+{"operation_id":"70875ceeb8ca4a40b7e18f19fb1f71c4","command":"echo Review > report.md && sb save report.md"}
+```
+
+After a lost reply, resend the identical ID, command and `artifact` on the same connection. Each ID runs at most once. Changed arguments or grant revisions are rejected. On a duplicate with `operation_status: completed`, check `state` for command success. Saved notes include only IDs and revisions. Output and artifacts are never replayed. An unconfirmed operation may still be running or may have finished without recording a result. Inspect the workspace and private history. Never automatically retry under a new ID or connection.
+
+Each connection accepts 4,096 IDs including unconfirmed operations. Workspace expiry and OAuth token rotation preserve claims. At capacity, existing receipts remain available with the original arguments. Ask the owner for a new grant for more new operations. After revocation, grant expiry or backup restore, a new connection has no previous receipts.
+
 ## Save and retrieve results
 
 ```json
