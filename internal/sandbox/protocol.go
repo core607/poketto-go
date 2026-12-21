@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	supportedRelease = "0.5.0"
+	supportedRelease = "0.6.0"
 	maxControlBytes  = 256 << 10
 	pollInterval     = 50 * time.Millisecond
 )
