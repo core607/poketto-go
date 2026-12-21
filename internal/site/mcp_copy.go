@@ -22,14 +22,18 @@ Never publish. A failed command may leave partial changes. Inspect the files and
 // CollectCopies runs under the server lifetime, independent of startup timeouts.
 func (h *Server) CollectCopies(ctx context.Context) {
 	s := h.site
-	if s.runner == nil {
+	if s.routes == nil {
 		return
 	}
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	for {
-		if err := s.keys.CollectCopies(ctx, s.runner.DeleteVolume); err != nil && ctx.Err() == nil {
-			log.Print("temporary file cleanup incomplete, will retry")
+		if err := s.keys.CollectCopies(ctx, s.routes.Remove); err != nil && ctx.Err() == nil {
+			if errors.Is(err, sandbox.ErrUnbound) {
+				log.Print("workspace cleanup blocked by missing node binding, check route state")
+			} else {
+				log.Print("temporary file cleanup incomplete, will retry")
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -47,6 +51,7 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 		return nil, nil, err
 	}
 	retire := fresh
+	unplaced := fresh
 	released := false
 	// Git can finish updating its reference after the caller disconnects.
 	// Checkpoint the new baseline independently of reply delivery.
@@ -58,6 +63,11 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 		return err
 	}
 	defer func() {
+		if unplaced {
+			cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 4*time.Second)
+			released = s.keys.AbandonUnplaced(cleanup, c) == nil
+			stop()
+		}
 		if !released && finish(retire) != nil {
 			log.Print("temporary copy release incomplete")
 		}
@@ -81,12 +91,17 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 	if err != nil {
 		return nil, nil, err
 	}
+	runner, err := s.routes.Workspace(ctx, k.Owner, c.Volume, fresh)
+	if err != nil {
+		return nil, nil, errors.New("workspace node unavailable; no command submitted, contact the operator")
+	}
+	unplaced = false
 	if fresh {
 		if !current(ctx) {
 			return nil, nil, agents.ErrDenied
 		}
-		if err = s.runner.CreateVolume(ctx, c.Volume); err != nil {
-			return nil, nil, errors.New("cannot allocate workspace; try again later")
+		if err = runner.CreateVolume(ctx, c.Volume); err != nil {
+			return nil, nil, errors.New("workspace allocation unconfirmed; no command submitted")
 		}
 	}
 	var staged stagedCommand
@@ -98,14 +113,14 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 	if !current(ctx) {
 		return nil, nil, agents.ErrDenied
 	}
-	result, err := s.runner.Run(ctx, req)
+	result, err := runner.Run(ctx, req)
 	if errors.Is(err, sandbox.ErrVolumeMissing) {
 		retire = true
 		return nil, nil, errors.New("temporary files no longer exist; the next command will start a fresh workspace")
 	}
 	retire = fresh && !result.Prepared
 	if err != nil {
-		return nil, nil, errors.New("workspace command interrupted; inspect before retrying, no private save confirmed")
+		return nil, nil, errors.New("workspace outcome unknown; do not replay the command. Inspect files and private history first")
 	}
 	if !s.executionCurrent(ctx, k, usesSteam) {
 		return nil, nil, agents.ErrDenied

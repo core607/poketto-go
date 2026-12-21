@@ -38,7 +38,7 @@ func cleanWorkspaces(t *testing.T, pool *pgxpool.Pool, socket string) {
 			t.Error(err)
 			return
 		}
-		if err := store.CollectCopies(ctx, runner.DeleteVolume); err != nil {
+		if err := store.CollectCopies(ctx, sandbox.Local(runner).Remove); err != nil {
 			t.Error(err)
 		}
 	})

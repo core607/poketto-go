@@ -56,7 +56,7 @@ func createCopy(ctx context.Context, tx pgx.Tx, k Key, c *Copy) error {
 
 // BeginWorkspace waits for the key's previous command without holding a
 // transaction or a pool connection. A fresh volume must be created by the
-// caller, who must discard it via FinishCopy if preparation fails.
+// caller. Abandon before placement or retire with FinishCopy after placement.
 func (s *Store) BeginWorkspace(ctx context.Context, k Key) (Copy, bool, error) {
 	if !k.Workspace || k.ID == "" {
 		return Copy{}, false, ErrDenied
@@ -151,6 +151,18 @@ func (s *Store) tryWorkspace(ctx context.Context, k Key) (Copy, bool, error) {
 	return c, !reusable, nil
 }
 
+// AbandonUnplaced releases the caller's fresh reservation only when placement
+// failed before any volume request. Never use it to resolve uncertain writes.
+func (s *Store) AbandonUnplaced(ctx context.Context, c Copy) error {
+	tag, err := s.db.Exec(ctx, `DELETE FROM poketto_agent_copies
+        WHERE id=$1 AND volume=$2 AND ticket=$3 AND ticket<>'' AND workspace
+          AND phase='creating' AND busy_until>statement_timestamp()`, c.ID, c.Volume, c.ticket)
+	if err == nil && tag.RowsAffected() != 1 {
+		return ErrCopy
+	}
+	return err
+}
+
 // FinishCopy fences late completions. Once marked removing, a volume can only
 // be collected, even if a previously revoked permission is granted again.
 func (s *Store) FinishCopy(ctx context.Context, c *Copy, discard bool) error {
@@ -172,27 +184,27 @@ func (s *Store) FinishCopy(ctx context.Context, c *Copy, discard bool) error {
 // removal stays inaccessible and retryable even if this process exits.
 // A leftover busy ticket may mean a Git commit succeeded without recording
 // the new baseline. Retire such copies instead of replaying an old selection.
-func (s *Store) CollectCopies(ctx context.Context, remove func(context.Context, string) error) error {
+func (s *Store) CollectCopies(ctx context.Context, remove func(context.Context, string, string) error) error {
 	rows, err := s.db.Query(ctx, `WITH expired AS (
       SELECT c.id FROM poketto_agent_copies c
       WHERE busy_until<=now() AND (phase<>'ready' OR ticket<>'' OR expires<=now() OR NOT (`+copyAuthorized+`))
       ORDER BY busy_until,c.id LIMIT 8 FOR UPDATE SKIP LOCKED
     ) UPDATE poketto_agent_copies SET phase='removing',ticket='',busy_until=now()+interval '2 minutes'
-      FROM expired WHERE poketto_agent_copies.id=expired.id RETURNING volume`)
+      FROM expired WHERE poketto_agent_copies.id=expired.id RETURNING owner,volume`)
 	if err != nil {
 		return err
 	}
-	volumes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	volumes, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ Owner, Volume string }])
 	if err != nil {
 		return err
 	}
 	var failure error
 	for _, v := range volumes {
-		if err := remove(ctx, v); err != nil {
+		if err := remove(ctx, v.Owner, v.Volume); err != nil {
 			failure = errors.Join(failure, err)
 			continue
 		}
-		if _, err := s.db.Exec(ctx, "DELETE FROM poketto_agent_copies WHERE volume=$1 AND phase='removing'", v); err != nil {
+		if _, err := s.db.Exec(ctx, "DELETE FROM poketto_agent_copies WHERE volume=$1 AND phase='removing'", v.Volume); err != nil {
 			return errors.Join(failure, err)
 		}
 	}

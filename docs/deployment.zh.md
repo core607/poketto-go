@@ -37,7 +37,7 @@ tar -xzf poketto-linux-amd64.tar.gz -C release
 | `POKETTO_STEAM_API_KEY` | 可选的服务端 Steam 密钥。留空时仍可使用演示，真实 Steam 连接不可用。 |
 | `POKETTO_SB_SAVES` | 设为 `on` 启用 `sb` 的数据刷新、读取原图、笔记保存和草稿命令。需要工作区存储、原生工具箱和允许宿主调用的离线配置。关闭时，工作区只能运行离线命令和处理预载快照。 |
 | `POKETTO_COPY_STORAGE` | 运行 `repo_exec` 命令需要设为 `on` 并在独立的 Sandcrab 实例启用原生存储。每卷允许 64 MiB 和 4096 个文件系统节点。恢复备份时使用独立的空临时存储。清理程序在启动时及之后每分钟检查未完成的删除。 |
-| `POKETTO_SANDCRAB_SOCKET` 和 `POKETTO_SANDCRAB_PROFILE` | 可选的 Unix 套接字绝对路径与配置名称。启用代理执行须同时设置。 |
+| `POKETTO_SANDCRAB_SOCKET` 和 `POKETTO_SANDCRAB_PROFILE` | 可选的 Unix 套接字绝对路径与配置名称。默认单节点模式须同时设置。 |
 
 ### 注册与准入
 
@@ -113,6 +113,19 @@ server {
 两种离线配置都设置 `reduce_host_metadata = true`。来宾看到的 `/proc` 为空且只读，调用 `uname` 和 `sysinfo` 会收到 `EPERM`。上线前请验证依赖这些接口的工具能否正常运行。来宾仍与宿主共享内核。
 
 将发布包的 `poketto-tools` 作为可执行文件安装到隔离环境配置指定的只读工具目录。Sandcrab 提供原生 `sb`，部署时确保配套的 `sandcrab-native`、`sandcrab-agent`、`sb` 和 `bwrap` 与服务程序在同一目录。安装后校验发布包并运行[真实代理命令](../.github/workflows/sandcrab.yml)。
+
+### 可选的多节点路由（Linux）
+
+停止接收新命令，等原模式下的工作副本全部回收后再切换模式。清空单节点的套接字与配置名，设置 `POKETTO_COPY_STORAGE=on`。为 Poketto 服务账号预建独立、持久、权限为 0700 的本地目录，支持硬链接与目录同步。所有进程须共用该目录。
+
+```sh
+export POKETTO_SANDCRAB_STATE=/var/lib/poketto-routes
+export POKETTO_SANDCRAB_NODES='[{"id":"a","socket":"/run/a.sock","profile":"tools"},{"id":"b","socket":"/run/b.sock","profile":"tools"}]'
+```
+
+每个节点须启用主机元数据缩减，遵守上述离线与 Host Call 设置。套接字只可连接专用本机服务或通过私网双向认证、固定对端的 `sandcrab-link` 客户端，禁止公开暴露、负载均衡或改指其他实例。节点启动时无需全部在线。要停止分配新卷，在对应项添加 `"drain":true` 并重启所有 Poketto 进程，保留原 ID、套接字和配置直到清理完成。
+
+原节点离线时，已有工作区无法使用，清理会重试。命令结果未知时，先核实文件与私人历史，禁止自动重放。持续出现清理警告时核对节点和路由目录。分配失败也可能留下未绑定的回收记录，需人工核对。路由状态丢失时立即停用执行，不要猜测卷位置。下方备份排除工作副本，恢复时使用新的路由目录与空白卷存储。
 
 ## 备份与恢复
 

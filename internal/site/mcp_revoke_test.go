@@ -115,7 +115,7 @@ func testWorkspaceRecovery(t *testing.T) {
 	if err := store.Revoke(ctx, k.Owner, k.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.CollectCopies(ctx, runner.DeleteVolume); err != nil {
+	if err := store.CollectCopies(ctx, sandbox.Local(runner).Remove); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -206,7 +206,7 @@ func testNativeGrantChange(t *testing.T, action string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.CollectCopies(ctx, runner.DeleteVolume); err != nil {
+	if err := store.CollectCopies(ctx, sandbox.Local(runner).Remove); err != nil {
 		t.Fatal(err)
 	}
 	var count int

@@ -37,7 +37,7 @@ Create a dedicated PostgreSQL 17 database with no unrelated objects. Give the ap
 | `POKETTO_STEAM_API_KEY` | Optional server-side Steam key. An unset key leaves the demo available and real Steam linking unavailable. |
 | `POKETTO_SB_SAVES` | Set to `on` for `sb` input refreshes, image reads, saves and drafts. Requires workspace storage, the native toolbox and an offline profile with host calls enabled. Otherwise commands can only process preloaded snapshots and local files. |
 | `POKETTO_COPY_STORAGE` | Running `repo_exec` commands requires `on` and a dedicated Sandcrab installation with native storage. Allow 64 MiB and 4096 inodes per volume. Use a separate empty scratch store on restore. The collector retries interrupted deletions at startup and every minute. |
-| `POKETTO_SANDCRAB_SOCKET` and `POKETTO_SANDCRAB_PROFILE` | Optional absolute Unix socket path and profile name. Set both to enable agent execution. |
+| `POKETTO_SANDCRAB_SOCKET` and `POKETTO_SANDCRAB_PROFILE` | Optional absolute Unix socket path and profile name. Set both for the default single node. |
 
 ### Registration and admission
 
@@ -113,6 +113,19 @@ Use the official Sandcrab `v0.6.0` release on a Linux host with systemd and cgro
 Set `reduce_host_metadata = true` on both offline profiles. Guests see an empty, read-only `/proc`. The kernel denies `uname` and `sysinfo` with `EPERM`. Test tools that depend on these interfaces before rollout. The guest still shares the host kernel.
 
 The archive includes `poketto-tools`. Install it as an executable in the profile's read-only tools directory before opening the pilot. Only the guest needs that executable. Sandcrab supplies the native `sb` binary. Keep the matching `sandcrab-native`, `sandcrab-agent`, `sb` and `bwrap` binaries alongside the service. Verify the pinned archive and a real [agent command](../.github/workflows/sandcrab.yml) after installation.
+
+### Optional node routing on Linux
+
+Stop new commands and let the current mode collect every workspace before switching modes. Unset the single socket and profile, and set `POKETTO_COPY_STORAGE=on`. Precreate a dedicated persistent local directory owned by the Poketto service account with mode 0700, hard links and directory sync. All processes must share it.
+
+```sh
+export POKETTO_SANDCRAB_STATE=/var/lib/poketto-routes
+export POKETTO_SANDCRAB_NODES='[{"id":"a","socket":"/run/a.sock","profile":"tools"},{"id":"b","socket":"/run/b.sock","profile":"tools"}]'
+```
+
+Enable reduced host metadata on every node and apply the offline and Host Call settings above. Each socket must reach a dedicated local daemon or a `sandcrab-link` client with mutual authentication and a pinned peer on a private network. Never expose, load balance or repoint it. Startup tolerates offline nodes. To stop new placements, add `"drain":true` to that entry and restart all Poketto processes. Keep its ID, socket and profile until cleanup finishes.
+
+An offline node blocks its existing workspaces. Cleanup retries on that node. If a command outcome is unknown, inspect files and private history before taking action. Never replay automatically. For recurring cleanup warnings, check the nodes and route directory. Failed placement can leave an unbound cleanup record requiring manual reconciliation. Stop execution if route state is lost. Never guess where a volume lives. The backup below excludes workspaces, so use a fresh route directory and empty scratch stores on restore.
 
 ## Backup and restore
 
