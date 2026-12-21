@@ -161,6 +161,13 @@ go test -count=1 -run '^TestNativeRelease$' -v ./internal/sandbox | tee "$stagin
 grep -q '^--- PASS: TestNativeRelease ' "$staging/native.log"
 grep -q -- '--- PASS: TestNativeRelease/toolbox ' "$staging/native.log"
 if [[ -n ${POKETTO_TEST_DATABASE_URL:-} ]]; then
+  (
+    # The sourced fixture owns a separate unit, temporary directory and EXIT trap.
+    export POKETTO_TEST_FIRST_SOCKET=$socket
+    source scripts/test-sandcrab-release.sh "$archive" "$digest" --serve
+    go test -count=1 -tags sandcrabpair -run '^TestNativeAgentPair$' -v ./internal/site | tee "$staging/site.log"
+    grep -q '^--- PASS: TestNativeAgentPair ' "$staging/site.log"
+  )
   go test -count=1 -run '^TestNativeAgentExecution$' -v ./internal/site | tee "$staging/site.log"
   grep -q '^--- PASS: TestNativeAgentExecution ' "$staging/site.log"
   export POKETTO_TEST_SANDCRAB_PROFILE=pokettocalls POKETTO_TEST_HOST_CALLS=on
