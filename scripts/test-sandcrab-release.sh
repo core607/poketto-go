@@ -176,6 +176,5 @@ if [[ -n ${POKETTO_TEST_DATABASE_URL:-} ]]; then
   grep -q -- '--- PASS: TestNativeAgentExecution/image_permissions ' "$staging/site.log"
   grep -q -- '--- PASS: TestNativeAgentExecution/native_selective_saves ' "$staging/site.log"
   go build -trimpath -o bin/poketto-eval ./cmd/poketto
-  if [[ ${GITHUB_ACTIONS:-} == true ]]; then export PGPORT=55467 PGUSER=postgres; fi
   python3 scripts/deepseek_eval.py
 fi

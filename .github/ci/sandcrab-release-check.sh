@@ -20,5 +20,6 @@ for _ in {1..60}; do
 done
 docker exec "$db" pg_isready -h 127.0.0.1 -U postgres
 export POKETTO_TEST_DATABASE_URL="postgres://postgres@$port/poketto_test?sslmode=disable"
+export PGPORT="${port##*:}" PGUSER=postgres
 go version
 bash scripts/test-sandcrab-release.sh "$SANDCRAB_BUNDLE" "$digest" | tee "$SANDCRAB_EVIDENCE/native.log"
