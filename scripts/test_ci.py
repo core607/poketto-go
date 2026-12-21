@@ -19,6 +19,17 @@ def workflow(name):
 
 
 class QualityChecks(unittest.TestCase):
+    def test_release_pilot_uses_the_callers_database(self):
+        job = workflow("sandcrab.yml")["jobs"]["native-release"]
+        env = job["env"]
+        endpoint = "127.0.0.1:" + env["PGPORT"]
+        self.assertIn(endpoint + ":5432", job["services"]["postgres"]["ports"])
+        self.assertIn(f'://{env["PGUSER"]}@{endpoint}/', env["POKETTO_TEST_DATABASE_URL"])
+        consumer = (WORKFLOWS.parent / "ci/sandcrab-release-check.sh").read_text(encoding="utf-8")
+        self.assertIn('export PGPORT="${port##*:}" PGUSER=postgres', consumer)
+        shared = (WORKFLOWS.parents[1] / "scripts/test-sandcrab-release.sh").read_text(encoding="utf-8")
+        self.assertNotRegex(shared, r"\bPG(PORT|USER)=")
+
     def test_database_jobs_use_the_same_postgres_17_digest(self):
         images = []
         for path in WORKFLOWS.glob("*.yml"):
