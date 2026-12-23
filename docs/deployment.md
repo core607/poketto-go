@@ -20,6 +20,16 @@ The [package](../scripts/package-web.sh) includes `poketto`, `poketto-tools` and
 
 Before changing the profile name, socket or storage root, stop new requests and drain working copies with the old configuration. Wait until the cleanup ledger `poketto_agent_copies` is empty. A different profile cannot remove those volumes.
 
+## Automatic deployment to two nodes
+
+The optional [Deploy pilot workflow](../.github/workflows/deploy.yml) runs after a successful Quality checks push to the current tip of `main`. It pairs that run's Linux package with the Sandcrab archive pinned by [native integration](../.github/workflows/sandcrab.yml) and the Go SDK version. A new Sandcrab release takes effect when its pin update passes these checks on `main`.
+
+Restrict the `production` environment to `main`. For each of `PRIMARY` (application and local execution) and `SECONDARY` (remote execution), set three environment secrets with that prefix and the suffixes `_TARGET` (user@host), `_SSH_KEY` (dedicated private key) and `_HOST_KEY` (verified known_hosts entry). Restrict each key to a preinstalled updater on port 22. Disable forwarding and interactive access. Set the repository variable `POKETTO_DEPLOY_ENABLED=true` only after rehearsing recovery on both hosts.
+
+The [client](../scripts/deploy.py) stages both verified archives on both hosts before asking the primary to stop traffic, drain workspaces and back up. It activates the secondary first. The primary must verify both nodes and the application before reopening traffic. If staging fails, the current installation stays live. If quiescing or activation fails, the client requests rollback on the secondary and then the primary. Host updaters must track the active revision, handle disconnections and refuse recovery that could discard accepted writes.
+
+Check both host logs and deployment states after an interruption. To retry, run Deploy pilot from `main` with the original successful Quality checks `run_id` while that commit is still current and its package is available.
+
 ## Application and storage
 
 Supervise two unprivileged processes with `release/` as their working directory. Start `HOSTNAME=127.0.0.1 PORT=3188 NODE_ENV=production node web/server.js` under a separate identity with no application credentials, data access or environment files. Route external traffic only to Go through the HTTPS proxy. Start `./poketto` with a trusted Git executable on PATH and the settings below. Only Go needs access to the private data directory on a local filesystem supporting hard links. Run one Go writer. Keep service accounts, database, proxy and backup directories under operator control.

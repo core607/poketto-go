@@ -1,4 +1,5 @@
 """Exercise the real merge condition and check that all required jobs reach it."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -6,10 +7,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import yaml
 
 import check_go_tests
+import deploy
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
 
@@ -139,6 +142,86 @@ class QualityChecks(unittest.TestCase):
             check_go_tests.verify([*passes, {"Test": "Another", "Action": "skip"}])
 
 
+class Deployment(unittest.TestCase):
+    def test_only_main_can_use_deployment_keys(self):
+        config = workflow("deploy.yml")
+        self.assertEqual(config["permissions"], {"contents": "read", "actions": "read"})
+        self.assertEqual(config["on"]["workflow_run"], {
+            "workflows": ["Quality checks"], "branches": ["main"], "types": ["completed"],
+        })
+        job = config["jobs"]["deploy"]
+        self.assertEqual(job["environment"], "production")
+        self.assertEqual(job["concurrency"]["cancel-in-progress"], "false")
+        for guard in ("github.repository == 'core607/poketto-go'", "github.ref == 'refs/heads/main'",
+                      "vars.POKETTO_DEPLOY_ENABLED == 'true'", "workflow_run.event == 'push'",
+                      "workflow_run.conclusion == 'success'", "workflow_run.head_sha == github.sha",
+                      "workflow_run.head_repository.full_name == github.repository"):
+            self.assertIn(guard, job["if"])
+        checkout, prepare, activate = job["steps"]
+        self.assertEqual(checkout["with"]["ref"], "${{ github.sha }}")
+        self.assertNotIn("secrets.", str([checkout, prepare]))
+        self.assertEqual(prepare["run"], "python3 scripts/deploy.py prepare")
+        self.assertEqual(activate["run"], "python3 scripts/deploy.py activate")
+
+    @patch("deploy.api")
+    def test_only_verified_main_push_is_eligible(self, api):
+        repo = {"full_name": deploy.REPO}
+        run = dict(id=123, path=".github/workflows/check.yml", repository=repo, head_repository=repo,
+                   event="push", head_branch="main", head_sha="abc", status="completed", conclusion="success")
+        current = {"object": {"sha": "abc"}}
+        api.side_effect = [run, current]
+        deploy.check_run("123", "abc")
+        for key, value in dict(id=456, path="other.yml", head_repository={"full_name": "fork"},
+                               event="pull_request", head_branch="topic", head_sha="def",
+                               status="in_progress", conclusion="failure").items():
+            with self.subTest(key=key), self.assertRaises(SystemExit):
+                api.side_effect = [dict(run, **{key: value}), current]
+                deploy.check_run("123", "abc")
+        api.side_effect = [run, {"object": {"sha": "new"}}]
+        with self.assertRaises(SystemExit):
+            deploy.check_run("123", "abc")
+
+    def test_staged_bytes_and_digests(self):
+        version, _ = deploy.pins()
+        digest = hashlib.sha256(b"app").hexdigest()
+        native = hashlib.sha256(b"service").hexdigest()
+        with tempfile.TemporaryDirectory() as temp, patch("deploy.pins", return_value=(version, native)):
+            root = Path(temp)
+            (root / deploy.APP).write_bytes(b"app")
+            (root / deploy.SERVICE).write_bytes(b"service")
+            (root / (deploy.APP + ".sha256")).write_text(f"{digest} *{deploy.APP}\n")
+            self.assertEqual(deploy.verify(root), (f"{digest} {native} {version} 3 7", b"appservice"))
+            for package in (deploy.APP, deploy.SERVICE):
+                original = (root / package).read_bytes()
+                (root / package).write_bytes(b"damaged")
+                with self.assertRaises(SystemExit):
+                    deploy.verify(root)
+                (root / package).write_bytes(original)
+
+    @patch("deploy.require_current")
+    def test_activation_order_and_failure_recovery(self, current):
+        calls = []
+        expected = [("PRIMARY", "stage", b"data"), ("SECONDARY", "stage", b"data"),
+                    ("PRIMARY", "quiesce abc", b""), ("SECONDARY", "activate abc", b""),
+                    ("PRIMARY", "activate abc", b"")]
+        recovery = [("SECONDARY", "rollback abc", b""), ("PRIMARY", "rollback abc", b"")]
+
+        def remote(node, command, payload=b""):
+            calls.append((node, command, payload))
+            if len(calls) == fail or calls[-1] == recovery[0]:
+                raise RuntimeError("disconnected")
+
+        fail = None
+        deploy.rollout(remote, "abc", "stage", b"data")
+        self.assertEqual(calls, expected)
+        current.assert_called_once_with("abc")
+        for fail in range(1, 6):
+            calls.clear()
+            with self.assertRaises(RuntimeError), patch("builtins.print"):
+                deploy.rollout(remote, "abc", "stage", b"data")
+            self.assertEqual(calls, expected[:fail] + (recovery if fail >= 3 else []))
+
+
 class PullRequestSize(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -207,6 +290,7 @@ if __name__ == "__main__":
     if not backup.countTestCases():
         sys.exit("Missing backup tests")
     suite = unittest.TestSuite([tests.loadTestsFromTestCase(QualityChecks),
+                                tests.loadTestsFromTestCase(Deployment),
                                 tests.loadTestsFromTestCase(PullRequestSize), backup])
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     sys.exit(bool(result.skipped) or not result.wasSuccessful())

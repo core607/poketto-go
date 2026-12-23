@@ -20,6 +20,16 @@ tar -xzf poketto-linux-amd64.tar.gz -C release
 
 更换配置名称、套接字或存储目录前，先停止接收新请求，让原配置下的副本过期并完成清理。确认 `poketto_agent_copies` 表已清空再切换。切换到其他配置后，原先的临时卷将无法由新配置清理。
 
+## 双节点自动部署
+
+启用[试点部署工作流](../.github/workflows/deploy.yml)后，推送到 `main` 的最新提交通过 Quality checks 即可触发部署。工作流使用该次检查生成的 Linux 包，按[原生集成测试](../.github/workflows/sandcrab.yml)固定的校验值和 Go SDK 版本选择配套的 Sandcrab 包。Sandcrab 新版本在更新版本依赖的提交进入 `main` 并通过检查后生效。
+
+限制 `production` 环境仅允许 `main` 部署。为应用与本地执行节点 `PRIMARY`、远程执行节点 `SECONDARY` 分别设置三个环境密钥。每个名称以节点角色开头，后缀分别为 `_TARGET`（user@host）、`_SSH_KEY`（专用私钥）和 `_HOST_KEY`（核验过的 known_hosts 条目）。每把密钥只能通过 22 端口调用该主机预装的更新程序，禁用转发和交互登录。两台主机都完成恢复演练后，再设置仓库变量 `POKETTO_DEPLOY_ENABLED=true`。
+
+[部署客户端](../scripts/deploy.py)先把校验通过的两个包传到两台主机，再让主节点停止接收请求、等待工作区回收并备份。先切换远程执行节点，主节点须验收两台执行节点和应用后再恢复流量。传包失败时保持现有服务运行。暂停服务或切换版本失败时，客户端依次请求远程节点和主节点回滚。主机更新程序须记录当前版本、处理连接中断，并拒绝可能丢弃已接受写入的恢复操作。
+
+部署中断后检查两台主机的日志和部署状态。如果提交仍是 `main` 最新版本且构建包尚未过期，可从 `main` 手动运行 Deploy pilot，填写原先通过 Quality checks 的 `run_id` 重试。
+
 ## 应用与存储
 
 用服务管理器启动两个非特权进程，工作目录均为 `release/`。先用独立身份启动 `HOSTNAME=127.0.0.1 PORT=3188 NODE_ENV=production node web/server.js`，不给它应用凭据、数据目录访问权或环境变量文件。外部流量只经 HTTPS 代理转发给 Go。使用下表配置启动 `./poketto`，确保其 PATH 中有可信的 Git。只有 Go 需要访问私有数据目录，所在的本地文件系统须支持硬链接。只运行一个 Go 写入进程。服务账号、数据库、代理和备份目录由运维人员管理。
