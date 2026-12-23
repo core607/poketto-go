@@ -34,12 +34,9 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Verify and exercise the pinned Sandcrab release
-        env:
-          SHA256: 74683634c7ac9517b19e9b8fd2f192459c5b677402ae2a58caba0cae28b055eb
         run: |
           set -euo pipefail
           : "${POKETTO_TEST_DATABASE_URL:?Native MCP tests require PostgreSQL}"
           archive="$RUNNER_TEMP/sandcrab-linux-x86_64.zip"
-          curl --fail --silent --show-error --location --retry 3 --proto '=https' --proto-redir '=https' \
-            --output "$archive" https://github.com/core607/sandcrab/releases/download/v0.6.0/sandcrab-linux-x86_64.zip
+          SHA256=$(python3 scripts/sandcrab_release.py --download "$archive")
           bash scripts/test-sandcrab-release.sh "$archive" "$SHA256"

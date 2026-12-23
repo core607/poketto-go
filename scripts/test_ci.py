@@ -14,6 +14,7 @@ import yaml
 
 import check_go_tests
 import deploy
+import sandcrab_release
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github/workflows"
 
@@ -30,6 +31,7 @@ class QualityChecks(unittest.TestCase):
         self.assertIn(endpoint + ":5432", job["services"]["postgres"]["ports"])
         self.assertIn(f'://{env["PGUSER"]}@{endpoint}/', env["POKETTO_TEST_DATABASE_URL"])
         consumer = (WORKFLOWS.parent / "ci/sandcrab-release-check.sh").read_text(encoding="utf-8")
+        self.assertIn("digest=$(python3 scripts/sandcrab_release.py)", consumer)
         self.assertIn('export PGPORT="${port##*:}" PGUSER=postgres', consumer)
         shared = (WORKFLOWS.parents[1] / "scripts/test-sandcrab-release.sh").read_text(encoding="utf-8")
         self.assertNotRegex(shared, r"\bPG(PORT|USER)=")
@@ -101,11 +103,47 @@ class QualityChecks(unittest.TestCase):
         self.assertNotIn("DEEPSEEK_API_KEY", str(setup) + str(download))
         self.assertEqual(setup[0]["with"]["ref"], "${{ github.sha }}")
         native = workflow("sandcrab.yml")["jobs"]["native-release"]["steps"][-1]
-        self.assertEqual(paid["env"]["SHA256"], native["env"]["SHA256"])
-        self.assertIn(download["run"].split()[-1], native["run"])
+        for step in (native, download):
+            self.assertIn('SHA256=$(python3 scripts/sandcrab_release.py --download "$archive")', step["run"])
+        self.assertEqual(download["id"], "sandcrab")
+        self.assertIn('echo "digest=$SHA256" >> "$GITHUB_OUTPUT"', download["run"])
+        self.assertEqual(paid["env"]["SHA256"], "${{ steps.sandcrab.outputs.digest }}")
         command = paid["run"]
         self.assertLess(command.index("export -n DEEPSEEK_API_KEY"), command.index("source scripts/test-sandcrab-release.sh"))
         self.assertIn('DEEPSEEK_API_KEY="$DEEPSEEK_API_KEY" python3 scripts/deepseek_eval.py --paid', command)
+
+    def test_release_pin_is_data_and_matches_the_consumer(self):
+        version, digest = sandcrab_release.pins()
+        self.assertIs(deploy.pins, sandcrab_release.pins)
+        protocol = (WORKFLOWS.parents[1] / "internal/sandbox/protocol.go").read_text(encoding="utf-8")
+        self.assertIn(f'supportedRelease = "{version}"', protocol)
+        for name in ("sandcrab.yml", "deepseek-evaluation.yml", "deploy.yml"):
+            contents = (WORKFLOWS / name).read_text(encoding="utf-8")
+            self.assertNotIn(digest, contents)
+            self.assertNotIn("sandcrab/releases/download/", contents)
+            self.assertNotIn("sandcrab-release.txt", contents)
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            pin = root / ".github/ci/sandcrab-release.txt"
+            pin.parent.mkdir(parents=True)
+            module = root / "go.mod"
+            sdk = "github.com/core607/sandcrab/sdk/go"
+            data = f"VERSION=1.2.3\nSHA256={digest}\n".encode()
+            module.write_text(f"require {sdk} v1.2.3\n")
+            pin.write_bytes(data)
+            self.assertEqual(sandcrab_release.pins(root), ("1.2.3", digest))
+            for invalid in (data + b"EXTRA=value\n", data + data, data.rstrip(), data.replace(b"\n", b"\r\n"),
+                            data.replace(b"1.2.3", b"01.2.3"), data.replace(b"1.2.3", b"$(echo 1.2.3)"),
+                            data[:-2] + b"\n", data[:-2] + b"A\n"):
+                pin.write_bytes(invalid)
+                with self.assertRaises(SystemExit):
+                    sandcrab_release.pins(root)
+            pin.write_bytes(data)
+            for invalid in ("", f"require {sdk} v1.2.4", f"require {sdk} v1.2.3\nreplace {sdk} => ./local"):
+                module.write_text(invalid)
+                with self.assertRaises(SystemExit):
+                    sandcrab_release.pins(root)
 
     def test_independent_recovery_drill(self):
         drill = workflow("recovery.yml")

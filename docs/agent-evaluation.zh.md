@@ -27,10 +27,12 @@
 python3 -m unittest discover -s scripts -p 'test_deepseek*.py' -v
 ```
 
-必跑的[原生集成任务](../.github/workflows/sandcrab.yml)会用脚本客户端调用真实 MCP。复现时需要一台可丢弃的 x86-64 Linux 主机，配有 systemd、cgroup v2、sudo、[Go 开发工具](../README.zh.md)和 PostgreSQL 客户端。用 `POKETTO_TEST_DATABASE_URL` 指定可丢弃的测试数据库。用 `PGPORT` 和 `PGUSER` 指定本机可丢弃的临时集群和有建库权限的账号。可使用本地认证，或通过 `PGPASSWORD` 提供临时密码。传入原生集成任务指定的压缩包和 SHA-256 校验值。
+必跑的[原生集成任务](../.github/workflows/sandcrab.yml)会用脚本客户端调用真实 MCP。复现时需要一台可丢弃的 x86-64 Linux 主机，配有 systemd、cgroup v2、sudo、[Go 开发工具](../README.zh.md)和 PostgreSQL 客户端。用 `POKETTO_TEST_DATABASE_URL` 指定可丢弃的测试数据库。用 `PGPORT` 和 `PGUSER` 指定本机可丢弃的临时集群和有建库权限的账号。可使用本地认证，或通过 `PGPASSWORD` 提供临时密码。用 Python 3 和 curl 下载并验证[指定的服务版本](../.github/ci/sandcrab-release.txt)。
 
 ```sh
-bash scripts/test-sandcrab-release.sh "$archive" "$SHA256"
+archive=$(mktemp)
+SHA256=$(python3 scripts/sandcrab_release.py --download "$archive") &&
+  bash scripts/test-sandcrab-release.sh "$archive" "$SHA256"
 ```
 
 客户端根据工作区内的快照给游戏排序，再用第二条命令保存报告。演练退出时移除临时数据库，全程不调用模型服务，无法验证模型本身的表现。

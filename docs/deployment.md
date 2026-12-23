@@ -22,7 +22,7 @@ Before changing the profile name, socket or storage root, stop new requests and 
 
 ## Automatic deployment to two nodes
 
-The optional [Deploy pilot workflow](../.github/workflows/deploy.yml) runs after a successful Quality checks push to the current tip of `main`. It pairs that run's Linux package with the Sandcrab archive pinned by [native integration](../.github/workflows/sandcrab.yml) and the Go SDK version. A new Sandcrab release takes effect when its pin update passes these checks on `main`.
+The optional [Deploy pilot workflow](../.github/workflows/deploy.yml) runs after a successful Quality checks push to the current tip of `main`. It pairs that run's Linux package with the [Sandcrab version and checksum](../.github/ci/sandcrab-release.txt) used by native integration. The version must match the Go SDK in `go.mod`. A new Sandcrab release takes effect when its pin update passes these checks on `main`.
 
 Restrict the `production` environment to `main`. For each of `PRIMARY` (application and local execution) and `SECONDARY` (remote execution), set three environment secrets with that prefix and the suffixes `_TARGET` (user@host), `_SSH_KEY` (dedicated private key) and `_HOST_KEY` (verified known_hosts entry). Restrict each key to a preinstalled updater on port 22. Disable forwarding and interactive access. Set the repository variable `POKETTO_DEPLOY_ENABLED=true` only after rehearsing recovery on both hosts.
 

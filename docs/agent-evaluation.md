@@ -27,10 +27,12 @@ Run the mocked tests with Python 3.10+ on any development machine.
 python3 -m unittest discover -s scripts -p 'test_deepseek*.py' -v
 ```
 
-The required [native job](../.github/workflows/sandcrab.yml) runs a scripted client against real MCP. To repeat it, use a disposable x86-64 Linux host with systemd, cgroup v2, sudo, the [Go development tools](../README.md) and PostgreSQL clients. Set `POKETTO_TEST_DATABASE_URL` for the disposable test database. Set `PGPORT` and `PGUSER` for a disposable loopback cluster with database creation rights. Use local authentication or a temporary password through `PGPASSWORD`. Pass the archive and SHA-256 pinned in the native job.
+The required [native job](../.github/workflows/sandcrab.yml) runs a scripted client against real MCP. To repeat it, use a disposable x86-64 Linux host with systemd, cgroup v2, sudo, the [Go development tools](../README.md) and PostgreSQL clients. Set `POKETTO_TEST_DATABASE_URL` for the disposable test database. Set `PGPORT` and `PGUSER` for a disposable loopback cluster with database creation rights. Use local authentication or a temporary password through `PGPASSWORD`. Download and verify the [pinned service](../.github/ci/sandcrab-release.txt) with Python 3 and curl.
 
 ```sh
-bash scripts/test-sandcrab-release.sh "$archive" "$SHA256"
+archive=$(mktemp)
+SHA256=$(python3 scripts/sandcrab_release.py --download "$archive") &&
+  bash scripts/test-sandcrab-release.sh "$archive" "$SHA256"
 ```
 
 The client ranks games from the mounted snapshot and saves the report in a second command. The rehearsal removes its temporary database on exit. It makes no provider requests and cannot verify model behavior.

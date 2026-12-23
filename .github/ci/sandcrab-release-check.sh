@@ -4,7 +4,7 @@
 set -euo pipefail
 : "${SANDCRAB_BUNDLE:?Missing verified release archive}"
 : "${SANDCRAB_EVIDENCE:?Missing evidence directory}"
-digest=$(awk '$1 == "SHA256:" {print $2}' .github/workflows/sandcrab.yml)
+digest=$(python3 scripts/sandcrab_release.py)
 [[ $digest =~ ^[0-9a-f]{64}$ ]]
 printf '%s  %s\n' "$digest" "$SANDCRAB_BUNDLE" | sha256sum --check --strict -
 image=$(awk '$1 == "image:" {print $2}' .github/workflows/sandcrab.yml)
