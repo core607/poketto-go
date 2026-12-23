@@ -22,7 +22,7 @@ tar -xzf poketto-linux-amd64.tar.gz -C release
 
 ## 双节点自动部署
 
-启用[试点部署工作流](../.github/workflows/deploy.yml)后，推送到 `main` 的最新提交通过 Quality checks 即可触发部署。工作流使用该次检查生成的 Linux 包，按[原生集成测试](../.github/workflows/sandcrab.yml)固定的校验值和 Go SDK 版本选择配套的 Sandcrab 包。Sandcrab 新版本在更新版本依赖的提交进入 `main` 并通过检查后生效。
+启用[试点部署工作流](../.github/workflows/deploy.yml)后，推送到 `main` 的最新提交通过 Quality checks 即可触发部署。工作流使用该次检查生成的 Linux 包，按原生集成测试使用的 [Sandcrab 版本和校验值](../.github/ci/sandcrab-release.txt)选择配套的服务包。版本必须与 `go.mod` 中的 Go SDK 一致。Sandcrab 新版本在更新版本依赖的提交进入 `main` 并通过检查后生效。
 
 限制 `production` 环境仅允许 `main` 部署。为应用与本地执行节点 `PRIMARY`、远程执行节点 `SECONDARY` 分别设置三个环境密钥。每个名称以节点角色开头，后缀分别为 `_TARGET`（user@host）、`_SSH_KEY`（专用私钥）和 `_HOST_KEY`（核验过的 known_hosts 条目）。每把密钥只能通过 22 端口调用该主机预装的更新程序，禁用转发和交互登录。两台主机都完成恢复演练后，再设置仓库变量 `POKETTO_DEPLOY_ENABLED=true`。
 

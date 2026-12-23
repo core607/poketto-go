@@ -10,9 +10,10 @@ import sys
 import tempfile
 import zipfile
 
+from sandcrab_release import SERVICE, pins
+
 REPO = "core607/poketto-go"
 APP = "poketto-linux-amd64.tar.gz"
-SERVICE = "sandcrab-linux-x86_64.zip"
 NODES = ("PRIMARY", "SECONDARY")
 
 
@@ -34,17 +35,6 @@ def check_run(run_id, sha):
             and run["conclusion"] == "success"):
         raise SystemExit("Expected a successful Quality checks push to main at this revision")
     require_current(sha)
-
-
-def pins():
-    version, = re.findall(r"(?m)^\s*github\.com/core607/sandcrab/sdk/go v(\d+\.\d+\.\d+)$",
-                          Path("go.mod").read_text())
-    native = Path(".github/workflows/sandcrab.yml").read_text()
-    digest, = re.findall(r"(?m)^\s*SHA256: ([0-9a-f]{64})$", native)
-    url = f"https://github.com/core607/sandcrab/releases/download/v{version}/{SERVICE}"
-    if url not in native.split():
-        raise SystemExit("Sandcrab SDK and tested service versions differ")
-    return version, digest
 
 
 def artifact(run_id, sha):
