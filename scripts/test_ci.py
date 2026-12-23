@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 
 import yaml
 
@@ -183,19 +184,25 @@ class Deployment(unittest.TestCase):
 
     def test_staged_bytes_and_digests(self):
         version, _ = deploy.pins()
-        digest = hashlib.sha256(b"app").hexdigest()
         native = hashlib.sha256(b"service").hexdigest()
         with tempfile.TemporaryDirectory() as temp, patch("deploy.pins", return_value=(version, native)):
             root = Path(temp)
-            (root / deploy.APP).write_bytes(b"app")
+            with zipfile.ZipFile(root / "artifact.zip", "w") as archive:
+                archive.writestr(deploy.APP, b"app")
+                archive.writestr(deploy.APP + ".sha256", f"{hashlib.sha256(b'app').hexdigest()} *{deploy.APP}\n")
             (root / deploy.SERVICE).write_bytes(b"service")
-            (root / (deploy.APP + ".sha256")).write_text(f"{digest} *{deploy.APP}\n")
-            self.assertEqual(deploy.verify(root), (f"{digest} {native} {version} 3 7", b"appservice"))
-            for package in (deploy.APP, deploy.SERVICE):
+            raw = (root / "artifact.zip").read_bytes()
+            digest = hashlib.sha256(raw).hexdigest()
+            item = dict(digest="sha256:" + digest, size_in_bytes=len(raw))
+            self.assertEqual(deploy.verify(root, item),
+                             (f"{digest} {native} {version} {len(raw)} 7", raw + b"service"))
+            with self.assertRaises(SystemExit):
+                deploy.verify(root, dict(item, digest="sha256:" + "0" * 64))
+            for package in ("artifact.zip", deploy.SERVICE):
                 original = (root / package).read_bytes()
                 (root / package).write_bytes(b"damaged")
                 with self.assertRaises(SystemExit):
-                    deploy.verify(root)
+                    deploy.verify(root, item)
                 (root / package).write_bytes(original)
 
     @patch("deploy.require_current")
@@ -205,11 +212,17 @@ class Deployment(unittest.TestCase):
                     ("PRIMARY", "quiesce abc", b""), ("SECONDARY", "activate abc", b""),
                     ("PRIMARY", "activate abc", b"")]
         recovery = [("SECONDARY", "rollback abc", b""), ("PRIMARY", "rollback abc", b"")]
+        status = [("PRIMARY", "status abc", b"")]
+        response = b"withheld\n"
 
         def remote(node, command, payload=b""):
             calls.append((node, command, payload))
             if len(calls) == fail or calls[-1] == recovery[0]:
                 raise RuntimeError("disconnected")
+            if calls[-1] == status[0]:
+                if response is None:
+                    raise RuntimeError("status unavailable")
+                return response
 
         fail = None
         deploy.rollout(remote, "abc", "stage", b"data")
@@ -219,7 +232,17 @@ class Deployment(unittest.TestCase):
             calls.clear()
             with self.assertRaises(RuntimeError), patch("builtins.print"):
                 deploy.rollout(remote, "abc", "stage", b"data")
-            self.assertEqual(calls, expected[:fail] + (recovery if fail >= 3 else []))
+            self.assertEqual(calls, expected[:fail] + (status if fail == 5 else []) + (recovery if fail >= 3 else []))
+        fail = 5
+        for response in (None, b"unknown", b"withheld\nextra", b"admitted\n"):
+            calls.clear()
+            with patch("builtins.print"):
+                if response == b"admitted\n":
+                    deploy.rollout(remote, "abc", "stage", b"data")
+                else:
+                    with self.assertRaises(RuntimeError):
+                        deploy.rollout(remote, "abc", "stage", b"data")
+            self.assertEqual(calls, expected + status)
 
 
 class PullRequestSize(unittest.TestCase):
