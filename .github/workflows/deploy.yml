@@ -31,7 +31,7 @@ jobs:
       group: production-deploy
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 180
     env:
       QUALITY_RUN: ${{ inputs.run_id || github.event.workflow_run.id }}
     steps:
@@ -39,7 +39,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Verify the source run and both packages
+      - name: Verify the source run, application, tool and service packages
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/deploy.py prepare

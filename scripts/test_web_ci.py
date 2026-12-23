@@ -37,7 +37,7 @@ class WebRelease(unittest.TestCase):
         smoke = (ROOT / "scripts/test-web-release.sh").read_text(encoding="utf-8")
         for command in ("inspect_poketto_db(", "playwright test", 'stats["expected"]'):
             self.assertIn(command, smoke)
-        upload = job["steps"][-1]
+        upload, tools = job["steps"][-2:]
         self.assertTrue(upload["uses"].startswith("actions/upload-artifact@"))
         options = upload["with"]
         self.assertEqual(options["name"], "poketto-linux-amd64-${{ github.sha }}")
@@ -46,6 +46,14 @@ class WebRelease(unittest.TestCase):
         self.assertEqual(options["path"].splitlines(), [
             "${{ runner.temp }}/release/" + ARCHIVE + suffix for suffix in ("", ".sha256")
         ])
+        self.assertEqual(tools["uses"], upload["uses"])
+        self.assertEqual(tools["with"], {
+            "name": "poketto-tools-linux-amd64-${{ github.sha }}",
+            "path": "${{ runner.temp }}/poketto-tools",
+            "if-no-files-found": "error",
+            "compression-level": "6",
+            "retention-days": "3",
+        })
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()

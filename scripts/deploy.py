@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import zipfile
 
@@ -14,6 +15,7 @@ from sandcrab_release import SERVICE, pins
 
 REPO = "core607/poketto-go"
 APP = "poketto-linux-amd64.tar.gz"
+TOOL = "poketto-tools"
 NODES = ("PRIMARY", "SECONDARY")
 
 
@@ -37,49 +39,66 @@ def check_run(run_id, sha):
     require_current(sha)
 
 
-def artifact(run_id, sha):
+def artifacts(run_id, sha):
     result = api(f"actions/runs/{run_id}/artifacts?per_page=100")
-    entries = [item for item in result["artifacts"] if item["name"] == f"poketto-linux-amd64-{sha}"]
-    if result["total_count"] > 100 or len(entries) != 1:
-        raise SystemExit("Expected one matching build artifact")
-    item = entries[0]
-    source = item["workflow_run"]
-    if (item["expired"] or str(source["id"]) != run_id or source["head_sha"] != sha
-            or source["head_branch"] != "main" or source["repository_id"] != source["head_repository_id"]):
-        raise SystemExit("Expired or unrelated build artifact")
-    return item
+    packages = {}
+    for filename, prefix in (("artifact.zip", "poketto"), ("tools.zip", TOOL)):
+        entries = [item for item in result["artifacts"] if item["name"] == f"{prefix}-linux-amd64-{sha}"]
+        if result["total_count"] > 100 or len(entries) != 1:
+            raise SystemExit(f"Expected one matching {prefix} build artifact")
+        item = entries[0]
+        source = item["workflow_run"]
+        if (item["expired"] or str(source["id"]) != run_id or source["head_sha"] != sha
+                or source["head_branch"] != "main" or source["repository_id"] != source["head_repository_id"]):
+            raise SystemExit(f"Expired or unrelated {prefix} build artifact")
+        packages[filename] = item
+    return packages
 
 
-def verify(folder, item):
+def verify(folder, packages):
     version, expected = pins()
-    app = (folder / "artifact.zip").read_bytes()
     service = (folder / SERVICE).read_bytes()
-    digest = hashlib.sha256(app).hexdigest()
-    if len(app) != item["size_in_bytes"] or item["digest"] != "sha256:" + digest:
-        raise SystemExit("Invalid Actions artifact size or digest")
+    if hashlib.sha256(service).hexdigest() != expected:
+        raise SystemExit("Invalid Sandcrab package checksum")
+
+    def checked(filename):
+        item = packages[filename]
+        data = (folder / filename).read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        if len(data) != item["size_in_bytes"] or item["digest"] != "sha256:" + digest:
+            raise SystemExit(f"Invalid {filename} size or digest")
+        return f"{digest} {expected} {version} {len(data)} {len(service)}", data
+
+    primary, app = checked("artifact.zip")
+    secondary, tools = checked("tools.zip")
     with zipfile.ZipFile(io.BytesIO(app)) as archive:
         if sorted(archive.namelist()) != [APP, APP + ".sha256"]:
             raise SystemExit("Unexpected Poketto artifact contents")
-        checksum = hashlib.sha256(archive.read(APP)).hexdigest()
+        package = archive.read(APP)
+        checksum = hashlib.sha256(package).hexdigest()
         if archive.read(APP + ".sha256").decode().strip() != f"{checksum} *{APP}":
             raise SystemExit("Invalid Poketto package checksum")
-    if hashlib.sha256(service).hexdigest() != expected:
-        raise SystemExit("Invalid Sandcrab package checksum")
-    return f"{digest} {expected} {version} {len(app)} {len(service)}", app + service
+    with zipfile.ZipFile(io.BytesIO(tools)) as archive, tarfile.open(fileobj=io.BytesIO(package), mode="r:gz") as tar:
+        if archive.namelist() != [TOOL] or not tar.getmember(TOOL).isfile():
+            raise SystemExit("Unexpected execution tool package")
+        if archive.read(TOOL) != tar.extractfile(TOOL).read():
+            raise SystemExit("Execution tool differs from the tested application package")
+    return {"stage": (primary, app + service), "cached": (secondary, tools), "tools": (secondary, tools + service)}
 
 
 def prepare(folder, run_id, sha):
     check_run(run_id, sha)
     version, _ = pins()
-    item = artifact(run_id, sha)
+    packages = artifacts(run_id, sha)
     folder.mkdir(mode=0o700)
     # Preserve GitHub's outer ZIP so each receiver can verify its digest independently.
-    with (folder / "artifact.zip").open("xb") as output:
-        subprocess.run(["gh", "api", f"repos/{REPO}/actions/artifacts/{item['id']}/zip"],
-                       stdout=output, check=True)
+    for filename, item in packages.items():
+        with (folder / filename).open("xb") as output:
+            subprocess.run(["gh", "api", f"repos/{REPO}/actions/artifacts/{item['id']}/zip"],
+                           stdout=output, check=True)
     subprocess.run(["gh", "release", "download", f"v{version}", "--repo", "core607/sandcrab",
                     "--pattern", SERVICE, "--dir", folder], check=True)
-    verify(folder, item)
+    verify(folder, packages)
 
 
 def connection(folder, node):
@@ -100,9 +119,17 @@ def connection(folder, node):
             "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=10", target]
 
 
-def rollout(remote, sha, stage, data):
-    for node in NODES:
-        remote(node, stage, data)
+def rollout(remote, sha, run_id, stages):
+    def stage(node, mode):
+        header, payload = stages[mode]
+        remote(node, f"{mode} {sha} {run_id} {header}", payload)
+
+    stage("PRIMARY", "stage")
+    try:
+        stage("SECONDARY", "cached")
+    except RuntimeError:
+        # Staging has no live effects. Retry with the service archive before stopping traffic.
+        stage("SECONDARY", "tools")
     require_current(sha)
     finalizing = False
     try:
@@ -131,7 +158,7 @@ def activate(folder, run_id, sha):
     with tempfile.TemporaryDirectory() as work:
         commands = {node: connection(Path(work), node) for node in NODES}
         check_run(run_id, sha)
-        metadata, data = verify(folder, artifact(run_id, sha))
+        stages = verify(folder, artifacts(run_id, sha))
 
         def remote(node, command, payload=b""):
             action = command.split()[0]
@@ -141,14 +168,14 @@ def activate(folder, run_id, sha):
                                         env={"PATH": os.environ["PATH"]},
                                         stdout=subprocess.PIPE if action == "status" else subprocess.DEVNULL,
                                         stderr=subprocess.DEVNULL,
-                                        timeout=2100 if action == "quiesce" else 600)
+                                        timeout={"quiesce": 2100, "cached": 1800, "tools": 1800}.get(action, 600))
             except (OSError, subprocess.TimeoutExpired):
                 raise RuntimeError(f"{node} {action} interrupted") from None
             if result.returncode:
                 raise RuntimeError(f"{node} {action} exited with status {result.returncode}")
             return result.stdout
 
-        rollout(remote, sha, f"stage {sha} {run_id} {metadata}", data)
+        rollout(remote, sha, run_id, stages)
 
 
 if __name__ == "__main__":
