@@ -1,10 +1,12 @@
 """Exercise the real merge condition and check that all required jobs reach it."""
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -220,42 +222,81 @@ class Deployment(unittest.TestCase):
         with self.assertRaises(SystemExit):
             deploy.check_run("123", "abc")
 
+    @patch("deploy.api")
+    def test_execution_tool_requires_the_same_successful_run(self, api):
+        source = dict(id=123, head_sha="abc", head_branch="main", repository_id=1, head_repository_id=1)
+        main = dict(name="poketto-linux-amd64-abc", expired=False, workflow_run=source)
+        tool = dict(main, name="poketto-tools-linux-amd64-abc")
+        api.return_value = dict(total_count=2, artifacts=[main, tool])
+        self.assertEqual(deploy.artifacts("123", "abc"), {"artifact.zip": main, "tools.zip": tool})
+        for extra in ([], [tool, tool], [dict(tool, expired=True)], [dict(tool, workflow_run=dict(source, id=456))]):
+            api.return_value = dict(total_count=len(extra) + 1, artifacts=[main, *extra])
+            with self.assertRaises(SystemExit):
+                deploy.artifacts("123", "abc")
+
     def test_staged_bytes_and_digests(self):
         version, _ = deploy.pins()
         native = hashlib.sha256(b"service").hexdigest()
         with tempfile.TemporaryDirectory() as temp, patch("deploy.pins", return_value=(version, native)):
             root = Path(temp)
+            payload = io.BytesIO()
+            with tarfile.open(fileobj=payload, mode="w:gz") as tar:
+                info = tarfile.TarInfo("poketto-tools")
+                info.size = 3
+                tar.addfile(info, io.BytesIO(b"cli"))
+            app = payload.getvalue()
             with zipfile.ZipFile(root / "artifact.zip", "w") as archive:
-                archive.writestr(deploy.APP, b"app")
-                archive.writestr(deploy.APP + ".sha256", f"{hashlib.sha256(b'app').hexdigest()} *{deploy.APP}\n")
+                archive.writestr(deploy.APP, app)
+                archive.writestr(deploy.APP + ".sha256", f"{hashlib.sha256(app).hexdigest()} *{deploy.APP}\n")
+            with zipfile.ZipFile(root / "tools.zip", "w") as archive:
+                archive.writestr("poketto-tools", b"cli")
             (root / deploy.SERVICE).write_bytes(b"service")
             raw = (root / "artifact.zip").read_bytes()
-            digest = hashlib.sha256(raw).hexdigest()
-            item = dict(digest="sha256:" + digest, size_in_bytes=len(raw))
-            self.assertEqual(deploy.verify(root, item),
-                             (f"{digest} {native} {version} {len(raw)} 7", raw + b"service"))
-            with self.assertRaises(SystemExit):
-                deploy.verify(root, dict(item, digest="sha256:" + "0" * 64))
-            for package in ("artifact.zip", deploy.SERVICE):
+            tool = (root / "tools.zip").read_bytes()
+
+            def metadata(data):
+                return dict(digest="sha256:" + hashlib.sha256(data).hexdigest(), size_in_bytes=len(data))
+
+            packages = {"artifact.zip": metadata(raw), "tools.zip": metadata(tool)}
+            primary = f"{hashlib.sha256(raw).hexdigest()} {native} {version} {len(raw)} 7"
+            secondary = f"{hashlib.sha256(tool).hexdigest()} {native} {version} {len(tool)} 7"
+            self.assertEqual(deploy.verify(root, packages), {
+                "stage": (primary, raw + b"service"), "cached": (secondary, tool),
+                "tools": (secondary, tool + b"service"),
+            })
+            for package in packages:
+                changed = {**packages, package: dict(packages[package], digest="sha256:" + "0" * 64)}
+                with self.assertRaises(SystemExit):
+                    deploy.verify(root, changed)
+            for package in (*packages, deploy.SERVICE):
                 original = (root / package).read_bytes()
                 (root / package).write_bytes(b"damaged")
                 with self.assertRaises(SystemExit):
-                    deploy.verify(root, item)
+                    deploy.verify(root, packages)
                 (root / package).write_bytes(original)
+            for content in ({"poketto-tools": b"other"}, {"poketto-tools": b"cli", "extra": b"x"}):
+                with zipfile.ZipFile(root / "tools.zip", "w") as archive:
+                    for name, data in content.items():
+                        archive.writestr(name, data)
+                packages["tools.zip"] = metadata((root / "tools.zip").read_bytes())
+                with self.assertRaises(SystemExit):
+                    deploy.verify(root, packages)
 
     @patch("deploy.require_current")
     def test_activation_order_and_failure_recovery(self, current):
         calls = []
-        expected = [("PRIMARY", "stage", b"data"), ("SECONDARY", "stage", b"data"),
+        stages = {"stage": ("app", b"app+sb"), "cached": ("cli", b"cli"), "tools": ("cli", b"cli+sb")}
+        expected = [("PRIMARY", "stage abc 123 app", b"app+sb"), ("SECONDARY", "cached abc 123 cli", b"cli"),
                     ("PRIMARY", "quiesce abc", b""), ("SECONDARY", "activate abc", b""),
                     ("PRIMARY", "activate abc", b"")]
+        fallback = ("SECONDARY", "tools abc 123 cli", b"cli+sb")
         recovery = [("SECONDARY", "rollback abc", b""), ("PRIMARY", "rollback abc", b"")]
         status = [("PRIMARY", "status abc", b"")]
         response = b"withheld\n"
 
         def remote(node, command, payload=b""):
             calls.append((node, command, payload))
-            if len(calls) == fail or calls[-1] == recovery[0]:
+            if len(calls) == fail or calls[-1] == recovery[0] or (cache_miss and calls[-1] == expected[1]):
                 raise RuntimeError("disconnected")
             if calls[-1] == status[0]:
                 if response is None:
@@ -263,23 +304,34 @@ class Deployment(unittest.TestCase):
                 return response
 
         fail = None
-        deploy.rollout(remote, "abc", "stage", b"data")
+        cache_miss = False
+        deploy.rollout(remote, "abc", "123", stages)
         self.assertEqual(calls, expected)
         current.assert_called_once_with("abc")
-        for fail in range(1, 6):
+        cache_miss = True
+        calls.clear()
+        deploy.rollout(remote, "abc", "123", stages)
+        self.assertEqual(calls, expected[:2] + [fallback] + expected[2:])
+        calls.clear()
+        fail = 3
+        with self.assertRaises(RuntimeError):
+            deploy.rollout(remote, "abc", "123", stages)
+        self.assertEqual(calls, expected[:2] + [fallback])
+        cache_miss = False
+        for fail in (1, 3, 4, 5):
             calls.clear()
             with self.assertRaises(RuntimeError), patch("builtins.print"):
-                deploy.rollout(remote, "abc", "stage", b"data")
+                deploy.rollout(remote, "abc", "123", stages)
             self.assertEqual(calls, expected[:fail] + (status if fail == 5 else []) + (recovery if fail >= 3 else []))
         fail = 5
         for response in (None, b"unknown", b"withheld\nextra", b"admitted\n"):
             calls.clear()
             with patch("builtins.print"):
                 if response == b"admitted\n":
-                    deploy.rollout(remote, "abc", "stage", b"data")
+                    deploy.rollout(remote, "abc", "123", stages)
                 else:
                     with self.assertRaises(RuntimeError):
-                        deploy.rollout(remote, "abc", "stage", b"data")
+                        deploy.rollout(remote, "abc", "123", stages)
             self.assertEqual(calls, expected + status)
 
 
