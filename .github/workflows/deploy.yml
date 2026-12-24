@@ -43,9 +43,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/deploy.py prepare
-      - name: Stage both nodes and activate the tested pair
+      - name: Stage and activate the configured installation
         env:
           GH_TOKEN: ${{ github.token }}
+          SECONDARY_MODE: ${{ vars.POKETTO_SECONDARY_MODE || 'required' }}
           PRIMARY_TARGET: ${{ secrets.PRIMARY_TARGET }}
           PRIMARY_SSH_KEY: ${{ secrets.PRIMARY_SSH_KEY }}
           PRIMARY_HOST_KEY: ${{ secrets.PRIMARY_HOST_KEY }}
