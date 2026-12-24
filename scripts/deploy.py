@@ -1,4 +1,4 @@
-"""Release the tested main build through two restricted SSH commands."""
+"""Release a verified build over restricted SSH, with an optional execution node."""
 import hashlib
 import io
 import json
@@ -16,7 +16,6 @@ from sandcrab_release import SERVICE, pins
 REPO = "core607/poketto-go"
 APP = "poketto-linux-amd64.tar.gz"
 TOOL = "poketto-tools"
-NODES = ("PRIMARY", "SECONDARY")
 
 
 def api(path):
@@ -119,24 +118,53 @@ def connection(folder, node):
             "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=10", target]
 
 
-def rollout(remote, sha, run_id, stages):
+def secondary_mode(environment):
+    mode = environment.get("SECONDARY_MODE", "required")
+    if mode not in ("required", "optional", "off"):
+        raise SystemExit("Invalid secondary mode")
+    return mode
+
+
+def rollout(remote, sha, run_id, stages, mode="required"):
     def stage(node, mode):
         header, payload = stages[mode]
         remote(node, f"{mode} {sha} {run_id} {header}", payload)
 
     stage("PRIMARY", "stage")
-    try:
-        stage("SECONDARY", "cached")
-    except RuntimeError:
-        # Staging has no live effects. Retry with the service archive before stopping traffic.
-        stage("SECONDARY", "tools")
+    if mode != "off":
+        try:
+            try:
+                stage("SECONDARY", "cached")
+            except RuntimeError:
+                stage("SECONDARY", "tools")
+        except RuntimeError:
+            if mode == "required":
+                raise
+            print("::warning::Optional secondary staging failed. Keep its route draining.")
+            mode = "off"
     require_current(sha)
     finalizing = False
+    recovery = ["PRIMARY"]
+    if mode == "required":
+        recovery.insert(0, "SECONDARY")
     try:
-        remote("PRIMARY", f"quiesce {sha}")
-        remote("SECONDARY", f"activate {sha}")
+        suffix = "" if mode == "required" else " " + mode
+        remote("PRIMARY", f"quiesce {sha}{suffix}")
+        if mode != "off":
+            try:
+                remote("SECONDARY", f"activate {sha}")
+            except RuntimeError:
+                if mode == "required":
+                    raise
+                # The remote result is uncertain. Never send another activation
+                # or admit it before a future verified deployment.
+                print("::warning::Optional secondary activation unconfirmed. Inspect it before rejoining.")
+                suffix = " off"
+            else:
+                if mode == "optional":
+                    recovery.insert(0, "SECONDARY")
         finalizing = True
-        remote("PRIMARY", f"activate {sha}")
+        remote("PRIMARY", f"activate {sha}{suffix}")
     except (RuntimeError, KeyboardInterrupt):
         if finalizing:
             # A lost reply can follow admission. Never discard writes or roll back one live node.
@@ -146,7 +174,7 @@ def rollout(remote, sha, run_id, stages):
                 return
             if state not in (b"withheld", b"withheld\n"):
                 raise RuntimeError("Unknown admission state. Inspect both hosts before recovery")
-        for node in reversed(NODES):
+        for node in recovery:
             try:
                 remote(node, f"rollback {sha}")
             except RuntimeError:
@@ -156,7 +184,14 @@ def rollout(remote, sha, run_id, stages):
 
 def activate(folder, run_id, sha):
     with tempfile.TemporaryDirectory() as work:
-        commands = {node: connection(Path(work), node) for node in NODES}
+        mode = secondary_mode(os.environ)
+        commands = {"PRIMARY": connection(Path(work), "PRIMARY")}
+        if mode != "off":
+            credentials = [os.environ.get("SECONDARY_" + k) for k in ("TARGET", "SSH_KEY", "HOST_KEY")]
+            if mode == "optional" and not any(credentials):
+                mode = "off"
+            else:
+                commands["SECONDARY"] = connection(Path(work), "SECONDARY")
         check_run(run_id, sha)
         stages = verify(folder, artifacts(run_id, sha))
 
@@ -164,18 +199,21 @@ def activate(folder, run_id, sha):
             action = command.split()[0]
             print(f"{node} {action}", flush=True)
             try:
+                limit = {"quiesce": 2100, "cached": 1800, "tools": 1800}.get(action, 600)
+                if node == "SECONDARY" and mode == "optional":
+                    limit = 480 if payload else 60
                 result = subprocess.run([*commands[node], command], input=payload,
                                         env={"PATH": os.environ["PATH"]},
                                         stdout=subprocess.PIPE if action == "status" else subprocess.DEVNULL,
                                         stderr=subprocess.DEVNULL,
-                                        timeout={"quiesce": 2100, "cached": 1800, "tools": 1800}.get(action, 600))
+                                        timeout=limit)
             except (OSError, subprocess.TimeoutExpired):
                 raise RuntimeError(f"{node} {action} interrupted") from None
             if result.returncode:
                 raise RuntimeError(f"{node} {action} exited with status {result.returncode}")
             return result.stdout
 
-        rollout(remote, sha, run_id, stages)
+        rollout(remote, sha, run_id, stages, mode)
 
 
 if __name__ == "__main__":
