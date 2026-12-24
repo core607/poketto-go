@@ -5,10 +5,7 @@ package sandbox
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
-	"fmt"
-	"net/http"
 	"path"
 	"regexp"
 	"slices"
@@ -20,6 +17,8 @@ import (
 	"github.com/core607/sandcrab/sdk/go/sb"
 )
 
+const supportedRelease = "0.7.0"
+
 const (
 	MaxCommandBytes = 8 << 10
 	MaxPreloadFiles = 128
@@ -30,12 +29,14 @@ const (
 	maxOutputBytes  = 32 << 10
 	commandTimeout  = 10 * time.Second
 	operationLimit  = 45 * time.Second
-	sessionTTL      = 50 * time.Second
 	cleanupLimit    = 12 * time.Second
 )
 
 var (
-	ErrVolumeMissing = errors.New("sandbox volume no longer exists")
+	ErrVolumeMissing = sandcrab.ErrVolumeMissing
+	ErrVolumeExists  = sandcrab.ErrVolumeExists
+	ErrNoCapacity    = errors.New("no eligible sandbox capacity")
+	serverIDRE       = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	profileRE        = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$`)
 	segmentRE        = regexp.MustCompile(`^[\pL\pN_][\pL\pN\pM_ .-]{0,119}$`)
 )
@@ -74,10 +75,9 @@ type Result struct {
 }
 
 type Client struct {
-	protocol
-	calls   *sandcrab.Client
-	profile string
-	reduced bool
+	retireUnused func(id string) error
+	sdk          *sandcrab.Client
+	profile      sandcrab.OfflineProfile
 }
 
 // New connects only to an operator-configured local Unix socket. The daemon must
@@ -91,7 +91,11 @@ func New(socketPath, profile string) (*Client, error) {
 	if !profileRE.MatchString(profile) {
 		return nil, errors.New("invalid Sandcrab profile name")
 	}
-	return &Client{protocol: unixProtocol(socketPath), profile: profile}, nil
+	sdk, err := sandcrab.NewClient(socketPath)
+	if err != nil {
+		return nil, err
+	}
+	return &Client{sdk: sdk, profile: sandcrab.OfflineProfile{Name: profile, Release: supportedRelease}}, nil
 }
 
 // NewStagingClient requires an operator-enabled, offline host-call profile.
@@ -100,104 +104,51 @@ func NewStagingClient(socketPath, profile string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.calls, err = sandcrab.NewClient(socketPath)
-	if err != nil {
-		return nil, err
-	}
+	c.profile.HostCalls = true
 	return c, nil
 }
 
 // Check verifies the supported release and profile configuration without
 // admitting a sandbox. Run checks again before each admission.
 func (c *Client) Check(ctx context.Context) error {
-	_, _, err := c.discover(ctx)
-	return err
+	return c.sdk.CheckOffline(ctx, c.profile)
 }
 
 // Run uses one session and one command. Command outcomes, including a nonzero
 // exit or sandbox timeout, are returned in Result. Infrastructure, capture and
 // teardown failures return an error and never return capturable data.
-func (c *Client) Run(ctx context.Context, request Request) (result Result, err error) {
+func (c *Client) Run(ctx context.Context, request Request) (Result, error) {
 	paths, err := validate(request)
 	if err != nil {
-		return Result{}, err
+		return Result{NotSubmitted: true}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, operationLimit)
-	defer cancel()
-	serverID, bounds, err := c.discover(ctx)
-	if err != nil {
-		return Result{}, err
-	}
-	for _, name := range paths {
-		if len(request.Files[name]) > bounds.TransferBytes {
-			return Result{}, errors.New("sandbox input exceeds the Sandcrab profile transfer limit")
-		}
-	}
-	work := session{client: c, serverID: serverID, id: newID()}
-	// A response may be lost after admission. Cleanup uses the locally chosen
-	// IDs, has its own deadline, and the service TTL still bounds orphaned work.
-	defer func() {
-		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), cleanupLimit)
-		defer stop()
-		if cleanupErr := work.cleanup(cleanup); cleanupErr != nil {
-			err = errors.Join(err, fmt.Errorf("sandbox cleanup: %w", cleanupErr))
-		}
-		if err == nil {
-			err = ctx.Err()
-		}
-		if err != nil {
-			result.Files = nil
-		}
-	}()
-	if request.OnCall != nil && (c.calls == nil || request.Volume == "") {
-		return Result{}, errors.New("host staging needs an authorized copy")
-	}
-	if err = work.open(ctx, bounds, request.Volume); err != nil {
-		var rejection *apiError
-		if errors.As(err, &rejection) && rejection.status == http.StatusTooManyRequests && rejection.code == "SESSION_CAPACITY" {
-			return Result{NotSubmitted: true, Code: "SESSION_CAPACITY"}, err
-		}
-		// Session admission can fail asynchronously without the storage
-		// error. Only retire a previous workspace after a confirmed absence.
-		if request.Volume != "" && ctx.Err() == nil {
-			var state volume
-			probe := c.json(ctx, http.MethodGet, "/v1/volumes/"+request.Volume, nil, http.StatusOK, &state)
-			if isMissing(probe, "VOLUME_NOT_FOUND") {
-				return Result{NotSubmitted: true}, ErrVolumeMissing
-			}
-		}
-		return Result{}, err
+	e := sandcrab.Execution{
+		Profile: c.profile, VolumeID: request.Volume, Command: request.Command,
+		Limits:  sandcrab.Limits{TimeoutMillis: int(commandTimeout.Milliseconds()), OutputLimitBytes: maxOutputBytes},
+		Capture: request.Capture, MaxFileBytes: MaxFileBytes, MaxCaptureBytes: MaxCaptureBytes,
 	}
 	for _, name := range paths {
 		// Refresh only application-owned guidance and the command manifest.
 		replace := request.Volume != "" && (name == ".sb/commands.json" || name == "AGENTS.md")
-		if err = work.transfer(ctx, name, request.Files[name], replace); err != nil {
-			return Result{}, fmt.Errorf("prepare sandbox file %q: %w", name, err)
+		e.Inputs = append(e.Inputs, sandcrab.InputFile{Path: name, Data: request.Files[name], Replace: replace})
+	}
+	if request.OnCall != nil {
+		if request.Volume == "" || !c.profile.HostCalls {
+			return Result{NotSubmitted: true}, errors.New("host staging needs an authorized copy")
 		}
+		e.OnCall = staging(request.OnCall)
 	}
-	result, err = work.command(ctx, bounds, request.Command, request.OnCall)
-	result.Prepared = true
-	if err != nil || result.State != "succeeded" {
-		return result, err
+	ctx, cancel := context.WithTimeout(ctx, operationLimit)
+	defer cancel()
+	out, err := c.sdk.Execute(ctx, e)
+	result := Result{NotSubmitted: out.NotSubmitted, Prepared: out.Prepared, State: out.Run.State, Files: out.Files}
+	if r := out.Run.Result; r != nil {
+		result.Stdout, result.Stderr, result.Truncated = r.Stdout, r.Stderr, r.Truncated
+		result.Code, result.ExitCode, result.Executed = r.Code, r.ExitCode, r.Executed
+	} else if api, ok := errors.AsType[*sandcrab.APIError](err); ok && out.NotSubmitted {
+		result.Code = api.Code
 	}
-	if result.ExitCode == nil || *result.ExitCode != 0 || result.Truncated {
-		return result, errors.New("inconsistent Sandcrab success result")
-	}
-	if len(request.Capture) == 0 {
-		return result, nil
-	}
-	files := make(map[string][]byte, len(request.Capture))
-	remaining := MaxCaptureBytes
-	for _, name := range request.Capture {
-		file, captureErr := work.capture(ctx, name, min(MaxFileBytes, remaining, bounds.TransferBytes))
-		if captureErr != nil {
-			return result, fmt.Errorf("capture sandbox file %q: %w", name, captureErr)
-		}
-		files[name] = file
-		remaining -= len(file)
-	}
-	result.Files = files
-	return result, nil
+	return result, err
 }
 
 func validate(r Request) ([]string, error) {
@@ -244,12 +195,4 @@ func validPath(name string) bool {
 		}
 	}
 	return true
-}
-
-func newID() string {
-	var b [16]byte
-	rand.Read(b[:])
-	b[6] = b[6]&0x0f | 0x40
-	b[8] = b[8]&0x3f | 0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
 }

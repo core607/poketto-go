@@ -7,13 +7,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
-	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	sandcrab "github.com/core607/sandcrab/sdk/go"
 )
 
 const epoch = "24885a08-3d20-4837-ad32-2230b8b9c3a7"
@@ -35,10 +40,30 @@ type fakeService struct {
 }
 
 func (f *fakeService) connect() *Client {
-	server := httptest.NewServer(http.HandlerFunc(f.handle))
-	f.t.Cleanup(server.Close)
-	return &Client{protocol: protocol{http: server.Client(), base: server.URL},
-		profile: "poketto"}
+	return testClient(f.t, http.HandlerFunc(f.handle))
+}
+
+func testClient(t *testing.T, handler http.Handler) *Client {
+	t.Helper()
+	// Long subtest names can exceed the socket path limit.
+	dir, err := os.MkdirTemp("", "pgo-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "s")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &http.Server{Handler: handler}
+	go server.Serve(listener)
+	t.Cleanup(func() { server.Close() })
+	sdk, err := sandcrab.NewClient(socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &Client{sdk: sdk, profile: sandcrab.OfflineProfile{Name: "poketto", Release: supportedRelease}}
 }
 
 func (f *fakeService) handle(w http.ResponseWriter, r *http.Request) {
@@ -82,11 +107,15 @@ func (f *fakeService) handle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if len(body) != 4 || body["serverId"] != epoch || body["profile"] != "poketto" ||
-			body["ttlMillis"] != float64(50_000) || !serverIDRE.MatchString(f.sessionID) {
+			body["ttlMillis"] != float64(60_000) || !serverIDRE.MatchString(f.sessionID) {
 			f.t.Errorf("invalid admission: %v", body)
 		}
 		write(202, map[string]any{"id": f.sessionID, "serverId": epoch, "state": "starting"})
 	case "GET " + sessionPath:
+		if f.denySession {
+			write(404, map[string]any{"error": map[string]string{"code": "SESSION_NOT_FOUND"}})
+			return
+		}
 		f.steps = append(f.steps, "ready")
 		write(200, map[string]any{"id": f.sessionID, "serverId": epoch, "state": "ready"})
 	case "PUT " + sessionPath + "/files":
@@ -211,11 +240,11 @@ func TestRunLifecycle(t *testing.T) {
 			if tc.state == "succeeded" {
 				want = append(want, "capture notes/a.md", "capture notes/b.md")
 			}
-			want = append(want, "close")
+			want = append(want, "ready", "close")
 			if !tc.cleanupFails {
 				want = append(want, "forget sessions")
 			}
-			f.expect(t, append(want, "forget runs")...)
+			f.expect(t, append(want, "result", "forget runs")...)
 		})
 	}
 }
@@ -223,12 +252,12 @@ func TestRunLifecycle(t *testing.T) {
 func TestCancelledRequestStillClosesSession(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	f := fakeService{t: t, network: "none", hostCalls: false, postCommand: cancel}
+	f := fakeService{t: t, network: "none", hostCalls: false, runState: "cancelled", postCommand: cancel}
 	result, err := f.connect().Run(ctx, Request{Command: "printf success"})
 	if !errors.Is(err, context.Canceled) || result.Files != nil {
 		t.Fatalf("unexpected cancellation: %+v (%v)", result, err)
 	}
-	f.expect(t, "info", "open", "ready", "command", "close", "forget sessions", "forget runs")
+	f.expect(t, "info", "open", "ready", "command", "ready", "close", "forget sessions", "result", "forget runs")
 }
 
 func TestInvalidPathsAndUnsafeProfilesDoNotAdmit(t *testing.T) {
@@ -248,4 +277,52 @@ func TestInvalidPathsAndUnsafeProfilesDoNotAdmit(t *testing.T) {
 		}
 		f.expect(t, "info")
 	}
+}
+
+// Keep the first two admissions pending. The third must reach the same
+// provider before either of the first two receives a decision.
+func TestProviderControlsConcurrentAdmission(t *testing.T) {
+	f := fakeService{t: t, network: "none", hostCalls: false}
+	arrived := make(chan struct{}, 3)
+	release := make(chan struct{})
+	client := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/v1/info":
+			f.handle(w, r)
+		case r.Method == "POST" && r.URL.Path == "/v1/sessions":
+			arrived <- struct{}{}
+			select {
+			case <-release:
+				http.Error(w, `{"error":{"code":"SESSION_CAPACITY"}}`, 429)
+			case <-r.Context().Done():
+			}
+		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/sessions/"):
+			http.Error(w, `{"error":{"code":"SESSION_NOT_FOUND"}}`, 404)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+		}
+	}))
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var workers sync.WaitGroup
+	for range 3 {
+		workers.Go(func() {
+			got, err := client.Run(ctx, Request{Command: "true"})
+			if err == nil || !got.NotSubmitted || got.Code != "SESSION_CAPACITY" {
+				t.Errorf("provider refusal lost: %+v %v", got, err)
+			}
+		})
+	}
+	for range 3 {
+		select {
+		case <-arrived:
+		case <-ctx.Done():
+			t.Error("admission did not reach the provider")
+			close(release)
+			workers.Wait()
+			return
+		}
+	}
+	close(release)
+	workers.Wait()
 }

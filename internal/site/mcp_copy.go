@@ -63,7 +63,7 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 4*time.Second)
 		defer stop()
 		var err error
-		if unused && !fresh && !remove {
+		if unused && !remove {
 			err = s.keys.ReleaseIdle(cleanup, &c)
 		} else {
 			err = s.keys.FinishCopy(cleanup, &c, remove)
@@ -74,8 +74,11 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 	defer func() {
 		if unplaced {
 			cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 4*time.Second)
-			released = s.keys.AbandonUnplaced(cleanup, c) == nil
+			if s.keys.AbandonUnplaced(cleanup, c) != nil {
+				log.Print("unused workspace reservation release incomplete")
+			}
 			stop()
+			return
 		}
 		if !released && finish(retire) != nil {
 			log.Print("temporary copy release incomplete")
@@ -107,14 +110,32 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 	}
 	runner, err := s.routes.Workspace(ctx, k.Owner, c.Volume, fresh)
 	if err != nil {
+		if errors.Is(err, sandbox.ErrNoCapacity) {
+			return nil, nil, refusal(sandbox.ErrNoCapacity.Error())
+		}
 		return nil, nil, refusal("workspace node unavailable")
 	}
-	unplaced = false
 	if fresh {
 		if !current(ctx) {
+			if runner.RetireUnused(c.Volume) != nil {
+				log.Print("unused workspace binding retirement incomplete")
+			}
 			return nil, nil, agents.ErrDenied
 		}
-		if err = runner.CreateVolume(ctx, c.Volume); err != nil {
+		unplaced = false
+		grant, err := runner.CreateVolume(ctx, c.Volume)
+		if errors.Is(err, sandbox.ErrVolumeExists) {
+			unplaced = true
+			return nil, nil, refusal("workspace allocation refused")
+		}
+		if err != nil {
+			return nil, nil, refusal("workspace allocation unconfirmed")
+		}
+		// Persist the grant for cleanup even if the caller disconnected.
+		record, stop := context.WithTimeout(context.WithoutCancel(ctx), 4*time.Second)
+		err = s.keys.RecordGrant(record, &c, grant)
+		stop()
+		if err != nil {
 			return nil, nil, refusal("workspace allocation unconfirmed")
 		}
 	}

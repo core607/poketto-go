@@ -32,7 +32,8 @@ func NewRouter(raw, state string, staging bool) (*Router, error) {
 		if err != nil {
 			return nil, err
 		}
-		c.reduced = true
+		c.profile.ReduceHostMetadata = true
+		c.profile.RequireVolumes = true
 		clients[n.ID] = c
 		nodes = append(nodes, manager.Node{ID: n.ID, Socket: n.Socket, Profile: n.Profile, Drain: n.Drain})
 	}
@@ -40,7 +41,7 @@ func NewRouter(raw, state string, staging bool) (*Router, error) {
 	if err != nil {
 		return nil, err
 	}
-	need := manager.Requirements{Isolation: "native", HostCalls: staging, ReduceHostMetadata: true, Capabilities: []string{"volumes", "sessions", "files"}}
+	need := manager.Requirements{Offline: true, Release: supportedRelease, Isolation: "native", HostCalls: staging, ReduceHostMetadata: true, Capabilities: []string{"volumes", "sessions", "files"}}
 	return &Router{
 		Workspace: func(ctx context.Context, owner, volume string, fresh bool) (*Client, error) {
 			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -49,20 +50,33 @@ func NewRouter(raw, state string, staging bool) (*Router, error) {
 			if fresh {
 				place = m.Resolve
 			}
-			r, err := place(ctx, manager.Key{Tenant: owner, Workspace: volume}, need)
+			key := manager.Key{Tenant: owner, Workspace: volume}
+			r, err := place(ctx, key, need)
+			if errors.Is(err, manager.ErrNoCapacity) {
+				return nil, ErrNoCapacity
+			}
 			if err != nil {
 				return nil, err
 			}
 			if fresh && !r.Created {
 				return nil, errors.New("workspace already bound")
 			}
-			return clients[r.NodeID], nil
+			client := *clients[r.NodeID]
+			if r.Created {
+				client.retireUnused = func(id string) error {
+					if id != volume {
+						return errors.New("unexpected allocation identity")
+					}
+					return m.Retire(key, r)
+				}
+			}
+			return &client, nil
 		},
-		Remove: func(ctx context.Context, owner, volume string) error {
+		Remove: func(ctx context.Context, owner, volume string, grant Grant) error {
 			key := manager.Key{Tenant: owner, Workspace: volume}
 			r, err := m.Lookup(ctx, key, need)
 			// The database acknowledgement can be lost after successful retirement.
-			// Only this collector seals bindings, and only after confirmed deletion.
+			// A confirmed collision also retires a new, unused binding.
 			if errors.Is(err, manager.ErrUnbound) {
 				return ErrUnbound
 			}
@@ -72,7 +86,7 @@ func NewRouter(raw, state string, staging bool) (*Router, error) {
 			if err != nil {
 				return err
 			}
-			if err := clients[r.NodeID].DeleteVolume(ctx, volume); err != nil {
+			if err := clients[r.NodeID].DeleteVolume(ctx, volume, grant); err != nil {
 				return err
 			}
 			return m.Retire(key, r)

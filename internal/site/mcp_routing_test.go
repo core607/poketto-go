@@ -66,11 +66,27 @@ func TestBusyCommandReservesNoNode(t *testing.T) {
 	if !fresh {
 		t.Fatal("unexpected stale lease")
 	}
+	check(s.keys.RecordGrant(ctx, &c, sandbox.Grant{ByteLimit: 8 << 20, InodeLimit: 256}))
 	check(s.keys.FinishCopy(ctx, &c, false))
 	var before, after time.Time
 	check(db.QueryRow(ctx, "UPDATE poketto_agent_copies SET expires=now()+interval '1 minute' RETURNING expires").Scan(&before))
 	if _, _, err = s.execCopy(ctx, k, in); !errors.Is(err, refusal("application input budget busy")) {
 		t.Fatal(err)
+	}
+	s.mcpBuffers.Release(12 << 20)
+	s.routes = &sandbox.Router{Workspace: func(_ context.Context, tenant, volume string, fresh bool) (*sandbox.Client, error) {
+		if tenant != owner.ID || volume != c.Volume || fresh {
+			t.Fatal("changed binding on capacity refusal")
+		}
+		return nil, sandbox.ErrNoCapacity
+	}}
+	in.OperationID = "13131313131313131313131313131313"
+	_, _, err = s.execOnce(ctx, k, in, s.execCopy)
+	if !errors.Is(err, refusal("no eligible sandbox capacity")) {
+		t.Fatal("missing capacity refusal", err)
+	}
+	if _, _, again = s.execOnce(ctx, k, in, mustNotRun); !errors.Is(again, err) {
+		t.Fatal("capacity refusal not preserved", again)
 	}
 	check(db.QueryRow(ctx, "SELECT expires FROM poketto_agent_copies WHERE ticket='' AND phase='ready'").Scan(&after))
 	if !before.Equal(after) {

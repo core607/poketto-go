@@ -106,7 +106,10 @@ func testWorkspaceRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := runner.DeleteVolume(ctx, c.Volume); err != nil {
+	if c.Grant.ByteLimit <= 0 || c.Grant.InodeLimit <= 0 {
+		t.Fatal("missing Sandcrab volume grant")
+	}
+	if err := runner.DeleteVolume(ctx, c.Volume, c.Grant); err != nil {
 		t.Fatal(err)
 	}
 	invoke(t, client, "repo_exec", args{"command": "echo must-not-run > .tmp/marker"}, true)
@@ -194,9 +197,10 @@ func testNativeGrantChange(t *testing.T, action string) {
 		}
 	}
 
-	var phase string
-	if err := pool.QueryRow(ctx, "SELECT phase FROM poketto_agent_copies WHERE volume=$1", volumeID).Scan(&phase); err != nil || phase != "removing" {
-		t.Fatal("missing volume retirement record", phase, err)
+	var retired bool
+	if err := pool.QueryRow(ctx, `SELECT phase='removing' AND byte_limit>0 AND inode_limit>0
+		FROM poketto_agent_copies WHERE volume=$1`, volumeID).Scan(&retired); err != nil || !retired {
+		t.Fatal("missing volume retirement record or grant", err)
 	}
 	store, err := agents.New(ctx, pool)
 	if err != nil {

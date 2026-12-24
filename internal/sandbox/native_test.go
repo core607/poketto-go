@@ -25,8 +25,8 @@ func TestNativeRelease(t *testing.T) {
 	if err := client.Check(ctx); err != nil {
 		t.Fatal(err)
 	}
-	assertEmptyInventory(t, ctx, client)
-	defer assertEmptyInventory(t, context.WithoutCancel(ctx), client)
+	assertEmptyInventory(t, ctx, socket)
+	defer assertEmptyInventory(t, context.WithoutCancel(ctx), socket)
 
 	host, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -84,7 +84,7 @@ PY`, controlSocket, hostSentinel, port)
 		string(result.Files["notes/result.md"]) != "7 款游戏\n" || string(result.Files["notes/empty.md"]) != "" {
 		t.Fatalf("unexpected selective capture: %+v", result.Files)
 	}
-	assertEmptyInventory(t, ctx, client)
+	assertEmptyInventory(t, ctx, socket)
 
 	result, err = client.Run(ctx, Request{Command: `test ! -e notes && test ! -e scratch && (exit 7)`, Capture: []string{"notes/first.md"}})
 	if err != nil || result.State != "failed" || result.ExitCode == nil || *result.ExitCode != 7 || result.Files != nil {
@@ -97,8 +97,12 @@ PY`, controlSocket, hostSentinel, port)
 	}
 	t.Run("persistent files and fresh process state", func(t *testing.T) {
 		id := NewVolumeID()
-		if err := client.CreateVolume(ctx, id); err != nil {
+		grant, err := client.CreateVolume(ctx, id)
+		if err != nil {
 			t.Fatal(err)
+		}
+		if want := os.Getenv("POKETTO_TEST_VOLUME_GRANT"); want != "" && fmt.Sprintf("%d/%d", grant.ByteLimit, grant.InodeLimit) != want {
+			t.Fatalf("unexpected provider grant: %+v, want %s", grant, want)
 		}
 		result, err := client.Run(ctx, Request{Volume: id, Command: "mkdir .tmp && printf hello >.tmp/draft && touch /tmp/transient && export POKETTO_X=1"})
 		if err != nil || result.State != "succeeded" {
@@ -113,7 +117,7 @@ PY`, controlSocket, hostSentinel, port)
 			t.Fatalf("leak: %v %v", result, err)
 		}
 		for range 2 {
-			if err := client.DeleteVolume(ctx, id); err != nil {
+			if err := client.DeleteVolume(ctx, id, grant); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -141,14 +145,28 @@ PY`,
 	})
 }
 
-func assertEmptyInventory(t *testing.T, ctx context.Context, client *Client) {
+func assertEmptyInventory(t *testing.T, ctx context.Context, socket string) {
 	t.Helper()
+	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+	}}
+	defer transport.CloseIdleConnections()
 	for _, endpoint := range []string{"/v1/runs", "/v1/sessions"} {
 		var records struct {
 			IDs []string `json:"ids"`
 		}
-		if err := client.json(ctx, http.MethodGet, endpoint, nil, http.StatusOK, &records); err != nil {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://sandcrab"+endpoint, nil)
+		if err != nil {
 			t.Fatal(err)
+		}
+		res, err := transport.RoundTrip(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = json.NewDecoder(res.Body).Decode(&records)
+		res.Body.Close()
+		if res.StatusCode != 200 || err != nil {
+			t.Fatal(endpoint, res.Status, err)
 		}
 		if records.IDs == nil || len(records.IDs) != 0 {
 			t.Fatalf("expected an empty %s inventory, got %v", endpoint, records.IDs)

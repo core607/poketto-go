@@ -54,7 +54,7 @@ tar -xzf poketto-linux-amd64.tar.gz -C release
 | `DATABASE_URL` | 专用数据库的连接串。通过受保护的环境变量提供凭据。 |
 | `POKETTO_STEAM_API_KEY` | 启用真实 Steam 连接和私有后台同步。演示可离线使用。服务器启动时和此后每 5 分钟检查一次到期连接，每轮依次处理最多 32 个，间隔 3 秒。每个真实连接在 30 分钟后再次到期。读取失败时保留原快照，等 5 到 80 分钟再试。触发限流时结束本轮。手动刷新与自动同步共用 30 秒冷却时间。 |
 | `POKETTO_SB_SAVES` | 设为 `on` 启用 `sb` 的数据刷新、读取原图、笔记保存和草稿命令。需要工作区存储、原生工具箱和允许宿主调用的离线配置。关闭时，工作区只能运行离线命令和处理预载快照。 |
-| `POKETTO_COPY_STORAGE` | 运行 `repo_exec` 命令需要设为 `on` 并在独立的 Sandcrab 实例启用原生存储。每卷允许 64 MiB 和 4096 个文件系统节点。恢复备份时使用独立的空临时存储。清理程序在启动时及之后每分钟检查未完成的删除。 |
+| `POKETTO_COPY_STORAGE` | 运行 `repo_exec` 命令需要设为 `on` 并在独立的 Sandcrab 实例启用原生存储。节点按自身配置分配字节和文件系统节点额度。Poketto 记录实际额度，清理时按原记录核对卷的身份。恢复备份时使用独立的空临时存储。清理程序在启动时及之后每分钟检查未完成的删除。 |
 | `POKETTO_SANDCRAB_SOCKET` 和 `POKETTO_SANDCRAB_PROFILE` | 可选的 Unix 套接字绝对路径与配置名称。默认单节点模式须同时设置。 |
 
 ### 注册与准入
@@ -128,7 +128,7 @@ server {
 
 应用为每次命令的初始输入最多预留 8 MiB，回传文件预留 4 MiB。复用工作区时，初始输入只需命令清单和指引。进程默认共享 64 MiB 的缓冲区预算，可以用 `POKETTO_MCP_BUFFER_MIB` 在 12 至 65536 之间调整。沙箱并发和排队由 Sandcrab 管理。
 
-在使用 systemd 和 cgroup v2 的 Linux 主机上运行官方 Sandcrab `v0.7.0`。使用专用配置，将 Unix 套接字限制给 Poketto 服务身份。来宾命令以非特权用户运行，只以只读方式挂载所需运行环境和工具。来宾挂载范围须排除应用数据、套接字、数据库访问和密钥。设置 `network = "none"` 和 `host_calls = false`。仅当 `POKETTO_SB_SAVES=on` 时，在专用离线配置中启用 `host_calls = true`。限制 CPU、内存、进程数、临时磁盘、传输量、输出和执行时间。适配器在每次准入时核对发布版本、会话及文件能力和离线配置。 [适配器检查](../internal/sandbox/protocol.go)及[已测试配置](../scripts/test-sandcrab-release.sh)
+在使用 systemd 和 cgroup v2 的 Linux 主机上运行官方 Sandcrab `v0.7.0`。使用专用配置，将 Unix 套接字限制给 Poketto 服务身份。来宾命令以非特权用户运行，只以只读方式挂载所需运行环境和工具。来宾挂载范围须排除应用数据、套接字、数据库访问和密钥。设置 `network = "none"` 和 `host_calls = false`。仅当 `POKETTO_SB_SAVES=on` 时，在专用离线配置中启用 `host_calls = true`。限制 CPU、内存、进程数、临时磁盘、传输量、输出和执行时间。Sandcrab Go SDK 在开启会话前核对发布版本、会话及文件能力和离线配置，负责文件传输、命令提交和清理。Poketto 负责路径授权，判断暂存的修改能否保存。[应用要求](../internal/sandbox/sandbox.go)及[已测试配置](../scripts/test-sandcrab-release.sh)
 
 两种离线配置都设置 `reduce_host_metadata = true`。来宾看到的 `/proc` 为空且只读，调用 `uname` 和 `sysinfo` 会收到 `EPERM`。上线前请验证依赖这些接口的工具能否正常运行。来宾仍与宿主共享内核。
 
