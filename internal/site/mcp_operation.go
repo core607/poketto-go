@@ -15,6 +15,14 @@ import (
 // ID must never silently opt a caller out of duplicate protection.
 type operationID string
 
+// Refusals carry only a bounded public classification. An unconfirmed command
+// must never acquire this type, even if transport cleanup succeeds.
+type refusal string
+
+func (r refusal) Error() string {
+	return string(r) + "; command not executed"
+}
+
 func (id *operationID) UnmarshalText(raw []byte) error {
 	if len(raw) == 0 {
 		return agents.ErrOperationID
@@ -46,6 +54,9 @@ func (s *site) execOnce(ctx context.Context, k agents.Key, in execInput, run com
 		if s.keys.Current(ctx, k) != nil {
 			return nil, nil, agents.ErrDenied
 		}
+		if receipt.Refusal != "" {
+			return nil, nil, refusal(receipt.Refusal)
+		}
 		out := responseMap{"operation_status": "completed", "state": receipt.State, "hint": "Already completed. No rerun or output replay."}
 		if k.Read && len(receipt.Saved) > 0 {
 			out["saved"] = receipt.Saved
@@ -53,13 +64,18 @@ func (s *site) execOnce(ctx context.Context, k agents.Key, in execInput, run com
 		return nil, out, nil
 	}
 	result, out, err := run(ctx, k, in)
-	if err != nil {
+	var refused refusal
+	if err != nil && !errors.As(err, &refused) {
 		return nil, nil, err
 	}
 	// Whitelist only the terminal state and committed note references. Never
 	// persist output, artifacts, guest paths or draft contents.
 	state, _ := out["state"].(string)
 	r := agents.Receipt{State: state}
+	if refused != "" {
+		r.State = "refused"
+		r.Refusal = string(refused)
+	}
 	saved, _ := out["saved"].([]responseMap)
 	for _, n := range saved {
 		note, _ := n["id"].(string)
@@ -74,5 +90,5 @@ func (s *site) execOnce(ctx context.Context, k agents.Key, in execInput, run com
 	if s.keys.Current(ctx, k) != nil {
 		return nil, nil, agents.ErrDenied
 	}
-	return result, out, nil
+	return result, out, err
 }

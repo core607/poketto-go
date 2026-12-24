@@ -126,6 +126,8 @@ The limits in this example apply to each direct client IP. If another trusted pr
 
 ## Optional offline execution
 
+The application reserves up to 8 MiB for initial inputs and 4 MiB for captured files per command. A reused workspace only needs the command manifest and guide for input. The process shares a 64 MiB reservation budget by default. Set `POKETTO_MCP_BUFFER_MIB` to 12–65536 to adjust it. This bounds planned buffer space. Sandcrab controls execution slots and queues.
+
 Use the official Sandcrab `v0.6.0` release on a Linux host with systemd and cgroup v2. Use a dedicated profile and restrict its Unix socket to the Poketto service identity. Run guest commands as an unprivileged user. Mount only the read-only guest runtime and required tools. Keep application data, sockets, database access, and secrets outside guest mounts. Configure `network = "none"` and `host_calls = false` by default. A dedicated staging profile must instead set `host_calls = true` when `POKETTO_SB_SAVES=on`. Keep finite CPU, memory, process, temporary disk, transfer, output, and time limits. The adapter checks the release, session and file capabilities, and offline profile at admission. [Adapter checks](../internal/sandbox/protocol.go) and [tested profile](../scripts/test-sandcrab-release.sh)
 
 Set `reduce_host_metadata = true` on both offline profiles. Guests see an empty, read-only `/proc`. The kernel denies `uname` and `sysinfo` with `EPERM`. Test tools that depend on these interfaces before rollout. The guest still shares the host kernel.

@@ -186,6 +186,7 @@ type record struct {
 	State     string `json:"state"`
 	Result    struct {
 		Code      string `json:"code"`
+		Executed  *bool  `json:"executed"`
 		Stdout    string `json:"stdout"`
 		Stderr    string `json:"stderr"`
 		ExitCode  *int   `json:"exitCode"`
@@ -298,7 +299,7 @@ func (s *session) command(ctx context.Context, limits profileLimits, command str
 	}
 	switch state.State {
 	case "succeeded", "failed", "cancelled", "timed_out", "output_limit", "resource_limit", "refused":
-		return Result{State: state.State, Code: state.Result.Code, Stdout: state.Result.Stdout,
+		return Result{State: state.State, Code: state.Result.Code, Executed: state.Result.Executed, Stdout: state.Result.Stdout,
 			Stderr: state.Result.Stderr, ExitCode: state.Result.ExitCode, Truncated: state.Result.Truncated}, nil
 	default:
 		return Result{}, errors.New("Sandcrab did not confirm a terminal command outcome")

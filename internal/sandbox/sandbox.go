@@ -35,9 +35,7 @@ const (
 )
 
 var (
-	// ErrBusy means this process is already using its permitted sandbox slots.
 	ErrVolumeMissing = errors.New("sandbox volume no longer exists")
-	ErrBusy          = errors.New("all local sandbox slots are occupied")
 	profileRE        = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$`)
 	segmentRE        = regexp.MustCompile(`^[\pL\pN_][\pL\pN\pM_ .-]{0,119}$`)
 )
@@ -61,13 +59,15 @@ type Request struct {
 }
 
 type Result struct {
-	Prepared  bool // All initial files are present even if command or artifact collection later fails.
-	State     string
-	Code      string
-	Stdout    string
-	Stderr    string
-	ExitCode  *int
-	Truncated bool
+	NotSubmitted bool
+	Executed     *bool
+	Prepared     bool // All initial files are present even if command or artifact collection later fails.
+	State        string
+	Code         string
+	Stdout       string
+	Stderr       string
+	ExitCode     *int
+	Truncated    bool
 	// Files is complete or nil. Each named file is snapshotted with guest
 	// writers frozen. Writers can resume between snapshots.
 	Files map[string][]byte
@@ -78,7 +78,6 @@ type Client struct {
 	calls   *sandcrab.Client
 	profile string
 	reduced bool
-	slots   chan struct{}
 }
 
 // New connects only to an operator-configured local Unix socket. The daemon must
@@ -92,7 +91,7 @@ func New(socketPath, profile string) (*Client, error) {
 	if !profileRE.MatchString(profile) {
 		return nil, errors.New("invalid Sandcrab profile name")
 	}
-	return &Client{protocol: unixProtocol(socketPath), profile: profile, slots: make(chan struct{}, 2)}, nil
+	return &Client{protocol: unixProtocol(socketPath), profile: profile}, nil
 }
 
 // NewStagingClient requires an operator-enabled, offline host-call profile.
@@ -122,12 +121,6 @@ func (c *Client) Run(ctx context.Context, request Request) (result Result, err e
 	paths, err := validate(request)
 	if err != nil {
 		return Result{}, err
-	}
-	select {
-	case c.slots <- struct{}{}:
-		defer func() { <-c.slots }()
-	default:
-		return Result{}, ErrBusy
 	}
 	ctx, cancel := context.WithTimeout(ctx, operationLimit)
 	defer cancel()
@@ -160,13 +153,17 @@ func (c *Client) Run(ctx context.Context, request Request) (result Result, err e
 		return Result{}, errors.New("host staging needs an authorized copy")
 	}
 	if err = work.open(ctx, bounds, request.Volume); err != nil {
+		var rejection *apiError
+		if errors.As(err, &rejection) && rejection.status == http.StatusTooManyRequests && rejection.code == "SESSION_CAPACITY" {
+			return Result{NotSubmitted: true, Code: "SESSION_CAPACITY"}, err
+		}
 		// Session admission can fail asynchronously without the storage
 		// error. Only retire a previous workspace after a confirmed absence.
 		if request.Volume != "" && ctx.Err() == nil {
 			var state volume
 			probe := c.json(ctx, http.MethodGet, "/v1/volumes/"+request.Volume, nil, http.StatusOK, &state)
 			if isMissing(probe, "VOLUME_NOT_FOUND") {
-				return Result{}, ErrVolumeMissing
+				return Result{NotSubmitted: true}, ErrVolumeMissing
 			}
 		}
 		return Result{}, err

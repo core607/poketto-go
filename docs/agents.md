@@ -42,6 +42,8 @@ To prevent duplicate execution, generate a random `operation_id` of 32 lowercase
 
 After a lost reply, resend the identical ID, command and `artifact` on the same connection. Each ID runs at most once. Changed arguments or grant revisions are rejected. On a duplicate with `operation_status: completed`, check `state` for command success. Saved notes include only IDs and revisions. Output and artifacts are never replayed. An unconfirmed operation may still be running or may have finished without recording a result. Inspect the workspace and private history. Never automatically retry under a new ID or connection.
 
+A definite refusal reports “command not executed”. Repeating that operation ID returns the refusal, even if capacity has since recovered. Decide explicitly whether to make a new request. A lost response or an unconfirmed operation gives no such assurance.
+
 Each connection accepts 4,096 IDs including unconfirmed operations. Workspace expiry and OAuth token rotation preserve claims. At capacity, existing receipts remain available with the original arguments. Ask the owner for a new grant for more new operations. After revocation, grant expiry or backup restore, a new connection has no previous receipts.
 
 ## Save and retrieve results
