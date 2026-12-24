@@ -163,7 +163,7 @@ func (c *Client) Run(ctx context.Context, request Request) (result Result, err e
 			var state volume
 			probe := c.json(ctx, http.MethodGet, "/v1/volumes/"+request.Volume, nil, http.StatusOK, &state)
 			if isMissing(probe, "VOLUME_NOT_FOUND") {
-				return Result{}, ErrVolumeMissing
+				return Result{NotSubmitted: true}, ErrVolumeMissing
 			}
 		}
 		return Result{}, err

@@ -127,24 +127,24 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 	if !current(ctx) {
 		return nil, nil, agents.ErrDenied
 	}
-	result, err := runner.Run(ctx, req)
-	unused = result.NotSubmitted || (result.State == "refused" && result.Executed != nil && !*result.Executed)
-	if errors.Is(err, sandbox.ErrVolumeMissing) {
-		retire = true
-		return nil, nil, errors.New("temporary files no longer exist; the next command will start a fresh workspace")
+	// The selected command manifest can change after binding host tools.
+	for _, data := range req.Files {
+		input -= int64(len(data))
+		if input < 0 {
+			return nil, nil, refusal("application input budget exceeded")
+		}
 	}
-	retire = fresh && !result.Prepared
+	result, err := runner.Run(ctx, req)
+	retire = (fresh && !result.Prepared) || errors.Is(err, sandbox.ErrVolumeMissing)
+	reason := workspaceRefusal(result, err)
+	unused = reason != ""
 	if unused {
 		if !current(ctx) {
 			return nil, nil, agents.ErrDenied
 		}
-		switch result.Code {
-		case "SESSION_CAPACITY", "QUEUE_CAPACITY", "QUEUE_TIMEOUT", "STORAGE_USAGE_UNAVAILABLE", "RESULT_CAPACITY":
-			return nil, nil, refusal(result.Code)
-		}
-		return nil, nil, refusal("provider did not admit command")
+		return nil, nil, reason
 	}
-	if err != nil {
+	if err != nil || result.State == "refused" {
 		return nil, nil, errors.New("workspace outcome unknown; do not replay the command. Inspect files and private history first")
 	}
 	if !s.executionCurrent(ctx, k, usesSteam) {
@@ -169,6 +169,23 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 		return imageResult(out, image)
 	}
 	return nil, out, nil
+}
+
+// Only explicit non-admission or a verified terminal refusal can be replayed
+// as a refusal. Errors may carry unverified or incomplete command results.
+func workspaceRefusal(result sandbox.Result, err error) refusal {
+	terminal := err == nil && result.State == "refused" && result.Executed != nil && !*result.Executed
+	if !result.NotSubmitted && !terminal {
+		return ""
+	}
+	if errors.Is(err, sandbox.ErrVolumeMissing) {
+		return "temporary files no longer exist; the next command will start a fresh workspace"
+	}
+	switch result.Code {
+	case "SESSION_CAPACITY", "QUEUE_CAPACITY", "QUEUE_TIMEOUT", "STORAGE_USAGE_UNAVAILABLE", "RESULT_CAPACITY", "STORAGE_LIMIT":
+		return refusal(result.Code)
+	}
+	return "provider did not admit command"
 }
 
 // Inspect only the server ledger. A modified

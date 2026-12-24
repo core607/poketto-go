@@ -8,6 +8,7 @@ import (
 
 	"github.com/core607/poketto-go/internal/account"
 	"github.com/core607/poketto-go/internal/agents"
+	"github.com/core607/poketto-go/internal/sandbox"
 	"github.com/core607/poketto-go/internal/steam"
 	"github.com/core607/poketto-go/internal/testdb"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -50,6 +51,11 @@ func TestBusyCommandReservesNoNode(t *testing.T) {
 	if !errors.Is(again, err) {
 		t.Fatal("refusal not preserved", again)
 	}
+	changed := in
+	changed.Command = "echo other"
+	if _, _, err = s.execOnce(ctx, k, changed, mustNotRun); !errors.Is(err, agents.ErrOperationConflict) {
+		t.Fatal("refusal bypassed argument comparison", err)
+	}
 	var count int
 	check(db.QueryRow(ctx, "SELECT count(*) FROM poketto_agent_copies").Scan(&count))
 	if count != 0 {
@@ -82,5 +88,29 @@ func TestBusyCommandReservesNoNode(t *testing.T) {
 	_, _, err = s.execOnce(ctx, k, in, mustNotRun)
 	if !errors.Is(err, agents.ErrUnconfirmed) {
 		t.Fatal(err)
+	}
+}
+
+func TestWorkspaceRefusalsRequireNonExecution(t *testing.T) {
+	for _, code := range []string{"SESSION_CAPACITY", "QUEUE_CAPACITY", "QUEUE_TIMEOUT", "STORAGE_USAGE_UNAVAILABLE", "RESULT_CAPACITY", "STORAGE_LIMIT"} {
+		r := sandbox.Result{Code: code}
+		if workspaceRefusal(r, context.DeadlineExceeded) != "" {
+			t.Fatal("error code alone implied non-execution")
+		}
+		r.NotSubmitted = true
+		if workspaceRefusal(r, context.DeadlineExceeded) != refusal(code) {
+			t.Fatal("lost verified refusal", code)
+		}
+	}
+	r := sandbox.Result{State: "refused", Code: "private diagnostic"}
+	if workspaceRefusal(r, nil) != "" {
+		t.Fatal("trusted a refusal with no execution flag")
+	}
+	r.Executed = new(bool)
+	if workspaceRefusal(r, nil) != "provider did not admit command" {
+		t.Fatal("unexpected diagnostic in a receipt")
+	}
+	if workspaceRefusal(r, context.DeadlineExceeded) != "" {
+		t.Fatal("trusted an unverified terminal result")
 	}
 }
