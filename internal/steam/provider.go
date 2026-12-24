@@ -3,7 +3,6 @@ package steam
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -105,9 +104,9 @@ func (p provider) games(ctx context.Context, steamID string, owned bool) (Status
 	if err != nil {
 		return StatusUnknown, nil, err
 	}
+	// Even a 403 may reflect a bad host credential. Only a successful
+	// response can establish collection visibility for this account.
 	switch status {
-	case http.StatusUnauthorized, http.StatusForbidden:
-		return StatusUnavailable, nil, nil
 	case http.StatusOK:
 		if result.Response == nil {
 			return StatusUnknown, nil, ErrProvider
@@ -132,25 +131,7 @@ func (p provider) games(ctx context.Context, steamID string, owned bool) (Status
 	}
 }
 
-func (p provider) snapshot(ctx context.Context, steamID string) (snapshot, error) {
-	if p.key == "" {
-		return snapshot{}, ErrUnconfigured
-	}
-	libraryStatus, library, libraryErr := p.games(ctx, steamID, true)
-	if ctx.Err() != nil {
-		return snapshot{}, ctx.Err()
-	}
-	if errors.Is(libraryErr, ErrRateLimited) {
-		return snapshot{}, libraryErr
-	}
-	recentStatus, recent, recentErr := p.games(ctx, steamID, false)
-	if ctx.Err() != nil {
-		return snapshot{}, ctx.Err()
-	}
-	if libraryErr != nil && recentErr != nil {
-		return snapshot{}, recentErr
-	}
-
+func mergeGames(libraryStatus Status, library []reportedGame, recentStatus Status, recent []reportedGame) snapshot {
 	games := make([]Game, 0, len(library)+len(recent))
 	index := make(map[uint32]int, cap(games))
 	for _, entry := range recent {
@@ -193,7 +174,7 @@ func (p provider) snapshot(ctx context.Context, steamID string) (snapshot, error
 		}
 	}
 	rankGames(games)
-	return snapshot{Library: libraryStatus, Recent: recentStatus, Games: games}, nil
+	return snapshot{Library: libraryStatus, Recent: recentStatus, Games: games}
 }
 
 func (p provider) achievements(ctx context.Context, steamID string, appID uint32) (Achievements, error) {

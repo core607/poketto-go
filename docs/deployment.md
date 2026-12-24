@@ -52,7 +52,7 @@ Create a dedicated PostgreSQL 17 database with no unrelated objects. Give the ap
 | `POKETTO_ADDR` | Loopback IP and port, for example `127.0.0.1:8787`. |
 | `POKETTO_DATA_DIR` | Absolute path to a private writable directory, for example `/var/lib/poketto-go`. |
 | `DATABASE_URL` | DSN for this dedicated database. Supply credentials through the protected environment. |
-| `POKETTO_STEAM_API_KEY` | Optional server-side Steam key. An unset key leaves the demo available and real Steam linking unavailable. |
+| `POKETTO_STEAM_API_KEY` | Enables live Steam linking and private background sync. The demo works offline. The server checks for due links at startup and every five minutes, reading up to 32 serially per pass with a three-second pause. Each live link is due again after 30 minutes. Failed reads keep the previous snapshot and back off for 5 to 80 minutes. A provider rate limit ends the pass. Manual refresh shares the 30-second cooldown. |
 | `POKETTO_SB_SAVES` | Set to `on` for `sb` input refreshes, image reads, saves and drafts. Requires workspace storage, the native toolbox and an offline profile with host calls enabled. Otherwise commands can only process preloaded snapshots and local files. |
 | `POKETTO_COPY_STORAGE` | Running `repo_exec` commands requires `on` and a dedicated Sandcrab installation with native storage. Allow 64 MiB and 4096 inodes per volume. Use a separate empty scratch store on restore. The collector retries interrupted deletions at startup and every minute. |
 | `POKETTO_SANDCRAB_SOCKET` and `POKETTO_SANDCRAB_PROFILE` | Optional absolute Unix socket path and profile name. Set both for the default single node. |

@@ -99,6 +99,8 @@ CREATE TABLE IF NOT EXISTS poketto_steam_links (
 	refresh_after timestamptz NOT NULL DEFAULT 'epoch',
 	achievements_after timestamptz NOT NULL DEFAULT 'epoch'
 );
+ALTER TABLE poketto_steam_links ADD COLUMN IF NOT EXISTS sync_after timestamptz;
+ALTER TABLE poketto_steam_links ADD COLUMN IF NOT EXISTS sync_failures smallint NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS poketto_steam_attempts (
 	owner_id text PRIMARY KEY REFERENCES poketto_users(id) ON DELETE CASCADE,
 	state_digest bytea NOT NULL,
@@ -286,41 +288,6 @@ func (s *Store) ConnectDemo(ctx context.Context, ownerID string) (Connection, er
 	return connected, nil
 }
 
-// Refresh replaces the cached coverage after a Steam read succeeds.
-func (s *Store) Refresh(ctx context.Context, ownerID string) (Connection, error) {
-	link, err := s.Connection(ctx, ownerID)
-	if err != nil {
-		return Connection{}, err
-	}
-	var data snapshot
-	if link.Demo {
-		data = demoSnapshot()
-	} else {
-		if !s.Configured() {
-			return Connection{}, ErrUnconfigured
-		}
-		if err := s.reserveProviderRead(ctx, ownerID, link.ID, true); err != nil {
-			return Connection{}, err
-		}
-		data, err = s.provider.snapshot(ctx, link.SteamID)
-		if err != nil {
-			return Connection{}, err
-		}
-	}
-	err = s.pool.QueryRow(ctx, `
-		UPDATE poketto_steam_links SET snapshot = $3, updated_at = statement_timestamp()
-		WHERE owner_id = $1 AND link_id = $2 RETURNING updated_at
-	`, ownerID, link.ID, data).Scan(&link.UpdatedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Connection{}, ErrChanged
-	}
-	if err != nil {
-		return Connection{}, failedOperation("save Steam snapshot", err)
-	}
-	link.Library, link.Recent, link.Games = data.Library, data.Recent, data.Games
-	return link, nil
-}
-
 // Achievements fetches one game's private achievement coverage on demand.
 func (s *Store) Achievements(ctx context.Context, ownerID, expectedLink string, appID uint32) (Achievements, error) {
 	link, err := s.Connection(ctx, ownerID)
@@ -339,7 +306,7 @@ func (s *Store) Achievements(ctx context.Context, ownerID, expectedLink string, 
 	if !s.Configured() {
 		return Achievements{}, ErrUnconfigured
 	}
-	if err := s.reserveProviderRead(ctx, ownerID, link.ID, false); err != nil {
+	if err := s.reserveAchievementRead(ctx, ownerID, link.ID); err != nil {
 		return Achievements{}, err
 	}
 	answer, err := s.provider.achievements(ctx, link.SteamID, appID)
@@ -357,14 +324,11 @@ func (s *Store) Achievements(ctx context.Context, ownerID, expectedLink string, 
 	return answer, nil
 }
 
-func (s *Store) reserveProviderRead(ctx context.Context, ownerID, id string, refresh bool) error {
+func (s *Store) reserveAchievementRead(ctx context.Context, ownerID, id string) error {
 	tag, err := s.pool.Exec(ctx, `
-		UPDATE poketto_steam_links SET
-			refresh_after = CASE WHEN $3 THEN statement_timestamp() + interval '30 seconds' ELSE refresh_after END,
-			achievements_after = CASE WHEN $3 THEN achievements_after ELSE statement_timestamp() + interval '5 seconds' END
-		WHERE owner_id = $1 AND link_id = $2
-			AND (CASE WHEN $3 THEN refresh_after ELSE achievements_after END) <= statement_timestamp()
-	`, ownerID, id, refresh)
+		UPDATE poketto_steam_links SET achievements_after = statement_timestamp() + interval '5 seconds'
+		WHERE owner_id = $1 AND link_id = $2 AND achievements_after <= statement_timestamp()
+	`, ownerID, id)
 	if err != nil {
 		return failedOperation("reserve Steam read", err)
 	}

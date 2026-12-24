@@ -1,6 +1,7 @@
 package site
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -52,7 +53,7 @@ func (s *site) registerSteam(mux *http.ServeMux) {
 func (s *site) steamDashboard(w http.ResponseWriter, r *http.Request, u account.User, p page) {
 	switch r.URL.Query().Get("notice") {
 	case "linked":
-		p.Notice = "Steam 身份已验证。刷新快照即可读取当前可见的游戏资料。"
+		p.Notice = "Steam 身份已验证。你可以等待自动同步，或立即刷新快照。"
 	case "demo":
 		p.Notice = "演示连接已启用。下方展示的是本机虚构数据。"
 	case "refreshed":
@@ -195,6 +196,11 @@ func (s *site) steamDemo(w http.ResponseWriter, r *http.Request, u account.User,
 		return
 	}
 	http.Redirect(w, r, "/steam?notice=demo", http.StatusSeeOther)
+}
+
+// SyncSteam follows the server lifetime, independent of browser and MCP clients.
+func (s *Server) SyncSteam(ctx context.Context) {
+	s.site.steam.SyncLibraries(ctx)
 }
 
 func (s *site) steamRefresh(w http.ResponseWriter, r *http.Request, u account.User, p page) {

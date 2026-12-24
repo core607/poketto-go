@@ -39,7 +39,7 @@
         <div>
           <span class="steam-chip">未连接</span>
           <h2>把你的 Steam 游戏带进笔记本</h2>
-          <p>通过 Steam 验证身份后，可以查看其当前可读的游戏库、游玩时间和成就。由你选择哪些内容可以公开。</p>
+          <p>连接后，Poketto 约每 30 分钟同步一次可见的游戏和游玩时长，断开后停止。你可以按需查看成就，选择哪些内容可以公开。</p>
         </div>
         <div class="steam-actions">
           {{if $v.Configured}}
@@ -62,7 +62,7 @@
         <div>
           {{if $v.Connection.Demo}}<span class="steam-chip steam-chip-demo">本机演示</span>{{else}}<span class="steam-chip steam-chip-active">Steam 已连接</span>{{end}}
           <h2 id="steam-connection-title">资料快照</h2>
-          {{if not $v.Connection.UpdatedAt.IsZero}}<p class="steam-muted">更新于 {{stamp $v.Connection.UpdatedAt}}</p>{{else}}<p class="steam-muted">首次连接后需要刷新，游戏资料才会显示在这里。</p>{{end}}
+          {{if not $v.Connection.UpdatedAt.IsZero}}<p class="steam-muted">更新于 {{stamp $v.Connection.UpdatedAt}}</p>{{else}}<p class="steam-muted">正在等待首次同步，也可以手动刷新。</p>{{end}}
         </div>
         <div class="steam-coverage">
           <div><span>游戏库</span><strong>{{if eq $v.Connection.Library "available"}}{{$v.LibraryCount}} 款{{else}}{{$v.LibraryStatus}}{{end}}</strong></div>
