@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/core607/poketto-go/internal/account"
+	"github.com/core607/poketto-go/internal/sandbox"
 	"github.com/core607/poketto-go/internal/steam"
 	"github.com/core607/poketto-go/internal/testdb"
 )
@@ -52,7 +53,7 @@ func (w *workspaceTest) issue(link string) Key {
 	return k
 }
 
-func (w *workspaceTest) claim(k Key, wantFresh bool) Copy {
+func (w *workspaceTest) reserve(k Key, wantFresh bool) Copy {
 	w.Helper()
 	c, fresh, err := w.BeginWorkspace(w.ctx, k)
 	w.check(err)
@@ -62,10 +63,19 @@ func (w *workspaceTest) claim(k Key, wantFresh bool) Copy {
 	return c
 }
 
+func (w *workspaceTest) claim(k Key, wantFresh bool) Copy {
+	w.Helper()
+	c := w.reserve(k, wantFresh)
+	if wantFresh {
+		w.check(w.RecordGrant(w.ctx, &c, sandbox.Grant{ByteLimit: 8 << 20, InodeLimit: 128}))
+	}
+	return c
+}
+
 func TestWorkspaceAbandonBeforePlacement(t *testing.T) {
 	w := workspaceSetup(t)
 	k := w.issue("")
-	empty := w.claim(k, true)
+	empty := w.reserve(k, true)
 	w.check(w.AbandonUnplaced(w.ctx, empty))
 	actual := w.claim(k, true)
 	if err := w.AbandonUnplaced(w.ctx, empty); !errors.Is(err, ErrCopy) {
@@ -77,10 +87,88 @@ func TestWorkspaceAbandonBeforePlacement(t *testing.T) {
 		t.Fatal("a reusable volume lost its cleanup record", err)
 	}
 	w.check(w.FinishCopy(w.ctx, &live, false))
-	w.check(w.CollectCopies(w.ctx, func(context.Context, string, string) error {
+	w.check(w.CollectCopies(w.ctx, func(context.Context, string, string, sandbox.Grant) error {
 		t.Fatal("unplaced reservation queued for remote cleanup")
 		return nil
 	}))
+}
+
+func TestWorkspaceGrantRequiresCurrentReservation(t *testing.T) {
+	w := workspaceSetup(t)
+	k := w.issue("")
+	c := w.reserve(k, true)
+	expectStale := func(err error) {
+		t.Helper()
+		if !errors.Is(err, ErrCopy) {
+			t.Fatal("invalid grant transition", err)
+		}
+	}
+	expectStale(w.FinishCopy(w.ctx, &c, false))
+	for _, invalid := range []sandbox.Grant{{}, {ByteLimit: 1}, {InodeLimit: 1}, {ByteLimit: -1, InodeLimit: 1}} {
+		expectStale(w.RecordGrant(w.ctx, &c, invalid))
+	}
+	grant := sandbox.Grant{ByteLimit: 5 << 30, InodeLimit: 9102}
+	for _, change := range []func(*Copy){
+		func(f *Copy) { f.ID = "other" },
+		func(f *Copy) { f.Volume = "other" },
+		func(f *Copy) { f.ticket = "other" },
+	} {
+		f := c
+		change(&f)
+		expectStale(w.RecordGrant(w.ctx, &f, grant))
+	}
+	w.check(w.RecordGrant(w.ctx, &c, grant))
+	expectStale(w.AbandonUnplaced(w.ctx, c))
+	expectStale(w.RecordGrant(w.ctx, &c, sandbox.Grant{ByteLimit: 1, InodeLimit: 1}))
+	before := c.Expires
+	w.check(w.ReleaseIdle(w.ctx, &c))
+	live := w.claim(k, false)
+	if c.Grant != grant || live.Grant != grant || !before.Equal(live.Expires) {
+		t.Fatal("changed an existing grant or renewed a refused command")
+	}
+}
+
+func TestWorkspaceUnknownGrantIsCleanupOnly(t *testing.T) {
+	w := workspaceSetup(t)
+	k := w.issue("")
+	lost := w.reserve(k, true)
+	w.check(w.FinishCopy(w.ctx, &lost, true))
+	expired := w.reserve(k, true)
+	_, err := w.db.Exec(w.ctx, "UPDATE poketto_agent_copies SET busy_until='epoch' WHERE id=$1", expired.ID)
+	w.check(err)
+	for _, c := range []Copy{lost, expired} {
+		if err := w.RecordGrant(w.ctx, &c, sandbox.Grant{ByteLimit: 1, InodeLimit: 2}); !errors.Is(err, ErrCopy) {
+			t.Fatal("accepted a late grant", err)
+		}
+	}
+	w.Store, err = New(w.ctx, w.db)
+	w.check(err)
+	pending := map[string]bool{lost.Volume: true, expired.Volume: true}
+	w.check(w.CollectCopies(w.ctx, func(_ context.Context, owner, volume string, grant sandbox.Grant) error {
+		if owner != w.owner || !pending[volume] || grant != (sandbox.Grant{}) {
+			t.Fatal("changed an unknown allocation")
+		}
+		delete(pending, volume)
+		return nil
+	}))
+	if len(pending) != 0 {
+		t.Fatal("lost a cleanup record")
+	}
+}
+
+func TestWorkspaceMigratesLegacyLimits(t *testing.T) {
+	w := workspaceSetup(t)
+	k := w.issue("")
+	old := w.claim(k, true)
+	w.check(w.FinishCopy(w.ctx, &old, false))
+	_, err := w.db.Exec(w.ctx, "ALTER TABLE poketto_agent_copies DROP COLUMN byte_limit, DROP COLUMN inode_limit")
+	w.check(err)
+	w.Store, err = New(w.ctx, w.db)
+	w.check(err)
+	c := w.claim(k, false)
+	if c.Volume != old.Volume || c.Grant != (sandbox.Grant{ByteLimit: 64 << 20, InodeLimit: 4096}) {
+		t.Fatal("lost the original volume limits")
+	}
 }
 
 func TestWorkspaceIgnoresExplicitCopies(t *testing.T) {
@@ -132,7 +220,7 @@ func TestWorkspaceBindsGrantAndLiveSteamLink(t *testing.T) {
 	w.Store, err = New(w.ctx, w.db)
 	w.check(err)
 	again := w.claim(k, false)
-	if again.Volume != c.Volume || again.Baseline["draft.md"] != c.Baseline["draft.md"] {
+	if again.Volume != c.Volume || again.Grant != c.Grant || again.Baseline["draft.md"] != c.Baseline["draft.md"] {
 		t.Fatal("restart lost the workspace")
 	}
 	w.check(w.FinishCopy(w.ctx, &again, false))
@@ -268,7 +356,7 @@ func TestWorkspaceCapacityAndCollection(t *testing.T) {
 	w.check(w.Revoke(w.ctx, revoke.Owner, revoke.ID))
 	w.claim(extra, true)
 	removed := map[string]bool{}
-	w.check(w.CollectCopies(w.ctx, func(_ context.Context, owner, v string) error {
+	w.check(w.CollectCopies(w.ctx, func(_ context.Context, owner, v string, _ sandbox.Grant) error {
 		if owner != w.owner {
 			t.Fatal("lost owner")
 		}
@@ -302,9 +390,9 @@ func TestWorkspaceIdleExpiryAndCleanupRetry(t *testing.T) {
 		w.claim(w.issue(""), true)
 	}
 	unavailable := errors.New("unavailable")
-	err = w.CollectCopies(w.ctx, func(_ context.Context, owner, v string) error {
-		if owner != k.Owner || v != idle.Volume {
-			t.Fatal("removed a live volume")
+	err = w.CollectCopies(w.ctx, func(_ context.Context, owner, v string, grant sandbox.Grant) error {
+		if owner != k.Owner || v != idle.Volume || grant != idle.Grant {
+			t.Fatal("wrong volume or grant")
 		}
 		return unavailable
 	})
@@ -316,9 +404,9 @@ func TestWorkspaceIdleExpiryAndCleanupRetry(t *testing.T) {
 	w.Store, err = New(w.ctx, w.db)
 	w.check(err)
 	var retried string
-	w.check(w.CollectCopies(w.ctx, func(_ context.Context, owner, v string) error {
-		if owner != k.Owner {
-			t.Fatal("lost owner")
+	w.check(w.CollectCopies(w.ctx, func(_ context.Context, owner, v string, grant sandbox.Grant) error {
+		if owner != k.Owner || grant != idle.Grant {
+			t.Fatal("lost owner or grant")
 		}
 		retried = v
 		return nil

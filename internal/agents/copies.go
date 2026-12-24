@@ -23,6 +23,11 @@ CREATE TABLE IF NOT EXISTS poketto_agent_copies (
 CREATE INDEX IF NOT EXISTS poketto_copies_owner ON poketto_agent_copies(owner);
 CREATE INDEX IF NOT EXISTS poketto_copies_expiry ON poketto_agent_copies(expires);
 ALTER TABLE poketto_agent_copies ADD COLUMN IF NOT EXISTS workspace boolean NOT NULL DEFAULT false;
+-- Legacy rows and older writers requested exactly these limits. New writers
+-- reserve 0/0 explicitly until Sandcrab confirms the actual grant.
+ALTER TABLE poketto_agent_copies ADD COLUMN IF NOT EXISTS byte_limit bigint NOT NULL DEFAULT 67108864;
+ALTER TABLE poketto_agent_copies ADD COLUMN IF NOT EXISTS inode_limit bigint NOT NULL DEFAULT 4096
+ CHECK ((byte_limit=0 AND inode_limit=0 AND phase<>'ready') OR (byte_limit>0 AND inode_limit>0));
 CREATE UNIQUE INDEX IF NOT EXISTS poketto_workspace_agent ON poketto_agent_copies(agent)
  WHERE workspace AND phase<>'removing';
 `
@@ -39,6 +44,7 @@ type Baseline struct{ ID, Revision, SHA256, Title string }
 
 type Copy struct {
 	ID, Volume, SteamID string
+	Grant               sandbox.Grant
 	Baseline            map[string]Baseline
 	Expires             time.Time
 	ticket              string
@@ -48,9 +54,9 @@ func createCopy(ctx context.Context, tx pgx.Tx, k Key, c *Copy) error {
 	c.ID = randomID(16)
 	c.Volume = sandbox.NewVolumeID()
 	return tx.QueryRow(ctx, `INSERT INTO poketto_agent_copies
-          (id,volume,owner,agent,revision,steam_link,phase,ticket,busy_until,expires,workspace)
+          (id,volume,owner,agent,revision,steam_link,phase,ticket,busy_until,expires,workspace,byte_limit,inode_limit)
           VALUES ($1,$2,$3,$4,$5,$6,'creating',$7,statement_timestamp()+interval '3 minutes',
-                  statement_timestamp()+interval '30 minutes',true)
+                  statement_timestamp()+interval '30 minutes',true,0,0)
           RETURNING expires`, c.ID, c.Volume, k.Owner, k.ID, k.Revision, c.SteamID, c.ticket).Scan(&c.Expires)
 }
 
@@ -121,8 +127,8 @@ func (s *Store) tryWorkspace(ctx context.Context, k Key) (Copy, bool, error) {
 	if reusable {
 		err = tx.QueryRow(ctx, `UPDATE poketto_agent_copies
             SET ticket=$1,busy_until=statement_timestamp()+interval '3 minutes'
-            WHERE id=$2 RETURNING volume,baseline,expires`, c.ticket, c.ID).
-			Scan(&c.Volume, &c.Baseline, &c.Expires)
+            WHERE id=$2 RETURNING volume,baseline,expires,byte_limit,inode_limit`, c.ticket, c.ID).
+			Scan(&c.Volume, &c.Baseline, &c.Expires, &c.Grant.ByteLimit, &c.Grant.InodeLimit)
 	} else {
 		if c.ID != "" {
 			if _, err = tx.Exec(ctx, `UPDATE poketto_agent_copies SET phase='removing',ticket='' WHERE id=$1`, c.ID); err != nil {
@@ -151,12 +157,33 @@ func (s *Store) tryWorkspace(ctx context.Context, k Key) (Copy, bool, error) {
 	return c, !reusable, nil
 }
 
+// RecordGrant seals a fresh volume's limits before its first use. Even a
+// revoked key needs a cleanup record. Execution checks authority separately.
+func (s *Store) RecordGrant(ctx context.Context, c *Copy, grant sandbox.Grant) error {
+	if grant.ByteLimit <= 0 || grant.InodeLimit <= 0 {
+		return ErrCopy
+	}
+	tag, err := s.db.Exec(ctx, `UPDATE poketto_agent_copies SET byte_limit=$4,inode_limit=$5
+        WHERE id=$1 AND volume=$2 AND ticket=$3 AND ticket<>'' AND workspace
+          AND phase='creating' AND busy_until>statement_timestamp() AND byte_limit=0 AND inode_limit=0`,
+		c.ID, c.Volume, c.ticket, grant.ByteLimit, grant.InodeLimit)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrCopy
+	}
+	c.Grant = grant
+	return nil
+}
+
 // AbandonUnplaced releases the caller's fresh reservation only when placement
-// failed before any volume request. Never use it to resolve uncertain writes.
+// failed before allocation or the SDK confirmed an existing volume ID.
+// Never use it to resolve uncertain writes.
 func (s *Store) AbandonUnplaced(ctx context.Context, c Copy) error {
 	tag, err := s.db.Exec(ctx, `DELETE FROM poketto_agent_copies
         WHERE id=$1 AND volume=$2 AND ticket=$3 AND ticket<>'' AND workspace
-          AND phase='creating' AND busy_until>statement_timestamp()`, c.ID, c.Volume, c.ticket)
+          AND phase='creating' AND busy_until>statement_timestamp() AND byte_limit=0 AND inode_limit=0`, c.ID, c.Volume, c.ticket)
 	if err == nil && tag.RowsAffected() != 1 {
 		return ErrCopy
 	}
@@ -166,7 +193,7 @@ func (s *Store) AbandonUnplaced(ctx context.Context, c Copy) error {
 // FinishCopy fences late completions. Once marked removing, a volume can only
 // be collected, even if a previously revoked permission is granted again.
 func (s *Store) FinishCopy(ctx context.Context, c *Copy, discard bool) error {
-	return s.checkpoint(ctx, c, discard, true)
+	return s.checkpoint(ctx, c, discard, !discard)
 }
 
 // ReleaseIdle returns a borrowed workspace after a definite refusal. Repeated
@@ -183,6 +210,7 @@ func (s *Store) checkpoint(ctx context.Context, c *Copy, discard, renew bool) er
         phase=CASE WHEN $1 OR NOT (`+copyAuthorized+`) THEN 'removing' ELSE 'ready' END,
         busy_until='epoch',expires=CASE WHEN $5 THEN now()+interval '30 minutes' ELSE expires END,baseline=$2
         WHERE id=$3 AND ticket=$4 AND ticket<>'' AND phase<>'removing' AND busy_until>now()
+          AND ($1 OR (byte_limit>0 AND inode_limit>0))
         RETURNING expires`, discard, c.Baseline, c.ID, c.ticket, renew).Scan(&c.Expires)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrCopy
@@ -194,23 +222,26 @@ func (s *Store) checkpoint(ctx context.Context, c *Copy, discard, renew bool) er
 // removal stays inaccessible and retryable even if this process exits.
 // A leftover busy ticket may mean a Git commit succeeded without recording
 // the new baseline. Retire such copies instead of replaying an old selection.
-func (s *Store) CollectCopies(ctx context.Context, remove func(context.Context, string, string) error) error {
+func (s *Store) CollectCopies(ctx context.Context, remove func(context.Context, string, string, sandbox.Grant) error) error {
 	rows, err := s.db.Query(ctx, `WITH expired AS (
       SELECT c.id FROM poketto_agent_copies c
       WHERE busy_until<=now() AND (phase<>'ready' OR ticket<>'' OR expires<=now() OR NOT (`+copyAuthorized+`))
       ORDER BY busy_until,c.id LIMIT 8 FOR UPDATE SKIP LOCKED
     ) UPDATE poketto_agent_copies SET phase='removing',ticket='',busy_until=now()+interval '2 minutes'
-      FROM expired WHERE poketto_agent_copies.id=expired.id RETURNING owner,volume`)
+      FROM expired WHERE poketto_agent_copies.id=expired.id RETURNING owner,volume,byte_limit,inode_limit`)
 	if err != nil {
 		return err
 	}
-	volumes, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct{ Owner, Volume string }])
+	volumes, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct {
+		Owner, Volume         string
+		ByteLimit, InodeLimit int64
+	}])
 	if err != nil {
 		return err
 	}
 	var failure error
 	for _, v := range volumes {
-		if err := remove(ctx, v.Owner, v.Volume); err != nil {
+		if err := remove(ctx, v.Owner, v.Volume, sandbox.Grant{ByteLimit: v.ByteLimit, InodeLimit: v.InodeLimit}); err != nil {
 			failure = errors.Join(failure, err)
 			continue
 		}

@@ -78,8 +78,9 @@ max_output_bytes = 1048576
 root = "$fixture/storage"
 require_quota = false
 pool_bytes = 1073741824
-max_volume_bytes = 67108864
-max_volume_inodes = 4096
+# Intentionally differ from the legacy client and guest temporary disk limits.
+max_volume_bytes = 50331648
+max_volume_inodes = 3072
 max_volumes = 12
 max_records = 32
 
@@ -156,6 +157,7 @@ export POKETTO_TEST_SANDCRAB_SOCKET=$socket
 if [[ $mode == --serve ]]; then return 0; fi
 
 export POKETTO_TEST_SANDCRAB_PROFILE=poketto
+export POKETTO_TEST_VOLUME_GRANT=50331648/3072
 export POKETTO_TEST_SANDCRAB_SENTINEL=$fixture/host-sentinel
 go test -count=1 -run '^TestNativeRelease$' -v ./internal/sandbox | tee "$staging/native.log"
 grep -q '^--- PASS: TestNativeRelease ' "$staging/native.log"

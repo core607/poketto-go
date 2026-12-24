@@ -117,7 +117,7 @@ class QualityChecks(unittest.TestCase):
     def test_release_pin_is_data_and_matches_the_consumer(self):
         version, digest = sandcrab_release.pins()
         self.assertIs(deploy.pins, sandcrab_release.pins)
-        protocol = (WORKFLOWS.parents[1] / "internal/sandbox/protocol.go").read_text(encoding="utf-8")
+        protocol = (WORKFLOWS.parents[1] / "internal/sandbox/sandbox.go").read_text(encoding="utf-8")
         self.assertIn(f'supportedRelease = "{version}"', protocol)
         for name in ("sandcrab.yml", "deepseek-evaluation.yml", "deploy.yml"):
             contents = (WORKFLOWS / name).read_text(encoding="utf-8")

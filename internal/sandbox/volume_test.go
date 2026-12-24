@@ -3,7 +3,6 @@ package sandbox
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 )
 
@@ -13,8 +12,16 @@ func TestVolumeCleanupChecksOwnershipAndConfirmation(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			deleted, forgot := false, false
 			polls := 0
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				v := volume{ID: id, Profile: "poketto", ByteLimit: CopyBytes, InodeLimit: CopyInodes, State: "ready"}
+			grant := Grant{7 << 20, 8192}
+			c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				v := struct {
+					ID           string `json:"id"`
+					Profile      string `json:"profile"`
+					State        string `json:"state"`
+					WorkspaceKey string `json:"workspaceKey"`
+					ByteLimit    int64  `json:"byteLimit"`
+					InodeLimit   int64  `json:"inodeLimit"`
+				}{ID: id, Profile: "poketto", ByteLimit: grant.ByteLimit, InodeLimit: grant.InodeLimit, State: "ready"}
 				switch r.URL.Path {
 				case "/v1/info":
 					json.NewEncoder(w).Encode(map[string]any{"serverId": epoch, "releaseVersion": supportedRelease, "apiVersion": 1, "capabilities": []string{"sessions", "files", "volumes"}, "files": map[string]bool{"available": true}, "profiles": map[string]any{"poketto": map[string]any{"network": "none", "hostCalls": false, "timeoutMillis": 10, "sessionTtlMillis": 500, "transferBytes": 1024, "outputLimitBytes": 12}}})
@@ -63,9 +70,7 @@ func TestVolumeCleanupChecksOwnershipAndConfirmation(t *testing.T) {
 				}
 				json.NewEncoder(w).Encode(v)
 			}))
-			defer server.Close()
-			c := Client{protocol: protocol{http: server.Client(), base: server.URL}, profile: "poketto"}
-			err := c.DeleteVolume(t.Context(), id)
+			err := c.DeleteVolume(t.Context(), id, grant)
 			success := mode == "ok" || mode == "deleted" || mode == "missing" || mode == "creating"
 			if (err == nil) != success || forgot != (success && mode != "missing" || mode == "lost-ack") || deleted != (forgot && mode != "deleted") {
 				t.Fatalf("cleanup: %v, delete=%v, forget=%v", err, deleted, forgot)
@@ -77,7 +82,7 @@ func TestVolumeCleanupChecksOwnershipAndConfirmation(t *testing.T) {
 func TestVolumeIDsStayOutOfPaths(t *testing.T) {
 	c := Client{}
 	for _, id := range []string{"../danger", "xx", epoch + "/delete"} {
-		if c.CreateVolume(t.Context(), id) == nil || c.DeleteVolume(t.Context(), id) == nil {
+		if _, err := c.CreateVolume(t.Context(), id); err == nil || c.DeleteVolume(t.Context(), id, Grant{}) == nil {
 			t.Fatal("accepted malformed id")
 		}
 		if _, err := validate(Request{Command: "true", Volume: id}); err == nil {
