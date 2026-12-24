@@ -184,6 +184,47 @@ class QualityChecks(unittest.TestCase):
 
 
 class Deployment(unittest.TestCase):
+    @patch("deploy.require_current")
+    def test_optional_node_can_be_unreachable_without_blocking_the_primary(self, current):
+        stages = {key: ("verified", b"payload") for key in ("stage", "cached", "tools")}
+        for failure in ("skip", "stage", "activate", "healthy", "primary"):
+            calls = []
+
+            def remote(node, command, payload=b""):
+                calls.append((node, command))
+                if node == "SECONDARY":
+                    if failure == "stage" or failure == "activate" and command.startswith("activate"):
+                        raise RuntimeError("offline")
+                if node == "PRIMARY" and failure == "primary":
+                    if command.startswith("activate"):
+                        raise RuntimeError("primary failed")
+                    if command.startswith("status"):
+                        return b"withheld"
+
+            with self.subTest(failure=failure), patch("builtins.print"):
+                if failure == "primary":
+                    with self.assertRaises(RuntimeError):
+                        deploy.rollout(remote, "abc", "123", stages, "optional")
+                    self.assertEqual(calls[-2:], [("SECONDARY", "rollback abc"), ("PRIMARY", "rollback abc")])
+                    continue
+                mode = "off" if failure == "skip" else "optional"
+                deploy.rollout(remote, "abc", "123", stages, mode)
+                if failure == "skip":
+                    self.assertEqual([n for n, _ in calls], ["PRIMARY"] * 3)
+                if failure == "stage":
+                    self.assertNotIn(("SECONDARY", "activate abc"), calls)
+                if failure == "activate":
+                    self.assertEqual(calls.count(("SECONDARY", "activate abc")), 1)
+                suffix = "optional" if failure == "healthy" else "off"
+                self.assertEqual(calls[-1], ("PRIMARY", "activate abc " + suffix))
+
+    def test_secondary_mode_defaults_to_required_and_rejects_typos(self):
+        self.assertEqual(deploy.secondary_mode({}), "required")
+        for mode in ("off", "optional", "required"):
+            self.assertEqual(deploy.secondary_mode({"SECONDARY_MODE": mode}), mode)
+        with self.assertRaises(SystemExit):
+            deploy.secondary_mode({"SECONDARY_MODE": "option"})
+
     def test_only_main_can_use_deployment_keys(self):
         config = workflow("deploy.yml")
         self.assertEqual(config["permissions"], {"contents": "read", "actions": "read"})
