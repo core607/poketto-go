@@ -126,6 +126,8 @@ server {
 
 ## 可选的离线执行
 
+应用为每次命令的初始输入最多预留 8 MiB，回传文件预留 4 MiB。复用工作区时，初始输入只需命令清单和指引。进程默认共享 64 MiB 的缓冲区预算，可以用 `POKETTO_MCP_BUFFER_MIB` 在 12 至 65536 之间调整。沙箱并发和排队由 Sandcrab 管理。
+
 在使用 systemd 和 cgroup v2 的 Linux 主机上运行官方 Sandcrab `v0.6.0`。使用专用配置，将 Unix 套接字限制给 Poketto 服务身份。来宾命令以非特权用户运行，只以只读方式挂载所需运行环境和工具。来宾挂载范围须排除应用数据、套接字、数据库访问和密钥。设置 `network = "none"` 和 `host_calls = false`。仅当 `POKETTO_SB_SAVES=on` 时，在专用离线配置中启用 `host_calls = true`。限制 CPU、内存、进程数、临时磁盘、传输量、输出和执行时间。适配器在每次准入时核对发布版本、会话及文件能力和离线配置。 [适配器检查](../internal/sandbox/protocol.go)及[已测试配置](../scripts/test-sandcrab-release.sh)
 
 两种离线配置都设置 `reduce_host_metadata = true`。来宾看到的 `/proc` 为空且只读，调用 `uname` 和 `sysinfo` 会收到 `EPERM`。上线前请验证依赖这些接口的工具能否正常运行。来宾仍与宿主共享内核。

@@ -26,6 +26,7 @@ type fakeService struct {
 	snapshot     map[string][]byte
 	snapshotFail string
 	cleanupFails bool
+	denySession  bool
 	postCommand  func()
 	mu           sync.Mutex
 	steps        []string
@@ -37,7 +38,7 @@ func (f *fakeService) connect() *Client {
 	server := httptest.NewServer(http.HandlerFunc(f.handle))
 	f.t.Cleanup(server.Close)
 	return &Client{protocol: protocol{http: server.Client(), base: server.URL},
-		profile: "poketto", slots: make(chan struct{}, 2)}
+		profile: "poketto"}
 }
 
 func (f *fakeService) handle(w http.ResponseWriter, r *http.Request) {
@@ -76,6 +77,10 @@ func (f *fakeService) handle(w http.ResponseWriter, r *http.Request) {
 		f.steps = append(f.steps, "open")
 		body := read()
 		f.sessionID, _ = body["id"].(string)
+		if f.denySession {
+			write(429, map[string]any{"error": map[string]string{"code": "SESSION_CAPACITY"}})
+			return
+		}
 		if len(body) != 4 || body["serverId"] != epoch || body["profile"] != "poketto" ||
 			body["ttlMillis"] != float64(50_000) || !serverIDRE.MatchString(f.sessionID) {
 			f.t.Errorf("invalid admission: %v", body)
@@ -153,6 +158,14 @@ func (f *fakeService) expect(t *testing.T, want ...string) {
 	defer f.mu.Unlock()
 	if !reflect.DeepEqual(f.steps, want) {
 		t.Fatalf("requests %v, want %v", f.steps, want)
+	}
+}
+
+func TestNoSubmissionAtCapacity(t *testing.T) {
+	f := fakeService{t: t, network: "none", hostCalls: false, denySession: true}
+	result, err := f.connect().Run(t.Context(), Request{Command: "echo denied"})
+	if err == nil || !result.NotSubmitted || result.Code != "SESSION_CAPACITY" {
+		t.Fatal(result, err)
 	}
 }
 

@@ -34,8 +34,9 @@ type SavedRevision struct {
 }
 
 type Receipt struct {
-	State string          `json:"state"`
-	Saved []SavedRevision `json:"saved,omitempty"`
+	State   string          `json:"state"`
+	Refusal string          `json:"refusal,omitempty"`
+	Saved   []SavedRevision `json:"saved,omitempty"`
 }
 
 // ClaimOperation returns a nil receipt and nil error only to the first delivery,

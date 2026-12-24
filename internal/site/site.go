@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,6 +29,7 @@ import (
 	"github.com/core607/poketto-go/internal/sandbox"
 	"github.com/core607/poketto-go/internal/steam"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sync/semaphore"
 )
 
 //go:embed views/*
@@ -52,7 +54,7 @@ type site struct {
 	publicHost         string
 	registrationClosed bool
 	toolbox            []byte
-	executions         chan struct{}
+	mcpBuffers         *semaphore.Weighted
 
 	accounts *account.Store
 	notes    *notes.Store
@@ -105,7 +107,14 @@ func New(ctx context.Context, pool *pgxpool.Pool, root string) (*Server, error) 
 	if err != nil {
 		return nil, err
 	}
-	s := &site{executions: make(chan struct{}, 2), pool: pool, steam: sea, community: public, keys: keys, accounts: users, notes: ns, media: images, uploads: make(chan struct{}, 2)}
+	mib := 64
+	if raw := os.Getenv("POKETTO_MCP_BUFFER_MIB"); raw != "" {
+		mib, err = strconv.Atoi(raw)
+		if err != nil || mib < 12 || mib > 65536 {
+			return nil, errors.New("POKETTO_MCP_BUFFER_MIB must be between 12 and 65536")
+		}
+	}
+	s := &site{mcpBuffers: semaphore.NewWeighted(int64(mib) << 20), pool: pool, steam: sea, community: public, keys: keys, accounts: users, notes: ns, media: images, uploads: make(chan struct{}, 2)}
 	switch os.Getenv("POKETTO_SB_SAVES") {
 	case "":
 	case "on":

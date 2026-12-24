@@ -48,17 +48,26 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 	defer cancel()
 	c, fresh, err := s.keys.BeginWorkspace(ctx, k)
 	if err != nil {
+		if errors.Is(err, agents.ErrCopyLimit) {
+			return nil, nil, refusal(agents.ErrCopyLimit.Error())
+		}
 		return nil, nil, err
 	}
 	retire := fresh
 	unplaced := fresh
 	released := false
+	unused := true
 	// Git can finish updating its reference after the caller disconnects.
 	// Checkpoint the new baseline independently of reply delivery.
 	finish := func(remove bool) error {
 		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 4*time.Second)
 		defer stop()
-		err := s.keys.FinishCopy(cleanup, &c, remove)
+		var err error
+		if unused && !fresh && !remove {
+			err = s.keys.ReleaseIdle(cleanup, &c)
+		} else {
+			err = s.keys.FinishCopy(cleanup, &c, remove)
+		}
 		released = err == nil
 		return err
 	}
@@ -72,12 +81,17 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 			log.Print("temporary copy release incomplete")
 		}
 	}()
-	select {
-	case s.executions <- struct{}{}:
-		defer func() { <-s.executions }()
-	default:
-		return nil, nil, sandbox.ErrBusy
+	// Account for application data, independently of node or session count.
+	// A reused workspace already holds the private preload on its owning node.
+	input := int64(len(s.toolbox) + 128<<10)
+	if fresh {
+		input = sandbox.MaxPreloadBytes
 	}
+	reserved := input + sandbox.MaxCaptureBytes
+	if !s.mcpBuffers.TryAcquire(reserved) {
+		return nil, nil, refusal("application input budget busy")
+	}
+	defer s.mcpBuffers.Release(reserved)
 	usesSteam := c.SteamID != ""
 	current := func(ctx context.Context) bool { return s.executionCurrent(ctx, k, usesSteam) }
 	if !current(ctx) {
@@ -93,7 +107,7 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 	}
 	runner, err := s.routes.Workspace(ctx, k.Owner, c.Volume, fresh)
 	if err != nil {
-		return nil, nil, errors.New("workspace node unavailable; no command submitted, contact the operator")
+		return nil, nil, refusal("workspace node unavailable")
 	}
 	unplaced = false
 	if fresh {
@@ -101,7 +115,7 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 			return nil, nil, agents.ErrDenied
 		}
 		if err = runner.CreateVolume(ctx, c.Volume); err != nil {
-			return nil, nil, errors.New("workspace allocation unconfirmed; no command submitted")
+			return nil, nil, refusal("workspace allocation unconfirmed")
 		}
 	}
 	var staged stagedCommand
@@ -114,11 +128,22 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 		return nil, nil, agents.ErrDenied
 	}
 	result, err := runner.Run(ctx, req)
+	unused = result.NotSubmitted || (result.State == "refused" && result.Executed != nil && !*result.Executed)
 	if errors.Is(err, sandbox.ErrVolumeMissing) {
 		retire = true
 		return nil, nil, errors.New("temporary files no longer exist; the next command will start a fresh workspace")
 	}
 	retire = fresh && !result.Prepared
+	if unused {
+		if !current(ctx) {
+			return nil, nil, agents.ErrDenied
+		}
+		switch result.Code {
+		case "SESSION_CAPACITY", "QUEUE_CAPACITY", "QUEUE_TIMEOUT", "STORAGE_USAGE_UNAVAILABLE", "RESULT_CAPACITY":
+			return nil, nil, refusal(result.Code)
+		}
+		return nil, nil, refusal("provider did not admit command")
+	}
 	if err != nil {
 		return nil, nil, errors.New("workspace outcome unknown; do not replay the command. Inspect files and private history first")
 	}

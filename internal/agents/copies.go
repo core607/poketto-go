@@ -166,14 +166,24 @@ func (s *Store) AbandonUnplaced(ctx context.Context, c Copy) error {
 // FinishCopy fences late completions. Once marked removing, a volume can only
 // be collected, even if a previously revoked permission is granted again.
 func (s *Store) FinishCopy(ctx context.Context, c *Copy, discard bool) error {
+	return s.checkpoint(ctx, c, discard, true)
+}
+
+// ReleaseIdle returns a borrowed workspace after a definite refusal. Repeated
+// rejections must not prolong access to files past the prior idle deadline.
+func (s *Store) ReleaseIdle(ctx context.Context, c *Copy) error {
+	return s.checkpoint(ctx, c, false, false)
+}
+
+func (s *Store) checkpoint(ctx context.Context, c *Copy, discard, renew bool) error {
 	// Check authority inside the checkpoint using its independent cleanup
 	// context. A cancelled command or a failed permission query cannot prove
 	// the owner revoked a grant.
 	err := s.db.QueryRow(ctx, `UPDATE poketto_agent_copies c SET ticket='',
         phase=CASE WHEN $1 OR NOT (`+copyAuthorized+`) THEN 'removing' ELSE 'ready' END,
-        busy_until='epoch',expires=now()+interval '30 minutes',baseline=$2
+        busy_until='epoch',expires=CASE WHEN $5 THEN now()+interval '30 minutes' ELSE expires END,baseline=$2
         WHERE id=$3 AND ticket=$4 AND ticket<>'' AND phase<>'removing' AND busy_until>now()
-        RETURNING expires`, discard, c.Baseline, c.ID, c.ticket).Scan(&c.Expires)
+        RETURNING expires`, discard, c.Baseline, c.ID, c.ticket, renew).Scan(&c.Expires)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrCopy
 	}
