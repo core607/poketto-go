@@ -11,4 +11,8 @@ For each changed behavior, identify the actor, starting state, action and expect
 - For writes, read the saved result in a fresh request. Try a stale revision for conflicting edits. For publication, check the public snapshot and its images after a private edit and after withdrawal.
 - For MCP changes, use a client with the intended grant. Verify the durable effect and repeat after denial or revocation. Use the native integration for offline execution.
 
+Use [frontend engineering](../frontend-engineering/SKILL.md) to choose interaction cases and [production readiness](../production-readiness/SKILL.md) to follow failures. For uncertain writes, simulate a lost response after commit and verify reconciliation before retry. For intermittent failures, recreate the resource pressure or ordering and observe completion and cleanup. A passing rerun alone proves no fix.
+
+For a replacement, capture the old behavior and a distinguishing failure first. Replay both on the candidate. Verify which implementation handles the new and retained entries, even on error. Inspect the shipped artifact and registrations for retired paths. Check old data, migration and recovery where affected. Separate real observations, simulations and missing evidence.
+
 Record the command or steps and observed result per behavior in the [PR](../../../.github/pull_request_template.md). Link the test or sanitized screenshot when useful. Name skipped checks and remaining risks. A screenshot alone cannot establish persistence or isolation.

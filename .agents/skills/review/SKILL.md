@@ -1,6 +1,6 @@
 ---
 name: review
-description: Use when reviewing a pull request or a specified repository change.
+description: Use for semantic review of a pull request, a specified change, a reported defect or a module boundary.
 ---
 
 # Reviewing a Poketto Change
@@ -9,9 +9,9 @@ This skill is guidance, not a complete checklist. For a review-only request, **o
 
 ## Establish the review scope
 
-1. Verify the live base and exact head. Fetch them when necessary; do not trust an old branch name or PR summary.
-2. Inspect committed, staged, unstaged, and untracked paths that belong to the requested change.
-3. Read the diff and enough owning code, requirements, configuration, tests, and documentation to understand both sides of every changed interface.
+1. For an existing defect, establish the affected revision and reproduction path. For a change, verify the live base and exact head. Fetch them when necessary; do not trust an old branch name or PR summary.
+2. For a change, inspect committed, staged, unstaged, and untracked paths that belong to it.
+3. Read any relevant diff and enough owning code, requirements, configuration, tests, and documentation to understand both sides of every changed interface.
 4. Follow [AGENTS.md](../../../AGENTS.md) and applicable subtree rules. Use its document routes for the affected subject, and read every decision record the change claims to implement or supersede. Local wording and mechanical changes do not require an unrelated architecture survey.
 
 ## Priorities
@@ -30,12 +30,24 @@ One substantiated blocking finding beats a list of nitpicks. If nothing substant
 7. **Evidence:** tests or replayable evidence must exercise the real entry path and observe external state, durable data, rendered output, or emitted events — not trust the agent's own report. An invalid case should fail for the intended rule.
 8. **Documentation:** affected README, Go documentation, user docs, and bilingual public pairs update with the behavior, and new prose meets [prose-standard](../prose-standard/SKILL.md): flag change narration, restated test cases, review history, and rationale repeated outside its home. Generated artifacts change through their owner. A note statement the change makes false is corrected in the same change.
 
+## Follow the affected boundary
+
+For design changes, compare the actual calls, data freshness and configuration sources with the [design constraints](../architecture-design/SKILL.md). Show which input or setting exposes a hard-coded policy. For a rewrite, check each reuse exception and look for [obsolete paths](../find-simplifications/SKILL.md) in the delivered result.
+
+For structural changes, trace a decision from its caller to its owner and tests. Check dependency direction, cycles and newly exposed internals. Identify the caller and consequence, not a directory size. For moves, check loaders, test discovery, build inputs and exclusions, packaging and startup instructions. Exercise the delivered entry without sibling checkouts when independent use is promised.
+
+Check layout and interactions with [frontend engineering](../frontend-engineering/SKILL.md). Trace failures and runtime behavior with [production readiness](../production-readiness/SKILL.md).
+
 ## Poketto invariants to trace
 
 - Verify the account namespace comes from a current session. Trace every read and mutation, including media, version history and restore. A missing or foreign resource must disclose nothing about the other account.
 - Verify private contents have no public, logging or caching path. Check output escaping, request size limits and form forgery protections.
 - Trace each save from its submitted revision to the local Git reference update. A concurrent change must never be overwritten. Previous revisions must retain their media and a failed save must not appear as a success.
 - Treat the filesystem and database as separate durability boundaries. Check restart, failure and cleanup behavior. Include both resources in any recovery claim.
+
+## Weigh review evidence
+
+Reuse a trusted semantic review only for the revision and scope it examined. Check coverage and reproduce material findings. A green build is not a review. When independent review is wanted and no current report suffices, use an authorized independent reviewer if available. Label self-review and gaps. Never enable a paid or external review without permission. Missing advisory feedback is not a required check failure; unresolved defects still matter.
 
 ## Reporting findings
 

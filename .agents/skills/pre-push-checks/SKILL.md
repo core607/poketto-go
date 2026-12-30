@@ -26,6 +26,12 @@ git status --short --branch
 
 Stage the intended files, including new files. Run `python3 scripts/check_pr_size.py origin/main --cached` before committing and `python3 scripts/check_pr_size.py origin/main HEAD` before pushing. Substitute the fetched target for a different base. Use `python` on Windows.
 
+## Check what leaves the repository
+
+Before committing, inspect staged content, file types, generated files, identities and message. Before pushing, compare every effective push destination after URL rewriting with the authorized repository, owner, stable ID, visibility and exact target ref. Use trusted platform state, not the candidate's claims. Stop on redirects or unexpected recipients. Inspect every outgoing commit, including side parents, metadata and files deleted later.
+
+Check disclosure separately for branch names, PR text, logs and attachments, including hidden metadata. Verify the audience and any automatic external actions before sharing. Hold an unverified disclosure. If material already escaped, stop propagation and report the location privately without reproducing it.
+
 ## Evidence
 
 Use the commands in [CI](../../../.github/workflows/check.yml) for each affected surface. Supply an isolated PostgreSQL database through POKETTO_TEST_DATABASE_URL so integration tests actually run. Check formatting and vet before pushing. Reproduce storage behavior with a real Git executable. Linux CI owns the race detector. The [native release job](../../../.github/workflows/sandcrab.yml) verifies the sandbox and MCP path on a real Linux host. For recovery changes run the [isolated restore drill](../../../README.md#verify) on the candidate.
@@ -35,3 +41,5 @@ Follow [acceptance](../acceptance/SKILL.md) for changed behavior. For workflow c
 ## Delivery
 
 Use the [repository rules](../../../AGENTS.md) for commits, reviews and merges. Diagnose and correct failing checks before pushing. Check reviews and the `quality` result on the actual PR head before merging. A failed, cancelled, missing or skipped dependency blocks delivery. Separate scheduled drills and advisory reports never substitute for required evidence. A pass on a previous revision is stale. Verify the final default branch commit and attribution. If [automatic deployment](../../../docs/deployment.md#automatic-deployment-to-two-nodes) is enabled, verify the deploy job for that revision separately.
+
+Respect assignment limits on publication and merge. Read back the target and revision after each authorized write. Resolve an ambiguous result before retrying. A queued merge is not a merged change. Check for dependents before removing a branch. Use non-closing references until all required changes land and the tracked outcome itself passes acceptance. Verify parent outcomes separately.
