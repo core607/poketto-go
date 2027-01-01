@@ -40,6 +40,7 @@ Check layout and interactions with [frontend engineering](../frontend-engineerin
 
 ## Poketto invariants to trace
 
+- For list and preload paths, compare one item with a representative full page. Count subprocesses, queries and bytes read, not just output size. Look for repeated reads after a batch fetch. Check that any reduction preserves the same snapshot, per-item revisions, limits and stale-write protection.
 - Verify the account namespace comes from a current session. Trace every read and mutation, including media, version history and restore. A missing or foreign resource must disclose nothing about the other account.
 - Verify private contents have no public, logging or caching path. Check output escaping, request size limits and form forgery protections.
 - Trace each save from its submitted revision to the local Git reference update. A concurrent change must never be overwritten. Previous revisions must retain their media and a failed save must not appear as a success.

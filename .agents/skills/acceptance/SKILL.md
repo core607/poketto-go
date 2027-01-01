@@ -9,7 +9,7 @@ For each changed behavior, identify the actor, starting state, action and expect
 
 - For UI changes, use a real browser. Check the relevant viewport sizes, back navigation and reload. Inspect the result as a second account or guest when visibility changes.
 - For writes, read the saved result in a fresh request. Try a stale revision for conflicting edits. For publication, check the public snapshot and its images after a private edit and after withdrawal.
-- For MCP changes, use a client with the intended grant. Verify the durable effect and repeat after denial or revocation. Use the native integration for offline execution.
+- For MCP changes, use a client with the intended grant. Verify the durable effect and repeat after denial or revocation. For workspace tools, compare grants, advertised commands and actual execution with a restricted key and with host calls off. Call a hidden operation directly. Revoke access between admission and use, then check both disclosed data and durable effects. Use the native integration for offline execution.
 
 Use [frontend engineering](../frontend-engineering/SKILL.md) to choose interaction cases and [production readiness](../production-readiness/SKILL.md) to follow failures. For uncertain writes, simulate a lost response after commit and verify reconciliation before retry. For intermittent failures, recreate the resource pressure or ordering and observe completion and cleanup. A passing rerun alone proves no fix.
 

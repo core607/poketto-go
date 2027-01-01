@@ -21,6 +21,6 @@ For a readiness assessment or changes to delivery or runtime, exercise the affec
 
 - Use only shipped files and declared dependencies. Vary essential configuration at its source, verify its effect and try an invalid setting. Test a real operation, not just process startup.
 - Exercise dependency loss and return, bounded waits and retries, storage growth and other affected budgets. Check work in flight, cleanup and durability across a restart.
-- For upgrades include prior data, interruption, compatibility and a viable recovery path. Identify who can recover, with what instructions, capacity and time. Account for new writes before considering rollback.
+- For upgrades include prior data, interruption, compatibility and a viable recovery path. When components upgrade independently, test old producers with new readers and vice versa. For workspace commands include retained manifests and the guest executable. If a combination fails, verify how to prevent it during rollout and rollback without replaying an uncertain write. Identify who can recover, with what instructions, capacity and time. Account for new writes before considering rollback.
 
 Record the artifact, environment, observed recovery and gaps. Distinguish simulations from target results. A readiness check grants no authority to deploy or restore.
