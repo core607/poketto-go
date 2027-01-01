@@ -13,6 +13,8 @@
 | 连接 Steam 或准备展柜 | [Steam](../internal/steam)、[展柜路由](../internal/site/api_steam.go) | PostgreSQL 存储当前连接、私有快照和选中的游戏。 |
 | 离线运行命令 | [MCP 执行](../internal/site/mcp_workspace.go)、[Sandcrab](../internal/sandbox) | 终端在每次执行后销毁。同一把钥匙的命令排队执行，共用临时文件。通过 `sb notes save` 明确选中的私稿进入笔记历史。 |
 
+工作区[命令目录](../internal/site/mcp_catalog.go)无需开卷即可选择命令。把本地计算放在对应[业务目录](../internal/tools)，宿主操作放在其 `host/` 包，用完整命令名注册处理函数。SDK 根据输入结构体推导参数，生成帮助并分发调用。来宾程序不能引入宿主服务依赖。新的持久写操作须单独设计授权、校验和提交策略。
+
 [编辑器](../web/components/Editor.tsx)可以在当前标签页暂存未保存的文字，服务端保存成功后才产生私稿版本。[内置抽签器](../web/components/public/Reader.tsx)在读者浏览器中抽取结果。读者确认使用自己的游戏库后，页面仅获取本次使用的游戏编号和名称。
 
 PostgreSQL 还保存账号、会话和钥匙摘要。恢复时须按照[试点指南](deployment.zh.md)使用配套的数据库与数据目录。[设计决策](../notes/README.md)记录了各模块的信任边界和取舍。

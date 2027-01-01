@@ -9,14 +9,10 @@ import (
 	"strings"
 
 	"github.com/core607/poketto-go/internal/agents"
-	"github.com/core607/poketto-go/internal/guestcmd"
 	"github.com/core607/poketto-go/internal/notes"
 	"github.com/core607/poketto-go/internal/sandbox"
 	"github.com/core607/poketto-go/internal/tools/draft"
 	notehost "github.com/core607/poketto-go/internal/tools/notes/host"
-	profilehost "github.com/core607/poketto-go/internal/tools/profile/host"
-	steamhost "github.com/core607/poketto-go/internal/tools/steam/host"
-	"github.com/core607/sandcrab/sdk/go/sb"
 )
 
 const saveGuide = `Use sb notes save --help for a private batch of Markdown files. Each new path creates a note.
@@ -47,87 +43,6 @@ func (p *stagedCommand) stageDraft(d draftSelection) draft.Stage {
 		p.draft, p.data = d, data
 		return []byte(stagedReply), nil
 	}
-}
-
-// catalog is used by permission discovery, the shell manifest and host
-// dispatch. Constructing it reads no private data and allocates no volume.
-func (p *stagedCommand) catalog(src *sourceTools) ([]sb.Tool, string) {
-	k := src.k
-	if !k.Workspace || src.c == nil {
-		return nil, ""
-	}
-	if src.c.SteamID != k.SteamID {
-		k.SteamID = ""
-	}
-	tools := guestcmd.Tools(k.Read, k.SteamID != "")
-	if !src.site.stageSaves {
-		return tools, ""
-	}
-	tools = append(tools, src.tools()...)
-	guide := draftGuide(k)
-	if k.Read && k.Write {
-		tools = append(tools, notehost.Save(p.stageNotes))
-		guide += saveGuide
-	}
-	if d := (draftSelection{Kind: "profile"}); d.allowed(k) {
-		tools = append(tools, profilehost.Draft(p.stageDraft(d)))
-	}
-	if d := (draftSelection{Kind: "showcase"}); d.allowed(k) {
-		tools = append(tools, steamhost.Draft(p.stageDraft(d)))
-	}
-	if k.Read && k.Write || k.Profile || k.Draft && k.SteamID != "" {
-		guide += "Stage once, last. Only the final MCP receipt confirms a private save or draft.\n"
-	}
-	return tools, guide
-}
-
-func (p *stagedCommand) bind(req *sandbox.Request, src *sourceTools, current func(context.Context) bool) error {
-	tools, guide := p.catalog(src)
-	r, err := sb.New(tools...)
-	if err != nil {
-		return err
-	}
-	if req.Files != nil {
-		req.Files[".sb/commands.json"] = r.Manifest()
-		req.Files["AGENTS.md"] = append(req.Files["AGENTS.md"], guide...)
-	}
-	if !slices.ContainsFunc(tools, func(t sb.Tool) bool { return t.Host }) {
-		return nil
-	}
-	// The dispatcher delivers calls in sequence. Any rejection invalidates
-	// the whole command, even if the guest ignores a failed call.
-	req.OnCall = func(ctx context.Context, body []byte, read sb.ReadFile, deliver sandbox.DeliverFile) ([]byte, error) {
-		switch {
-		case !current(ctx):
-			p.rejected = agents.ErrDenied
-		case p.rejected != nil: // Preserve the first failure.
-		case p.draft.Kind != "" || len(p.save.Files) != 0:
-			p.rejected = errors.New("host call after staging; stage once, last. Nothing saved")
-		}
-		if p.rejected != nil {
-			return nil, p.rejected
-		}
-		src.deliver = func(ctx context.Context, name string, b []byte) error {
-			if !current(ctx) {
-				return agents.ErrDenied
-			}
-			return deliver(ctx, name, b)
-		}
-		reply, err := r.Dispatch(ctx, body, read)
-		if !current(ctx) {
-			err = agents.ErrDenied
-		}
-		if err != nil {
-			// Never expose SDK parse errors, storage details or guest paths.
-			p.rejected = errors.New("host call failed; check sb --help, arguments and input files. Nothing saved")
-			if errors.Is(err, agents.ErrDenied) {
-				p.rejected = agents.ErrDenied
-			}
-			return nil, p.rejected
-		}
-		return reply, nil
-	}
-	return nil
 }
 
 func (s *site) finishStaged(ctx context.Context, k agents.Key, c *agents.Copy, p stagedCommand, result sandbox.Result, out responseMap) error {

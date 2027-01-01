@@ -13,16 +13,19 @@ import (
 	"github.com/core607/sandcrab/sdk/go/sb"
 )
 
+func Group() sb.Group {
+	return sb.Group{Name: "notes", Description: "Browse private notes and loaded files"}
+}
+
 func Guests() []sb.Tool {
 	return []sb.Tool{sb.Guest(sb.Command{
 		Name: "notes list", Description: "List loaded Markdown paths and page through index.json. See sb --help for available refresh commands.",
-		Args: []sb.Arg{{Name: "limit", Kind: "int", Default: 10, Description: "Return up to 50 results"}, {Name: "offset", Kind: "int", Default: 0, Description: "Zero-based position within this index.json"}},
 	}, guest.Binary, notes)}
 }
 
 type page struct {
-	Limit  int `json:"limit"`
-	Offset int `json:"offset"`
+	Limit  int `json:"limit" default:"10" description:"Return up to 50 results"`
+	Offset int `json:"offset" default:"0" description:"Zero-based position within this index.json"`
 }
 
 func notes(_ context.Context, p page) ([]byte, error) {

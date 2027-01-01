@@ -42,9 +42,24 @@ func TestWorkspaceCatalog(t *testing.T) {
 			if err := staged.bind(&req, &sourceTools{site: &s, c: &c, k: k}, func(context.Context) bool { return true }); err != nil {
 				t.Fatal(err)
 			}
-			var manifest struct{ Commands []struct{ Name string } }
+			var manifest struct {
+				Commands []struct{ Name string }
+				Groups   []struct{ Name, Description string }
+			}
 			if err := json.Unmarshal(files[".sb/commands.json"], &manifest); err != nil {
 				t.Fatal(err)
+			}
+			groups := map[string]string{}
+			for _, g := range manifest.Groups {
+				groups[g.Name] = g.Description
+			}
+			for _, name := range tc.want {
+				if prefix, _, ok := strings.Cut(name, " "); ok && groups[prefix] == "" {
+					t.Fatalf("missing help for %s", prefix)
+				}
+			}
+			if len(tc.want) == 1 && len(groups) != 0 {
+				t.Fatal("scratch exposed a group")
 			}
 			var names []string
 			for _, tool := range manifest.Commands {

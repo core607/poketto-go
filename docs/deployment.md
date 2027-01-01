@@ -132,6 +132,8 @@ Use the official Sandcrab `v0.7.0` release on a Linux host with systemd and cgro
 
 Set `reduce_host_metadata = true` on both offline profiles. Guests see an empty, read-only `/proc`. The kernel denies `uname` and `sysinfo` with `EPERM`. Test tools that depend on these interfaces before rollout. The guest still shares the host kernel.
 
+Group descriptions require a compatible Sandcrab release on every node. Older launchers reject the entire manifest. Upgrade the nodes before enabling grouped help and revert the manifest producer before downgrading the launcher.
+
 Pause workspace admissions and drain active commands before switching the CLI. Update `poketto-tools` on every execution node and the application as one release. Roll both back together before resuming. Migrate client scripts to the [grouped commands](agents.md); never change the command text on a retry with the same operation ID.
 
 The archive includes `poketto-tools`. Install it as an executable in the profile's read-only tools directory before opening the pilot. Only the guest needs that executable. Sandcrab supplies the native `sb` binary. Keep the matching `sandcrab-native`, `sandcrab-agent`, `sb` and `bwrap` binaries alongside the service. Verify the pinned archive and a real [agent command](../.github/workflows/sandcrab.yml) after installation.

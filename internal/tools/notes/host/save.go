@@ -9,24 +9,19 @@ import (
 	"github.com/core607/sandcrab/sdk/go/sb"
 )
 
+const SaveName = "notes save"
+
 type Selection struct {
-	ID       string    `json:"id"`
-	Revision string    `json:"revision"`
-	Files    []sb.File `json:"files"`
-	Title    string    `json:"title"`
-	Message  string    `json:"message"`
-	Image    sb.File   `json:"image"`
+	ID       string    `json:"id" description:"With --revision, edit an existing note by ID after merging"`
+	Revision string    `json:"revision" description:"Latest revision read for --id"`
+	Files    []sb.File `json:"files" sb:"required,positional" description:"One to sixteen Markdown files, 1 MiB each and 4 MiB total"`
+	Title    string    `json:"title" description:"Title for a single note. Defaults to existing title or filename"`
+	Message  string    `json:"message" description:"One-line reason for the commit"`
+	Image    sb.File   `json:"image" description:"Optional PNG, JPEG or GIF attachment for a single note"`
 }
 
 func Save(stage func(context.Context, Selection) ([]byte, error)) sb.Tool {
-	return sb.Host(sb.Command{Name: "notes save", Description: "Stage Markdown for a single private commit after a successful command", Args: []sb.Arg{
-		{Name: "files", Kind: "file", Positional: true, Required: true, Multiple: true, Description: "One to sixteen Markdown files, 1 MiB each and 4 MiB total"},
-		{Name: "id", Kind: "str", Description: "With --revision, edit an existing note by ID after merging"},
-		{Name: "revision", Kind: "str", Description: "Latest revision read for --id"},
-		{Name: "title", Kind: "str", Description: "Title for a single note. Defaults to existing title or filename"},
-		{Name: "message", Kind: "str", Description: "One-line reason for the commit"},
-		{Name: "image", Kind: "file", Description: "Optional PNG, JPEG or GIF attachment for a single note"},
-	}}, stage)
+	return sb.Host(sb.Command{Name: SaveName, Description: "Stage Markdown for a single private commit after a successful command"}, stage)
 }
 
 func (p Selection) Validate(maxTransfer int) error {
