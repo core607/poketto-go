@@ -129,7 +129,7 @@ func (c *Client) Run(ctx context.Context, request Request) (Result, error) {
 	}
 	for _, name := range paths {
 		// Refresh only application-owned guidance and the command manifest.
-		replace := request.Volume != "" && (name == ".sb/commands.json" || name == "AGENTS.md")
+		replace := request.Volume != "" && (name == ".sb/commands.json" || name == "AGENTS.md" || name == "notes/AGENTS.md")
 		e.Inputs = append(e.Inputs, sandcrab.InputFile{Path: name, Data: request.Files[name], Replace: replace})
 	}
 	if request.OnCall != nil {
