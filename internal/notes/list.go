@@ -62,7 +62,12 @@ func (s *Store) latestVersions(ctx context.Context, home string, tree map[string
 	return versions, err
 }
 
-func (s *Store) readSummaries(ctx context.Context, home string, tree map[string]string, versions []noteVersion, query string) ([]Note, error) {
+type bodyPrefix struct {
+	count, budget int
+	bodies        [][]byte
+}
+
+func (s *Store) readSummaries(ctx context.Context, home string, tree map[string]string, versions []noteVersion, query string, prefix *bodyPrefix) ([]Note, error) {
 	notes := make([]Note, 0, len(versions))
 	if len(versions) == 0 {
 		return notes, nil
@@ -93,6 +98,19 @@ func (s *Store) readSummaries(ctx context.Context, home string, tree map[string]
 			metadata, err := readMetadata(contents)
 			if err != nil {
 				return err
+			}
+			if prefix != nil && len(prefix.bodies) < prefix.count {
+				length := int(blob.N) + contents.Buffered()
+				if length > prefix.budget {
+					prefix.count = len(prefix.bodies)
+				} else {
+					body := make([]byte, length)
+					if _, err := io.ReadFull(contents, body); err != nil {
+						return err
+					}
+					prefix.bodies = append(prefix.bodies, body)
+					prefix.budget -= length
+				}
 			}
 			match := query == "" || strings.Contains(strings.ToLower(metadata.Title+"\n"+metadata.Description), query)
 			if !match {

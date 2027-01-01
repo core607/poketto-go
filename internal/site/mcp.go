@@ -51,11 +51,13 @@ func (s *site) grants(ctx context.Context, k agents.Key) responseMap {
 	return out
 }
 
+const notePageSize = 50
+
 func window(n, offset int) (int, error) {
 	if offset < 0 || offset > n {
 		return 0, errors.New("invalid offset")
 	}
-	return min(n, offset+50), nil
+	return min(n, offset+notePageSize), nil
 }
 
 func noteMetadata(n notes.Note) responseMap {
@@ -78,6 +80,10 @@ func (s *site) noteIndex(ctx context.Context, k agents.Key, q string, offset int
 	if q = strings.ToLower(strings.TrimSpace(q)); q != "" {
 		list = slices.DeleteFunc(list, func(n notes.Note) bool { return !strings.Contains(strings.ToLower(n.Title), q) })
 	}
+	return notePage(list, offset)
+}
+
+func notePage(list []notes.Note, offset int) (responseMap, error) {
 	end, err := window(len(list), offset)
 	if err != nil {
 		return nil, err
