@@ -14,6 +14,7 @@ import (
 	"github.com/core607/poketto-go/internal/notes"
 	"github.com/core607/poketto-go/internal/sandbox"
 	"github.com/core607/poketto-go/internal/testdb"
+	notehost "github.com/core607/poketto-go/internal/tools/notes/host"
 	"github.com/core607/sandcrab/sdk/go/sb"
 )
 
@@ -71,7 +72,7 @@ func TestAgentPrivateOutputs(t *testing.T) {
 		t.Fatal("missing artifact")
 	}
 	c := agents.Copy{Baseline: map[string]agents.Baseline{}}
-	draft := saveSelection{Files: []sb.File{{Path: "report.md", Bytes: []byte{0xff, 0}}}, Title: "Private album", Image: sb.File{Path: "image.png", Bytes: picture.Bytes()}}
+	draft := notehost.Selection{Files: []sb.File{{Path: "report.md", Bytes: []byte{0xff, 0}}}, Title: "Private album", Image: sb.File{Path: "image.png", Bytes: picture.Bytes()}}
 	if _, err := s.commitSelection(ctx, grant, &c, draft); err == nil {
 		t.Fatal("binary Markdown accepted")
 	}
