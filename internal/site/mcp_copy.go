@@ -86,7 +86,7 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 	}()
 	// Account for application data, independently of node or session count.
 	// A reused workspace already holds the private preload on its owning node.
-	input := int64(len(s.toolbox) + 128<<10)
+	input := int64(128 << 10)
 	if fresh {
 		input = sandbox.MaxPreloadBytes
 	}
@@ -140,15 +140,12 @@ func (s *site) execCopy(ctx context.Context, k agents.Key, in execInput) (*mcp.C
 		}
 	}
 	var staged stagedCommand
-	if s.stageSaves {
-		if err := staged.bind(&req, &sourceTools{site: s, k: k, c: &c}, current); err != nil {
-			return nil, nil, err
-		}
+	if err := staged.bind(&req, &sourceTools{site: s, k: k, c: &c}, current); err != nil {
+		return nil, nil, err
 	}
 	if !current(ctx) {
 		return nil, nil, agents.ErrDenied
 	}
-	// The selected command manifest can change after binding host tools.
 	for _, data := range req.Files {
 		input -= int64(len(data))
 		if input < 0 {

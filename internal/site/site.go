@@ -53,7 +53,6 @@ type site struct {
 	stageSaves         bool
 	publicHost         string
 	registrationClosed bool
-	toolbox            []byte
 	mcpBuffers         *semaphore.Weighted
 
 	accounts *account.Store
@@ -156,11 +155,10 @@ func New(ctx context.Context, pool *pgxpool.Pool, root string) (*Server, error) 
 		if storage != "on" || s.routes == nil {
 			return nil, errors.New("POKETTO_COPY_STORAGE needs on and a Sandcrab profile")
 		}
-		tools, err := guestcmd.Registry()
+		_, err := guestcmd.Registry()
 		if err != nil {
 			return nil, err
 		}
-		s.toolbox = tools.Manifest()
 		s.copies = true
 	}
 	if raw := os.Getenv("POKETTO_PUBLIC_URL"); raw != "" {

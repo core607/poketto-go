@@ -72,7 +72,7 @@ func (p *sourceTools) tools() []sb.Tool {
 			Revision string `json:"revision"`
 		}
 		tools = append(tools,
-			sb.Host(sb.Command{Name: "index", Description: "Write up to 50 matching note summaries to index.json", Args: []sb.Arg{{Name: "query", Kind: "str"}, offset}}, func(ctx context.Context, a search) ([]byte, error) {
+			sb.Host(sb.Command{Name: "index", Description: "Search titles, descriptions and text; replace index.json with up to 50 summaries", Args: []sb.Arg{{Name: "query", Kind: "str"}, offset}}, func(ctx context.Context, a search) ([]byte, error) {
 				index, err := s.noteIndex(ctx, k, a.Query, a.Offset)
 				if err != nil {
 					return nil, err

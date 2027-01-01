@@ -66,6 +66,7 @@ func TestSourceTools(t *testing.T) {
 	read := fmt.Sprintf(`{"id":%q,"revision":%q}`, n.ID, n.Revision)
 	im := fmt.Sprintf(`{"id":%q,"revision":%q,"index":0}`, n.ID, n.Revision)
 	call("index", `{"query":"LOW"}`, "index.json", n.ID)
+	call("index", `{"query":"CAB"}`, "index.json", n.ID)
 	call("inspect", "{}", "input/status.json", `"conflict":true`)
 	if meta := call("read", read, "input/note.md", n.Body); !strings.Contains(meta, `"credit":"source"`) || !strings.Contains(meta, n.Revision) {
 		t.Fatal(meta)

@@ -57,15 +57,12 @@ func (s *site) executionCurrent(ctx context.Context, k agents.Key, steam bool) b
 // Only an empty volume may receive the initial data snapshot.
 func (s *site) workspaceFiles(ctx context.Context, k agents.Key, c *agents.Copy, fresh bool) (map[string][]byte, error) {
 	files := map[string][]byte{
-		"AGENTS.md":         []byte(copyGuide),
-		".sb/commands.json": s.toolbox,
+		"AGENTS.md": []byte(copyGuide),
 	}
-	if s.stageSaves {
-		allowed := k
-		allowed.SteamID = c.SteamID
-		files["AGENTS.md"] = append(files["AGENTS.md"], draftGuide(allowed)...)
+	if k.Read {
+		files["notes/AGENTS.md"] = []byte("Use sb notes for loaded Markdown paths. Keep note IDs and revisions. The index and metadata are snapshots. See sb --help for available refresh commands.\n")
 	}
-	if c.SteamID != "" {
+	if c.SteamID != "" && c.SteamID == k.SteamID {
 		files["AGENTS.md"] = append(files["AGENTS.md"], `Check connections/steam/library.json for all loaded games. sb games ranks only known lifetime totals on this page.
 playtime_minutes is the lifetime total. recent_minutes is separate. Null means unknown. Zero means zero recorded minutes.
 Neither in_library nor playtime establishes a purchase.
@@ -76,7 +73,7 @@ Neither in_library nor playtime establishes a purchase.
 	}
 	files["README.md"] = []byte("Read AGENTS.md and run sb --help. The host refreshes AGENTS.md and .sb/commands.json each command.\n")
 	files[".tmp/AGENTS.md"] = []byte("Private scratch files. Unsaved work expires after 30 idle minutes.\n")
-	if c.SteamID != "" {
+	if c.SteamID != "" && c.SteamID == k.SteamID {
 		raw, err := s.libraryBytes(ctx, k, nil)
 		if err != nil {
 			return nil, err
@@ -105,8 +102,7 @@ Neither in_library nor playtime establishes a purchase.
 	if err != nil {
 		return nil, err
 	}
-	files["notes/AGENTS.md"] = []byte("Use sb notes for loaded Markdown paths. Keep note IDs and revisions. The index and metadata are snapshots. See sb --help for available refresh commands.\n")
-	remaining -= len(files["index.json"]) + len(files["notes/AGENTS.md"])
+	remaining -= len(files["index.json"])
 	metadata := map[string]responseMap{}
 	items := index["notes"].([]responseMap)
 	for i, body := range bodies {
