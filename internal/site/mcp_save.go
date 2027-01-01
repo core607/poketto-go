@@ -17,8 +17,6 @@ import (
 
 const saveGuide = `Use sb save --help for a private batch of Markdown files. Each new path creates a note.
 For loaded or previously saved paths use the original path to edit the same note.
-Choose one batch per command. Run sb save last.
-A staged reply only confirms file selection. Check the final MCP saved receipt for commit IDs.
 On conflict run sb inspect, then sb read ID for the latest text and revision. Merge input/note.md into
 your draft and use sb save FILE --id ID --revision LATEST. Never overwrite an unseen edit.
 `
@@ -36,7 +34,7 @@ type stagedCommand struct {
 	save     saveSelection
 	draft    draftSelection
 	data     []byte
-	rejected bool
+	rejected error
 }
 
 const stagedReply = "{\"staged\":true,\"committed\":false}\n"
@@ -58,13 +56,22 @@ func (p *stagedCommand) saveTool() sb.Tool {
 	})
 }
 
-func (p *stagedCommand) bind(req *sandbox.Request, src *sourceTools, current func(context.Context) bool) error {
+// catalog is used by permission discovery, the shell manifest and host
+// dispatch. Constructing it reads no private data and allocates no volume.
+func (p *stagedCommand) catalog(src *sourceTools) ([]sb.Tool, string) {
 	k := src.k
-	tools := src.tools()
-	if k.Draft && src.c.SteamID == "" {
-		k.Draft = false
+	if !k.Workspace || src.c == nil {
+		return nil, ""
 	}
-	var guide string
+	if src.c.SteamID != k.SteamID {
+		k.SteamID = ""
+	}
+	tools := guestcmd.Tools(k.Read, k.SteamID != "")
+	if !src.site.stageSaves {
+		return tools, ""
+	}
+	tools = append(tools, src.tools()...)
+	guide := draftGuide(k)
 	if k.Read && k.Write {
 		tools = append(tools, p.saveTool())
 		guide += saveGuide
@@ -73,26 +80,39 @@ func (p *stagedCommand) bind(req *sandbox.Request, src *sourceTools, current fun
 		d := draftSelection{Kind: kind}
 		if d.allowed(k) {
 			tools = append(tools, p.draftTool(d))
-			guide += "Use sb draft " + kind + " FILE to stage a private JSON draft for review.\n"
 		}
 	}
-	if len(tools) == 0 {
-		return nil
+	if k.Read && k.Write || k.Profile || k.Draft && k.SteamID != "" {
+		guide += "Stage once, last. Only the final MCP receipt confirms a private save or draft.\n"
 	}
-	r, err := guestcmd.Registry(tools...)
+	return tools, guide
+}
+
+func (p *stagedCommand) bind(req *sandbox.Request, src *sourceTools, current func(context.Context) bool) error {
+	tools, guide := p.catalog(src)
+	r, err := sb.New(tools...)
 	if err != nil {
 		return err
 	}
 	if req.Files != nil {
 		req.Files[".sb/commands.json"] = r.Manifest()
-		req.Files["AGENTS.md"] = append(req.Files["AGENTS.md"], guide+"Stage only once per command. Check the final MCP receipt after the command succeeds.\n"...)
+		req.Files["AGENTS.md"] = append(req.Files["AGENTS.md"], guide...)
+	}
+	if !slices.ContainsFunc(tools, func(t sb.Tool) bool { return t.Host }) {
+		return nil
 	}
 	// The dispatcher delivers calls in sequence. Any rejection invalidates
 	// the whole command, even if the guest ignores a failed call.
 	req.OnCall = func(ctx context.Context, body []byte, read sb.ReadFile, deliver sandbox.DeliverFile) ([]byte, error) {
-		if p.rejected || p.draft.Kind != "" || len(p.save.Files) != 0 || !current(ctx) {
-			p.rejected = true
-			return nil, agents.ErrDenied
+		switch {
+		case !current(ctx):
+			p.rejected = agents.ErrDenied
+		case p.rejected != nil: // Preserve the first failure.
+		case p.draft.Kind != "" || len(p.save.Files) != 0:
+			p.rejected = errors.New("host call after staging; stage once, last. Nothing saved")
+		}
+		if p.rejected != nil {
+			return nil, p.rejected
 		}
 		src.deliver = func(ctx context.Context, name string, b []byte) error {
 			if !current(ctx) {
@@ -104,15 +124,22 @@ func (p *stagedCommand) bind(req *sandbox.Request, src *sourceTools, current fun
 		if !current(ctx) {
 			err = agents.ErrDenied
 		}
-		p.rejected = err != nil
-		return reply, err
+		if err != nil {
+			// Never expose SDK parse errors, storage details or guest paths.
+			p.rejected = errors.New("host call failed; check sb --help, arguments and input files. Nothing saved")
+			if errors.Is(err, agents.ErrDenied) {
+				p.rejected = agents.ErrDenied
+			}
+			return nil, p.rejected
+		}
+		return reply, nil
 	}
 	return nil
 }
 
 func (s *site) finishStaged(ctx context.Context, k agents.Key, c *agents.Copy, p stagedCommand, result sandbox.Result, out responseMap) error {
-	if p.rejected {
-		return agents.ErrDenied
+	if p.rejected != nil {
+		return p.rejected
 	}
 	if p.draft.Kind == "" && len(p.save.Files) == 0 {
 		return nil

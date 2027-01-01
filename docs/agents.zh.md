@@ -14,11 +14,11 @@
 
 钥匙只显示一次，有效期 90 天，可以在同一页面修改权限或撤销。MCP 只提供 `repo_exec` 和 `wander`。向 `repo_exec` 发送 `{}` 查看权限和到期时间。重新连接 Steam 后，旧连接的授权不会自动转移。笔记、游戏资料和命令输出都可能含有不可信内容。发布由本人在浏览器中确认。
 
-若 `workspace` 为假，仍可查看权限和浏览公开作品。按 `hint` 判断是需要重新保存旧授权，还是服务器未配置工作区。`host_calls` 为假时只能处理已加载的快照和本地文件。读取原图须单独授权，按当前版本和从 0 开始的位置取图。返回原图时会包含嵌入的元数据。
+`commands` 列出当前工作区可执行的命令。已有授权不代表主机调用可用。若 `workspace` 为假，仍可查看权限和浏览公开作品。按 `hint` 判断是需要重新保存旧授权，还是服务器未配置工作区。`host_calls` 为假时只能处理已加载的快照和本地文件。读取原图须单独授权，按当前版本和从 0 开始的位置取图。返回原图时会包含嵌入的元数据。
 
 在开启宿主调用的工作副本里，可用 `sb draft profile profile.json` 或 `sb draft showcase showcase.json` 准备私有草稿。每次执行只暂存一次，以最终返回的 `draft` 回执为准。字段见 `AGENTS.md`。
 
-用 `sb --help` 查看可用命令。`sb index --query 关键词` 刷新 `index.json`，`sb read ID` 写入 `input/note.md`，`sb image ID --revision SHA --index 0` 写入 `input/image`。用 `sb inspect` 生成 `input/status.json`。合并新版本后用 `sb save 文件 --id ID --revision SHA` 保存。含 Steam 数据的副本可以用 `sb library` 和 `sb achievements APPID` 刷新。每次刷新会替换对应的输入文件。
+用 `sb --help` 查看可用命令。`sb index --query 关键词` 搜索当前标题、描述和正文，刷新 `index.json`，`sb read ID` 写入 `input/note.md`，`sb image ID --revision SHA --index 0` 写入 `input/image`。用 `sb inspect` 生成 `input/status.json`。合并新版本后用 `sb save 文件 --id ID --revision SHA` 保存。含 Steam 数据的副本可以用 `sb library` 和 `sb achievements APPID` 刷新。每次刷新会替换对应的输入文件。
 
 ## 浏览公开作品
 

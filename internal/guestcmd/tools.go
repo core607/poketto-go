@@ -27,20 +27,29 @@ type page struct {
 
 const guestBinary = "poketto-tools"
 
-// Registry accepts additional commands only from the application. The
-// executable in the guest registers no external effects.
-func Registry(extra ...sb.Tool) (*sb.Registry, error) {
+// Registry serves the guest executable. It has no host handlers.
+func Registry() (*sb.Registry, error) {
+	return sb.New(Tools(true, true)...)
+}
+
+// Tools describes local computations only. A modified manifest or direct
+// invocation cannot fetch inputs that the host did not admit.
+func Tools(readNotes, steam bool) []sb.Tool {
 	n := sb.Arg{Name: "limit", Kind: "int", Default: 10, Description: "Return up to 50 results"}
 	commands := []sb.Tool{
 		sb.Guest(sb.Command{Name: "status", Description: "Show offline workspace inputs and lifetime"}, guestBinary, status),
-		sb.Guest(sb.Command{
-			Name:        "notes",
-			Description: "List loaded Markdown paths and page through index.json. Use sb index --offset with next_index_offset when available.",
-			Args:        []sb.Arg{n, {Name: "offset", Kind: "int", Default: 0, Description: "Zero-based position within this index.json"}},
-		}, guestBinary, notes),
-		sb.Guest(sb.Command{Name: "games", Description: "Rank the selected Steam snapshot by known playtime", Args: []sb.Arg{n}}, guestBinary, games),
 	}
-	return sb.New(append(commands, extra...)...)
+	if readNotes {
+		commands = append(commands, sb.Guest(sb.Command{
+			Name:        "notes",
+			Description: "List loaded Markdown paths and page through index.json. See sb --help for available refresh commands.",
+			Args:        []sb.Arg{n, {Name: "offset", Kind: "int", Default: 0, Description: "Zero-based position within this index.json"}},
+		}, guestBinary, notes))
+	}
+	if steam {
+		commands = append(commands, sb.Guest(sb.Command{Name: "games", Description: "Rank the selected Steam snapshot by known playtime", Args: []sb.Arg{n}}, guestBinary, games))
+	}
+	return commands
 }
 
 func available(name string) bool {
@@ -94,7 +103,7 @@ func notes(_ context.Context, p page) ([]byte, error) {
 			out["next_index_offset"] = index.Offset + end
 		}
 	} else {
-		out["hint"] = "Request note_index on entry for the current index."
+		out["hint"] = "index.json is missing. Check sb --help for refresh commands."
 	}
 	return json.Marshal(out)
 }
@@ -102,7 +111,7 @@ func notes(_ context.Context, p page) ([]byte, error) {
 func games(_ context.Context, p limit) ([]byte, error) {
 	var snapshot struct{ Games []json.RawMessage }
 	if err := read("connections/steam/library.json", &snapshot); err != nil {
-		return nil, errors.New("request the Steam snapshot at creation")
+		return nil, errors.New("cannot read connections/steam/library.json; check sb --help for refresh commands")
 	}
 	type row struct {
 		minutes int

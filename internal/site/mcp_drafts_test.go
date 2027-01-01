@@ -33,7 +33,7 @@ func TestDraftCommands(t *testing.T) {
 		for name, want := range map[string]bool{"save": p.Write, "draft profile": p.Profile, "draft showcase": p.Draft && p.SteamID != ""} {
 			req := sandbox.Request{Files: map[string][]byte{}}
 			var staged stagedCommand
-			if err := staged.bind(&req, &sourceTools{c: &agents.Copy{SteamID: p.SteamID}, k: agents.Key{Permissions: p}}, func(context.Context) bool { return true }); err != nil {
+			if err := staged.bind(&req, &sourceTools{site: &site{stageSaves: true}, c: &agents.Copy{SteamID: p.SteamID}, k: agents.Key{Permissions: p}}, func(context.Context) bool { return true }); err != nil {
 				t.Fatal(err)
 			}
 			if strings.Contains(string(req.Files[".sb/commands.json"]), `"name":"`+name+`"`) != want {
@@ -62,6 +62,7 @@ func TestDraftStaging(t *testing.T) {
 	h, err := New(ctx, pool, t.TempDir())
 	check(err)
 	s := h.site
+	s.stageSaves = true
 	owner, _, err := s.accounts.Register(ctx, "Writer", "a secure test password")
 	check(err)
 	link, err := s.steam.ConnectDemo(ctx, owner.ID)
@@ -86,14 +87,18 @@ func TestDraftStaging(t *testing.T) {
 	exit := 0
 	result := sandbox.Result{State: "succeeded", ExitCode: &exit}
 	finish := func() error { return s.finishStaged(ctx, k, &agents.Copy{}, staged, result, responseMap{}) }
+	rejected := func() bool {
+		err := finish()
+		return err != nil && !errors.Is(err, agents.ErrDenied)
+	}
 	start()
-	if call("draft profile", profile, "{}") == nil || call("draft profile", profile, profile) == nil || !errors.Is(finish(), agents.ErrDenied) {
+	if call("draft profile", profile, "{}") == nil || call("draft profile", profile, profile) == nil || !rejected() {
 		t.Fatal("accepted a changed file or retried after rejection")
 	}
 	for _, pair := range [][2]string{{"save", "draft profile"}, {"draft profile", "save"}, {"draft profile", "draft showcase"}} {
 		start()
 		check(call(pair[0], profile, profile))
-		if call(pair[1], profile, profile) == nil || !errors.Is(finish(), agents.ErrDenied) {
+		if call(pair[1], profile, profile) == nil || !rejected() {
 			t.Fatal("accepted two operations", pair)
 		}
 	}
