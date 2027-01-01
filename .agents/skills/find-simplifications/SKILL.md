@@ -33,6 +33,12 @@ Tests pin behavior, not correctness. When required behavior changes, remove or r
 - a security or durability rule owns the complexity;
 - the churn does not reduce the maintained surface, including a dependency swap whose glue relocates the same complexity.
 
+## Retire a replaced path
+
+Assessment alone is read-only. Report the location, consumer evidence, maintenance benefit, risk and before/after check. Trace indirect use through scheduled jobs, generated inputs, deployed versions, stored data and recovery. Try cancellation and failure paths before treating cleanup as unused.
+
+During authorized changes remove confirmed obsolete implementations in scope with their flags, registrations, configuration, examples and stale documentation. Repair or replace a required capability before removing its broken implementation. Route a necessary legacy entry to the new implementation. For temporary compatibility name the consumer, owner and observable exit condition. Verify [the switch and removal](../acceptance/SKILL.md).
+
 ## Output
 
 A durable change to behavior, architecture, process, data, or a cross-file contract gets a proposed decision record with the strongest alternative and observable acceptance criteria. A small local action whose desired change is already decided gets a named `TODO` stating reason and action; never park an unresolved design decision in a comment. Report "no strong candidate" when the evidence does not clear the bar rather than padding the result.

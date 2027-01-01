@@ -20,6 +20,8 @@ Decide in the implementing change whether the proposal still carries lasting rat
 - **It does:** move it into implemented/ and rewrite plans, acceptance criteria, and future tense into what shipped, its consequences, and the tests that pin it.
 - **It does not:** document the behavior in docs/ or the owning README, repair inbound links, and delete the proposal. A task brief that only described the work has served its purpose once the work ships.
 
+For a partial delivery, record only the shipped portion as implemented and link the remaining proposal. Approval alone does not establish delivery. When a decision reverses, link the records in both directions and preserve the original reason and any obligations that survive. Leave frozen records untouched.
+
 ## Classify each note in scope
 
 A new note audits the notes it touches; a failed note budget or an explicit request audits the whole active tree. Classify each note as one of these outcomes.

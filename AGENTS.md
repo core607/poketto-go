@@ -9,6 +9,15 @@ This is the independent Go application. The deployed Java site, its repositories
 - [Java history](history/README.md) preserves the original decisions, agent rules and skills verbatim. They apply only to the historical snapshot. This repository has its own verification and delivery workflow.
 - Preserve privacy and data ownership across all interfaces. The authenticated account determines the storage root. Bind grants to the current connection and keep publication behind an owner confirmation. Check the current revision before mutating a note. A browser must never be able to select a host path or Git ref.
 
+## Scope and routing
+
+Discussion and review alone authorize neither edits nor publication. Before product development, verify and link the relevant issue. Search by outcome before filing; create one only if needed and authorized. A failed lookup is not an empty result. For filing alone, stop after verifying the issue. A tracking issue does not replace an owner decision. Report unrelated findings separately.
+
+- From the first discussion of dependencies, responsibilities, contracts or technology, use [architecture design](.agents/skills/architecture-design/SKILL.md). For these choices, reassess the whole design before coding, even on direct assignments. For major rewrites, start from the new goal and justify any reuse.
+- For layout and interaction design, implementation, investigation or review, use [frontend engineering](.agents/skills/frontend-engineering/SKILL.md).
+- For error handling, diagnostics, readiness reviews or runtime changes, use [production readiness](.agents/skills/production-readiness/SKILL.md). Trace a UI failure through both skills on the same operation.
+- When a task with temporary resources ends, fails, pauses or changes hands, or when asked to inventory or reclaim them, use [task cleanup](.agents/skills/task-cleanup/SKILL.md).
+
 ## Verification and delivery
 
 - Before coding or delegating, split a large goal into independently testable PRs using [pre-push checks](.agents/skills/pre-push-checks/SKILL.md). Keep each change with its regression tests and deliver the remaining slices in order.
@@ -17,7 +26,7 @@ This is the independent Go application. The deployed Java site, its repositories
 - Work on short-lived branches. Never push directly to main. For assigned changes, use small conventional commits, open a pull request, answer review and drive it to merge after the checks pass. Stop for destructive operations or decisions that need the owner.
 - Preserve existing attribution and include `Co-authored-by: Hiyori <noreply@openai.com>` once at the end of each commit message, PR description and final merge message, separated from the body by a blank line. Verify the resulting text.
 - Use [acceptance](.agents/skills/acceptance/SKILL.md) for observable results and [deployment](.agents/skills/deployment/SKILL.md) for an authorized pilot or recovery.
-- Use [review](.agents/skills/review/SKILL.md) for semantic review and [find-simplifications](.agents/skills/find-simplifications/SKILL.md) when evaluating reductions.
+- Use [review](.agents/skills/review/SKILL.md) for semantic review and [find-simplifications](.agents/skills/find-simplifications/SKILL.md) when evaluating reductions or retiring obsolete paths during assigned work.
 
 ## Writing
 
