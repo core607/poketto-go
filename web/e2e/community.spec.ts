@@ -935,9 +935,9 @@ test("workspace consent and private saves follow the selected permissions", asyn
   await expect(create).toBeDisabled();
   await dialog.getByRole("switch", { name: "读取我的笔记" }).click();
   await expect(create).toBeEnabled();
-  await expect(dialog).not.toContainText("sb save");
+  await expect(dialog).not.toContainText("sb notes save");
   await dialog.getByRole("switch", { name: "新建和编辑笔记" }).click();
-  await expect(dialog).toContainText("sb save");
+  await expect(dialog).toContainText("sb notes save");
   await layout(page);
   // The live server has workspaces off. A page showing them must be rejected.
   await page.unroute("**/api/agents");

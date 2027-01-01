@@ -65,12 +65,13 @@ func TestSourceTools(t *testing.T) {
 	}
 	read := fmt.Sprintf(`{"id":%q,"revision":%q}`, n.ID, n.Revision)
 	im := fmt.Sprintf(`{"id":%q,"revision":%q,"index":0}`, n.ID, n.Revision)
-	call("index", `{"query":"LOW"}`, "index.json", n.ID)
-	call("inspect", "{}", "input/status.json", `"conflict":true`)
-	if meta := call("read", read, "input/note.md", n.Body); !strings.Contains(meta, `"credit":"source"`) || !strings.Contains(meta, n.Revision) {
+	call("notes index", `{"query":"LOW"}`, "index.json", n.ID)
+	call("notes index", `{"query":"CAB"}`, "index.json", n.ID)
+	call("notes inspect", "{}", "input/status.json", `"conflict":true`)
+	if meta := call("notes read", read, "input/note.md", n.Body); !strings.Contains(meta, `"credit":"source"`) || !strings.Contains(meta, n.Revision) {
 		t.Fatal(meta)
 	}
-	call("image", im, "input/image", picture.String())
+	call("notes image", im, "input/image", picture.String())
 	files, err := s.workspaceFiles(ctx, k, &c, false)
 	check(err)
 	for _, field := range []string{"playtime_minutes", "recent_minutes", "purchase"} {
@@ -78,23 +79,23 @@ func TestSourceTools(t *testing.T) {
 			t.Fatalf("missing Steam guidance for %s", field)
 		}
 	}
-	call("library", "{}", "connections/steam/library.json", draft.Revision)
-	call("library", `{"offset":7}`, "connections/steam/library.json", `"total_playtime_status":"unknown"`)
-	call("achievements", `{"app_id":4000000001,"offset":1}`, "connections/steam/achievements.json", "发现一条新路线")
-	call("achievements", `{"app_id":8294967297}`, "", "")
-	call("library", `{"offset":-1}`, "", "")
-	call("image", read, "", "")
-	call("read", `{"id":"../outside"}`, "", "")
+	call("steam library", "{}", "connections/steam/library.json", draft.Revision)
+	call("steam library", `{"offset":7}`, "connections/steam/library.json", `"total_playtime_status":"unknown"`)
+	call("steam achievements", `{"app_id":4000000001,"offset":1}`, "connections/steam/achievements.json", "发现一条新路线")
+	call("steam achievements", `{"app_id":8294967297}`, "", "")
+	call("steam library", `{"offset":-1}`, "", "")
+	call("notes image", read, "", "")
+	call("notes read", `{"id":"../outside"}`, "", "")
 	p.k.Media = false
-	call("image", im, "", "")
+	call("notes image", im, "", "")
 	p.k.Read = false
-	call("index", "{}", "", "")
-	call("read", read, "", "")
-	call("inspect", "{}", "", "")
+	call("notes index", "{}", "", "")
+	call("notes read", read, "", "")
+	call("notes inspect", "{}", "", "")
 	c.SteamID = "other"
-	call("achievements", `{"app_id":4000000001}`, "", "")
+	call("steam achievements", `{"app_id":4000000001}`, "", "")
 	c.SteamID = ""
-	call("library", "{}", "", "")
+	call("steam library", "{}", "", "")
 	files, err = s.workspaceFiles(ctx, p.k, &c, false)
 	check(err)
 	if bytes.Contains(files["AGENTS.md"], []byte("playtime_minutes")) {

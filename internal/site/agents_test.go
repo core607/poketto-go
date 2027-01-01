@@ -207,7 +207,7 @@ func TestNativeAgentExecution(t *testing.T) {
 	owner.form(t, "/steam/demo", formFields(t, owner.get(t, "/steam", 200).body, "csrf"), 303)
 	seed := owner.saveAPI(t, map[string]string{"title": "Private report", "body": "private work"}, 200)
 	key, client := grantAgent(t, owner, "read", "write", "steam", "media")
-	cmd := "set -e; test ! -e /proc/meminfo; cat AGENTS.md; sb status; sb notes; sb games --limit 1; cat notes/" + seed.ID + ".md; echo hello > .tmp/word; echo once >/tmp/ephemeral"
+	cmd := "set -e; test ! -e /proc/meminfo; cat AGENTS.md; sb status; sb notes list; sb steam games --limit 1; cat notes/" + seed.ID + ".md; echo hello > .tmp/word; echo once >/tmp/ephemeral"
 	out := invoke(t, client, "repo_exec", args{"command": cmd, "artifact": ".tmp/word"}, false)
 	includes(t, out, seed.ID, "private work", "Private report", "日落铁路", "offline", "hello", "workspace_expires")
 	excludes(t, out, "苔藓邮局", `"copy"`, key)
@@ -238,7 +238,7 @@ func TestNativeAgentExecution(t *testing.T) {
 	if os.Getenv("POKETTO_TEST_HOST_CALLS") == "on" {
 		t.Run("owner publication", testOwnerPublication)
 		t.Run("image permissions", testImageScopes)
-		op := args{"operation_id": "e56c02df1fc84a7d9eab8ae74975ed9c", "command": "echo private >> once.md && sb save once.md --title Once && echo first-output"}
+		op := args{"operation_id": "e56c02df1fc84a7d9eab8ae74975ed9c", "command": "echo private >> once.md && sb notes save once.md --title Once && echo first-output"}
 		first := invoke(t, client, "repo_exec", op, false)
 		var initial workspaceReceipt
 		if json.Unmarshal([]byte(first), &initial) != nil || len(initial.Saved) != 1 {
@@ -252,18 +252,18 @@ func TestNativeAgentExecution(t *testing.T) {
 		op["command"] = "echo changed"
 		invoke(t, client, "repo_exec", op, true)
 		t.Run("native selective saves", func(t *testing.T) { testNativeSave(t, owner) })
-		page := invoke(t, client, "repo_exec", args{"command": "set -e; sb library --offset 7; sb achievements 4000000001 --offset 1; cat connections/steam/*.json"}, false)
+		page := invoke(t, client, "repo_exec", args{"command": "set -e; sb steam library --offset 7; sb steam achievements 4000000001 --offset 1; cat connections/steam/*.json"}, false)
 		includes(t, page, "发现一条新路线")
 		excludes(t, page, "初次出发")
-		invoke(t, client, "repo_exec", args{"command": "sb library --offset 9"}, true)
-		invoke(t, client, "repo_exec", args{"command": "echo invalid > image.png; echo output > text.md; sb save text.md --title Failure", "artifact": "image.png"}, true)
+		invoke(t, client, "repo_exec", args{"command": "sb steam library --offset 9"}, true)
+		invoke(t, client, "repo_exec", args{"command": "echo invalid > image.png; echo output > text.md; sb notes save text.md --title Failure", "artifact": "image.png"}, true)
 		excludes(t, owner.get(t, "/api/notes", 200).body, "Failure")
 		original := strings.Repeat("\n", 1<<20)
-		cmd := `python3 -c 'open("limit.md","wb").write(b"\n"*(1<<20))' && sb save limit.md --title Boundary`
+		cmd := `python3 -c 'open("limit.md","wb").write(b"\n"*(1<<20))' && sb notes save limit.md --title Boundary`
 		saved := runWorkspace(t, client, cmd).Saved
 		if len(saved) != 1 || decodeOwner[struct{ Body string }](t, owner.get(t, "/api/notes/"+saved[0].ID, 200).body).Body != original {
 			t.Fatal("escaped body did not round-trip")
 		}
-		invoke(t, client, "repo_exec", args{"command": "printf x >> limit.md && sb save limit.md"}, true)
+		invoke(t, client, "repo_exec", args{"command": "printf x >> limit.md && sb notes save limit.md"}, true)
 	}
 }

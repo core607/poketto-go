@@ -23,7 +23,7 @@ import (
 )
 
 // Hold either a new volume admission or the artifact snapshot after
-// execution (including any sb save) succeeds, before Run can return.
+// execution (including any sb notes save) succeeds, before Run can return.
 func holdNativeResponse(t *testing.T, release context.Context, allocate bool, started *atomic.Bool) <-chan struct{} {
 	t.Helper()
 	upstream := os.Getenv("POKETTO_TEST_SANDCRAB_SOCKET")
@@ -73,10 +73,10 @@ func testWorkspaceRecovery(t *testing.T) {
 	owner.authenticate(t, "/register", "Writer")
 	token, client := grantAgent(t, owner, "read", "write")
 	connect := sandbox.New
-	command := "echo draft > .tmp/local.md; echo stale >AGENTS.md; echo stale >.sb/commands.json"
+	command := "echo draft > .tmp/local.md; echo stale >AGENTS.md; echo stale >notes/AGENTS.md; echo stale >.sb/commands.json"
 	if os.Getenv("POKETTO_TEST_HOST_CALLS") == "on" {
 		connect = sandbox.NewStagingClient
-		command = "echo draft > .tmp/local.md; sb save .tmp/local.md; echo stale >AGENTS.md; echo stale >.sb/commands.json"
+		command = "echo draft > .tmp/local.md; sb notes save .tmp/local.md; echo stale >AGENTS.md; echo stale >notes/AGENTS.md; echo stale >.sb/commands.json"
 	}
 	invoke(t, client, "repo_exec", args{"command": command, "artifact": "missing.txt"}, true)
 	includes(t, owner.get(t, "/api/notes", 200).body, `"items":[]`)
@@ -100,7 +100,7 @@ func testWorkspaceRecovery(t *testing.T) {
 	if err := store.FinishCopy(ctx, &c, false); err != nil {
 		t.Fatal(err)
 	}
-	result := invoke(t, client, "repo_exec", args{"command": "set -e; grep -q 'Private workspace' AGENTS.md; sb status; cat .tmp/local.md"}, false)
+	result := invoke(t, client, "repo_exec", args{"command": "set -e; grep -q 'Private workspace' AGENTS.md; grep -q 'Keep note IDs' notes/AGENTS.md; sb status; cat .tmp/local.md"}, false)
 	includes(t, result, "offline", "draft")
 	runner, err := connect(os.Getenv("POKETTO_TEST_SANDCRAB_SOCKET"), os.Getenv("POKETTO_TEST_SANDCRAB_PROFILE"))
 	if err != nil {
@@ -150,7 +150,7 @@ func testNativeGrantChange(t *testing.T, action string) {
 	connect := sandbox.New
 	if os.Getenv("POKETTO_TEST_HOST_CALLS") == "on" {
 		connect = sandbox.NewStagingClient
-		command += "; sb save work.md"
+		command += "; sb notes save work.md"
 	}
 	input["command"] = command
 	var reply *mcp.CallToolResult

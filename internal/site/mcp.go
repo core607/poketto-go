@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/core607/poketto-go/internal/agents"
@@ -29,11 +28,26 @@ func (s *site) agentKey(ctx context.Context) agents.Key {
 
 func (s *site) grants(ctx context.Context, k agents.Key) responseMap {
 	workspace := s.copies && k.Workspace
-	bridge := workspace && s.stageSaves
+
 	linked := k.SteamID != "" && s.executionCurrent(ctx, k, true)
+	commands := []string{}
+	bridge := false
+	if workspace {
+		c := agents.Copy{}
+		if linked {
+			c.SteamID = k.SteamID
+		}
+		tools, _ := (&stagedCommand{}).catalog(&sourceTools{site: s, k: k, c: &c})
+		for _, tool := range tools {
+			commands = append(commands, tool.Name)
+			bridge = bridge || tool.Host
+		}
+		slices.Sort(commands)
+	}
 	out := responseMap{
+		"commands":   commands,
 		"connection": k.ID[:10],
-		"workspace":  workspace, "sb": workspace && len(s.toolbox) > 0, "sb_save": bridge && k.Write,
+		"workspace":  workspace, "sb": workspace, "sb_save": bridge && k.Read && k.Write,
 		"read_notes": k.Read, "read_images": k.Read && k.Media, "write_notes": k.Write,
 		"steam": linked, "prepare_showcase": linked && k.Draft, "profile_draft": k.Profile,
 		"host_calls": bridge, "settings": "/agents", "link_steam": "/steam", "expires": k.Expires.UTC(),
@@ -51,11 +65,13 @@ func (s *site) grants(ctx context.Context, k agents.Key) responseMap {
 	return out
 }
 
+const notePageSize = 50
+
 func window(n, offset int) (int, error) {
 	if offset < 0 || offset > n {
 		return 0, errors.New("invalid offset")
 	}
-	return min(n, offset+50), nil
+	return min(n, offset+notePageSize), nil
 }
 
 func noteMetadata(n notes.Note) responseMap {
@@ -71,13 +87,14 @@ func (s *site) noteIndex(ctx context.Context, k agents.Key, q string, offset int
 	if !k.Read {
 		return nil, agents.ErrDenied
 	}
-	list, err := s.notes.List(ctx, k.Owner)
+	list, err := s.notes.Search(ctx, k.Owner, q)
 	if err != nil {
 		return nil, errors.New("could not read notebook")
 	}
-	if q = strings.ToLower(strings.TrimSpace(q)); q != "" {
-		list = slices.DeleteFunc(list, func(n notes.Note) bool { return !strings.Contains(strings.ToLower(n.Title), q) })
-	}
+	return notePage(list, offset)
+}
+
+func notePage(list []notes.Note, offset int) (responseMap, error) {
 	end, err := window(len(list), offset)
 	if err != nil {
 		return nil, err

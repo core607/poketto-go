@@ -147,7 +147,7 @@ func TestNativeAgentPair(t *testing.T) {
 	}
 	save := func(client *mcp.ClientSession, owner *browser, value string) savedVersion {
 		t.Helper()
-		result := runWorkspace(t, client, "test ! -e shared.md && printf "+value+" > shared.md && sb save shared.md")
+		result := runWorkspace(t, client, "test ! -e shared.md && printf "+value+" > shared.md && sb notes save shared.md")
 		if len(result.Saved) != 1 || result.Saved[0].Revision == "" {
 			t.Fatal("missing private save receipt")
 		}
@@ -216,7 +216,7 @@ func TestNativeAgentPair(t *testing.T) {
 		includes(t, string(raw), reason)
 		excludes(t, string(raw), volA, volB, first, a, b)
 	}
-	denied("touch moved && sb save shared.md", "workspace node unavailable")
+	denied("touch moved && sb notes save shared.md", "workspace node unavailable")
 	if volume(keyA) != volA || volA == volB {
 		t.Fatal("workspace identity changed during outage")
 	}
@@ -226,7 +226,7 @@ func TestNativeAgentPair(t *testing.T) {
 	gate.down.Store(false)
 	gate.drop.Store(true)
 	before := gate.receipts.Load()
-	denied("printf x >> attempts && printf lost > lost.md && sb save lost.md", "workspace outcome unknown")
+	denied("printf x >> attempts && printf lost > lost.md && sb notes save lost.md", "workspace outcome unknown")
 	if gate.drop.Load() || gate.receipts.Load() != before+1 {
 		t.Fatal("expected one lost host-call receipt")
 	}

@@ -12,87 +12,100 @@ import (
 	"github.com/core607/poketto-go/internal/guestcmd"
 	"github.com/core607/poketto-go/internal/notes"
 	"github.com/core607/poketto-go/internal/sandbox"
+	"github.com/core607/poketto-go/internal/tools/draft"
+	notehost "github.com/core607/poketto-go/internal/tools/notes/host"
+	profilehost "github.com/core607/poketto-go/internal/tools/profile/host"
+	steamhost "github.com/core607/poketto-go/internal/tools/steam/host"
 	"github.com/core607/sandcrab/sdk/go/sb"
 )
 
-const saveGuide = `Use sb save --help for a private batch of Markdown files. Each new path creates a note.
+const saveGuide = `Use sb notes save --help for a private batch of Markdown files. Each new path creates a note.
 For loaded or previously saved paths use the original path to edit the same note.
-Choose one batch per command. Run sb save last.
-A staged reply only confirms file selection. Check the final MCP saved receipt for commit IDs.
-On conflict run sb inspect, then sb read ID for the latest text and revision. Merge input/note.md into
-your draft and use sb save FILE --id ID --revision LATEST. Never overwrite an unseen edit.
+On conflict run sb notes inspect, then sb notes read ID for the latest text and revision. Merge input/note.md into
+your draft and use sb notes save FILE --id ID --revision LATEST. Never overwrite an unseen edit.
 `
 
-type saveSelection struct {
-	ID       string    `json:"id"`
-	Revision string    `json:"revision"`
-	Files    []sb.File `json:"files"`
-	Title    string    `json:"title"`
-	Message  string    `json:"message"`
-	Image    sb.File   `json:"image"`
-}
-
 type stagedCommand struct {
-	save     saveSelection
+	save     notehost.Selection
 	draft    draftSelection
 	data     []byte
-	rejected bool
+	rejected error
 }
 
 const stagedReply = "{\"staged\":true,\"committed\":false}\n"
 
-func (p *stagedCommand) saveTool() sb.Tool {
-	return sb.Host(sb.Command{Name: "save", Description: "Stage Markdown for a single private commit after a successful command", Args: []sb.Arg{
-		{Name: "files", Kind: "file", Positional: true, Required: true, Multiple: true, Description: "One to sixteen Markdown files, 1 MiB each and 4 MiB total"},
-		{Name: "id", Kind: "str", Description: "With --revision, edit an existing note by ID after merging"},
-		{Name: "revision", Kind: "str", Description: "Latest revision read for --id"},
-		{Name: "title", Kind: "str", Description: "Title for a single note. Defaults to existing title or filename"},
-		{Name: "message", Kind: "str", Description: "One-line reason for the commit"},
-		{Name: "image", Kind: "file", Description: "Optional PNG, JPEG or GIF attachment for a single note"},
-	}}, func(_ context.Context, in saveSelection) ([]byte, error) {
-		if err := in.validate(); err != nil {
-			return nil, err
-		}
-		p.save = in
+func (p *stagedCommand) stageNotes(_ context.Context, in notehost.Selection) ([]byte, error) {
+	if err := in.Validate(maxTransfer); err != nil {
+		return nil, err
+	}
+	p.save = in
+	return []byte(stagedReply), nil
+}
+
+func (p *stagedCommand) stageDraft(d draftSelection) draft.Stage {
+	return func(data []byte) ([]byte, error) {
+		p.draft, p.data = d, data
 		return []byte(stagedReply), nil
-	})
+	}
+}
+
+// catalog is used by permission discovery, the shell manifest and host
+// dispatch. Constructing it reads no private data and allocates no volume.
+func (p *stagedCommand) catalog(src *sourceTools) ([]sb.Tool, string) {
+	k := src.k
+	if !k.Workspace || src.c == nil {
+		return nil, ""
+	}
+	if src.c.SteamID != k.SteamID {
+		k.SteamID = ""
+	}
+	tools := guestcmd.Tools(k.Read, k.SteamID != "")
+	if !src.site.stageSaves {
+		return tools, ""
+	}
+	tools = append(tools, src.tools()...)
+	guide := draftGuide(k)
+	if k.Read && k.Write {
+		tools = append(tools, notehost.Save(p.stageNotes))
+		guide += saveGuide
+	}
+	if d := (draftSelection{Kind: "profile"}); d.allowed(k) {
+		tools = append(tools, profilehost.Draft(p.stageDraft(d)))
+	}
+	if d := (draftSelection{Kind: "showcase"}); d.allowed(k) {
+		tools = append(tools, steamhost.Draft(p.stageDraft(d)))
+	}
+	if k.Read && k.Write || k.Profile || k.Draft && k.SteamID != "" {
+		guide += "Stage once, last. Only the final MCP receipt confirms a private save or draft.\n"
+	}
+	return tools, guide
 }
 
 func (p *stagedCommand) bind(req *sandbox.Request, src *sourceTools, current func(context.Context) bool) error {
-	k := src.k
-	tools := src.tools()
-	if k.Draft && src.c.SteamID == "" {
-		k.Draft = false
-	}
-	var guide string
-	if k.Read && k.Write {
-		tools = append(tools, p.saveTool())
-		guide += saveGuide
-	}
-	for _, kind := range []string{"profile", "showcase"} {
-		d := draftSelection{Kind: kind}
-		if d.allowed(k) {
-			tools = append(tools, p.draftTool(d))
-			guide += "Use sb draft " + kind + " FILE to stage a private JSON draft for review.\n"
-		}
-	}
-	if len(tools) == 0 {
-		return nil
-	}
-	r, err := guestcmd.Registry(tools...)
+	tools, guide := p.catalog(src)
+	r, err := sb.New(tools...)
 	if err != nil {
 		return err
 	}
 	if req.Files != nil {
 		req.Files[".sb/commands.json"] = r.Manifest()
-		req.Files["AGENTS.md"] = append(req.Files["AGENTS.md"], guide+"Stage only once per command. Check the final MCP receipt after the command succeeds.\n"...)
+		req.Files["AGENTS.md"] = append(req.Files["AGENTS.md"], guide...)
+	}
+	if !slices.ContainsFunc(tools, func(t sb.Tool) bool { return t.Host }) {
+		return nil
 	}
 	// The dispatcher delivers calls in sequence. Any rejection invalidates
 	// the whole command, even if the guest ignores a failed call.
 	req.OnCall = func(ctx context.Context, body []byte, read sb.ReadFile, deliver sandbox.DeliverFile) ([]byte, error) {
-		if p.rejected || p.draft.Kind != "" || len(p.save.Files) != 0 || !current(ctx) {
-			p.rejected = true
-			return nil, agents.ErrDenied
+		switch {
+		case !current(ctx):
+			p.rejected = agents.ErrDenied
+		case p.rejected != nil: // Preserve the first failure.
+		case p.draft.Kind != "" || len(p.save.Files) != 0:
+			p.rejected = errors.New("host call after staging; stage once, last. Nothing saved")
+		}
+		if p.rejected != nil {
+			return nil, p.rejected
 		}
 		src.deliver = func(ctx context.Context, name string, b []byte) error {
 			if !current(ctx) {
@@ -104,15 +117,22 @@ func (p *stagedCommand) bind(req *sandbox.Request, src *sourceTools, current fun
 		if !current(ctx) {
 			err = agents.ErrDenied
 		}
-		p.rejected = err != nil
-		return reply, err
+		if err != nil {
+			// Never expose SDK parse errors, storage details or guest paths.
+			p.rejected = errors.New("host call failed; check sb --help, arguments and input files. Nothing saved")
+			if errors.Is(err, agents.ErrDenied) {
+				p.rejected = agents.ErrDenied
+			}
+			return nil, p.rejected
+		}
+		return reply, nil
 	}
 	return nil
 }
 
 func (s *site) finishStaged(ctx context.Context, k agents.Key, c *agents.Copy, p stagedCommand, result sandbox.Result, out responseMap) error {
-	if p.rejected {
-		return agents.ErrDenied
+	if p.rejected != nil {
+		return p.rejected
 	}
 	if p.draft.Kind == "" && len(p.save.Files) == 0 {
 		return nil
@@ -129,30 +149,8 @@ func (s *site) finishStaged(ctx context.Context, k agents.Key, c *agents.Copy, p
 	return err
 }
 
-func (p saveSelection) validate() error {
-	if (p.ID == "") != (p.Revision == "") || p.ID != "" && len(p.Files) != 1 {
-		return errors.New("use --id and --revision together for a single file")
-	}
-	if len(p.Files) == 0 || len(p.Files) > 16 || len(p.Files) > 1 && (p.Title != "" || p.Image.Path != "") {
-		return errors.New("title and image apply only to a single file")
-	}
-	names := map[string]bool{}
-	total := len(p.Image.Bytes)
-	for _, f := range p.Files {
-		if f.Path == "README.md" || strings.HasPrefix(f.Path, "input/") || strings.HasPrefix(f.Path, ".sb/") || names[f.Path] || !strings.EqualFold(path.Ext(f.Path), ".md") || strings.EqualFold(path.Base(f.Path), "AGENTS.md") || strings.HasPrefix(f.Path, "connections/") || len(f.Bytes) > maxTransfer {
-			return errors.New("select distinct Markdown drafts up to 1 MiB")
-		}
-		names[f.Path] = true
-		total += len(f.Bytes)
-	}
-	if total > 4<<20 || len(p.Image.Bytes) > maxTransfer || p.Image.Path != "" && len(p.Image.Bytes) == 0 {
-		return errors.New("save size limit exceeded")
-	}
-	return nil
-}
-
-func (s *site) commitSelection(ctx context.Context, k agents.Key, c *agents.Copy, p saveSelection) ([]responseMap, error) {
-	if err := p.validate(); err != nil {
+func (s *site) commitSelection(ctx context.Context, k agents.Key, c *agents.Copy, p notehost.Selection) ([]responseMap, error) {
+	if err := p.Validate(maxTransfer); err != nil {
 		return nil, err
 	}
 	authorize := func() error {
@@ -187,7 +185,7 @@ func (s *site) commitSelection(ctx context.Context, k agents.Key, c *agents.Copy
 		if base.ID != "" {
 			current, err := s.notes.Get(ctx, k.Owner, base.ID, "")
 			if err != nil || current.Revision != base.Revision {
-				return nil, errors.New("private note changed; run sb inspect and sb read ID before merging")
+				return nil, errors.New("private note changed; run sb notes inspect and sb notes read ID before merging")
 			}
 			n = current
 		} else {
@@ -225,7 +223,7 @@ func (s *site) commitSelection(ctx context.Context, k agents.Key, c *agents.Copy
 		return nil, err
 	}
 	if errors.Is(err, notes.ErrConflict) {
-		return nil, errors.New("private note changed; no drafts saved. Run sb inspect")
+		return nil, errors.New("private note changed; no drafts saved. Run sb notes inspect")
 	}
 	if err != nil {
 		return nil, errSaveUnconfirmed

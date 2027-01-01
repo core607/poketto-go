@@ -57,16 +57,13 @@ func (s *site) executionCurrent(ctx context.Context, k agents.Key, steam bool) b
 // Only an empty volume may receive the initial data snapshot.
 func (s *site) workspaceFiles(ctx context.Context, k agents.Key, c *agents.Copy, fresh bool) (map[string][]byte, error) {
 	files := map[string][]byte{
-		"AGENTS.md":         []byte(copyGuide),
-		".sb/commands.json": s.toolbox,
+		"AGENTS.md": []byte(copyGuide),
 	}
-	if s.stageSaves {
-		allowed := k
-		allowed.SteamID = c.SteamID
-		files["AGENTS.md"] = append(files["AGENTS.md"], draftGuide(allowed)...)
+	if k.Read {
+		files["notes/AGENTS.md"] = []byte("Use sb notes list for loaded Markdown paths. Keep note IDs and revisions. The index and metadata are snapshots. See sb --help for available refresh commands.\n")
 	}
-	if c.SteamID != "" {
-		files["AGENTS.md"] = append(files["AGENTS.md"], `Check connections/steam/library.json for all loaded games. sb games ranks only known lifetime totals on this page.
+	if c.SteamID != "" && c.SteamID == k.SteamID {
+		files["AGENTS.md"] = append(files["AGENTS.md"], `Check connections/steam/library.json for all loaded games. sb steam games ranks only known lifetime totals on this page.
 playtime_minutes is the lifetime total. recent_minutes is separate. Null means unknown. Zero means zero recorded minutes.
 Neither in_library nor playtime establishes a purchase.
 `...)
@@ -76,7 +73,7 @@ Neither in_library nor playtime establishes a purchase.
 	}
 	files["README.md"] = []byte("Read AGENTS.md and run sb --help. The host refreshes AGENTS.md and .sb/commands.json each command.\n")
 	files[".tmp/AGENTS.md"] = []byte("Private scratch files. Unsaved work expires after 30 idle minutes.\n")
-	if c.SteamID != "" {
+	if c.SteamID != "" && c.SteamID == k.SteamID {
 		raw, err := s.libraryBytes(ctx, k, nil)
 		if err != nil {
 			return nil, err
@@ -87,7 +84,17 @@ Neither in_library nor playtime establishes a purchase.
 	if !k.Read {
 		return files, nil
 	}
-	index, err := s.noteIndex(ctx, k, "", 0)
+	// Reserve room for the manifest and guides. Charge the exact serialized
+	// index and per-file metadata below before admitting each body.
+	remaining := sandbox.MaxPreloadBytes - (128 << 10)
+	for _, data := range files {
+		remaining -= len(data)
+	}
+	list, bodies, err := s.notes.Preload(ctx, k.Owner, notePageSize, remaining)
+	if err != nil {
+		return nil, errors.New("could not read notebook")
+	}
+	index, err := notePage(list, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -95,31 +102,25 @@ Neither in_library nor playtime establishes a purchase.
 	if err != nil {
 		return nil, err
 	}
-	files["notes/AGENTS.md"] = []byte("Use sb notes for loaded Markdown paths. Keep note IDs and revisions. The index and metadata are snapshots. See sb --help for available refresh commands.\n")
-	// Leave space for the final command manifest, directory guides and metadata.
-	remaining := sandbox.MaxPreloadBytes - (128 << 10)
-	for _, data := range files {
-		remaining -= len(data)
-	}
+	remaining -= len(files["index.json"])
 	metadata := map[string]responseMap{}
-	for _, item := range index["notes"].([]responseMap) {
-		id := item["id"].(string)
-		n, err := s.notes.Get(ctx, k.Owner, id, item["revision"].(string))
-		if err != nil {
-			return nil, errors.New("note snapshot unavailable")
-		}
+	items := index["notes"].([]responseMap)
+	for i, body := range bodies {
+		n := list[i]
+		id := n.ID
+		item := items[i]
 		item["credit"] = n.Credit
 		raw, err := json.Marshal(item)
 		if err != nil {
 			return nil, err
 		}
-		size := len(n.Body) + len(raw) + len(id) + 4
+		size := len(body) + len(raw) + len(id) + 4
 		if size > remaining {
 			break
 		}
 		remaining -= size
 		name := "notes/" + id + ".md"
-		files[name] = []byte(n.Body)
+		files[name] = body
 		metadata[id] = item
 		c.Baseline[name] = agents.Baseline{ID: id, Revision: n.Revision, SHA256: fmt.Sprintf("%x", sha256.Sum256(files[name])), Title: n.Title}
 	}

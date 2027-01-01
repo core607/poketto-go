@@ -81,7 +81,7 @@ func TestAgentWorkspaceConsent(t *testing.T) {
 			t.Fatal("exposed runtime switch", field)
 		}
 	}
-	if !strings.Contains(settings, `"needsReview":true`) || !strings.Contains(page, "请重新保存权限") || !strings.Contains(page, "sb save") {
+	if !strings.Contains(settings, `"needsReview":true`) || !strings.Contains(page, "请重新保存权限") || !strings.Contains(page, "sb notes save") {
 		t.Fatal("missing consent notice")
 	}
 	if strings.Count(page, `type="hidden" name="workspacePolicy" value="key-v1"`) != 2 {

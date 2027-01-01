@@ -8,6 +8,8 @@ import (
 
 	"github.com/core607/poketto-go/internal/agents"
 	"github.com/core607/poketto-go/internal/sandbox"
+	notehost "github.com/core607/poketto-go/internal/tools/notes/host"
+	steamhost "github.com/core607/poketto-go/internal/tools/steam/host"
 	"github.com/core607/sandcrab/sdk/go/sb"
 )
 
@@ -55,96 +57,81 @@ func (p *sourceTools) send(ctx context.Context, file string, data []byte, meta r
 }
 
 func (p *sourceTools) tools() []sb.Tool {
-	s, k := p.site, p.k
+	k := p.k
 	if !k.Workspace || p.c == nil {
 		return nil
 	}
 	var tools []sb.Tool
-	offset := sb.Arg{Name: "offset", Kind: "int", Default: 0, Description: "Zero-based page start"}
 	if k.Read {
-		id := sb.Arg{Name: "id", Kind: "str", Required: true, Positional: true}
-		type search struct {
-			Query  string `json:"query"`
-			Offset int    `json:"offset"`
-		}
-		type read struct {
-			ID       string `json:"id"`
-			Revision string `json:"revision"`
-		}
-		tools = append(tools,
-			sb.Host(sb.Command{Name: "index", Description: "Write up to 50 matching note summaries to index.json", Args: []sb.Arg{{Name: "query", Kind: "str"}, offset}}, func(ctx context.Context, a search) ([]byte, error) {
-				index, err := s.noteIndex(ctx, k, a.Query, a.Offset)
-				if err != nil {
-					return nil, err
-				}
-				return p.sendJSON(ctx, "index.json", index)
-			}),
-			sb.Host(sb.Command{Name: "read", Description: "Write one note to input/note.md and return its metadata", Args: []sb.Arg{id, {Name: "revision", Kind: "str"}}}, func(ctx context.Context, a read) ([]byte, error) {
-				n, err := s.notes.Get(ctx, k.Owner, a.ID, a.Revision)
-				if err != nil {
-					return nil, errors.New("note or version unavailable")
-				}
-				meta := noteMetadata(n)
-				meta["credit"] = n.Credit
-				return p.send(ctx, "input/note.md", []byte(n.Body), meta)
-			}),
-			sb.Host(sb.Command{Name: "inspect", Description: "Write tracked paths and conflicts to input/status.json"}, func(ctx context.Context, _ struct{}) ([]byte, error) {
-				status, err := s.inspectCopy(ctx, k, *p.c)
-				if err != nil {
-					return nil, err
-				}
-				return p.sendJSON(ctx, "input/status.json", status)
-			}))
-		if k.Media {
-			type image struct {
-				ID       string `json:"id"`
-				Revision string `json:"revision"`
-				Index    int    `json:"index"`
-			}
-			args := []sb.Arg{id, {Name: "revision", Kind: "str", Required: true},
-				{Name: "index", Kind: "int", Required: true, Description: "Zero-based attachment index"}}
-			tools = append(tools, sb.Host(sb.Command{Name: "image", Description: "Write a current attachment to input/image", Args: args}, func(ctx context.Context, a image) ([]byte, error) {
-				im, err := s.selectedImage(ctx, k, imageSelection{ID: a.ID, Revision: a.Revision, Index: &a.Index})
-				if err != nil {
-					return nil, err
-				}
-				return p.send(ctx, "input/image", im.Data, responseMap{"mime_type": im.MIMEType})
-			}))
-		}
+		tools = append(tools, notehost.Sources(p, k.Media)...)
 	}
-	if p.c.SteamID != "" && p.c.SteamID == k.SteamID {
-		type page struct {
-			Offset int `json:"offset"`
-		}
-		type achievements struct {
-			ID     int64 `json:"app_id"`
-			Offset int   `json:"offset"`
-		}
-		appID := sb.Arg{Name: "app_id", Kind: "int", Required: true, Positional: true}
-		tools = append(tools,
-			sb.Host(sb.Command{Name: "library", Description: "Write up to 1000 games to connections/steam/library.json", Args: []sb.Arg{offset}}, func(ctx context.Context, a page) ([]byte, error) {
-				data, err := s.libraryBytes(ctx, k, &a.Offset)
-				if err != nil {
-					return nil, err
-				}
-				return p.send(ctx, "connections/steam/library.json", data, responseMap{})
-			}),
-			sb.Host(sb.Command{Name: "achievements", Description: "Write up to 1000 achievements to connections/steam/achievements.json", Args: []sb.Arg{appID, offset}}, func(ctx context.Context, a achievements) ([]byte, error) {
-				if a.ID <= 0 || a.ID > math.MaxUint32 || a.Offset < 0 {
-					return nil, errors.New("invalid app ID or offset")
-				}
-				report, err := s.steam.Achievements(ctx, k.Owner, k.SteamID, uint32(a.ID))
-				if err != nil {
-					return nil, errors.New("selected game's achievements unavailable")
-				}
-				data, err := encodeAchievements(report, &a.Offset)
-				if err != nil {
-					return nil, err
-				}
-				return p.send(ctx, "connections/steam/achievements.json", data, responseMap{})
-			}))
+	if k.SteamID != "" && k.SteamID == p.c.SteamID {
+		tools = append(tools, steamhost.Sources(p)...)
 	}
 	return tools
+}
+
+func (p *sourceTools) Index(ctx context.Context, a notehost.Search) ([]byte, error) {
+	s, k := p.site, p.k
+	index, err := s.noteIndex(ctx, k, a.Query, a.Offset)
+	if err != nil {
+		return nil, err
+	}
+	return p.sendJSON(ctx, "index.json", index)
+}
+
+func (p *sourceTools) Read(ctx context.Context, a notehost.Read) ([]byte, error) {
+	s, k := p.site, p.k
+	n, err := s.notes.Get(ctx, k.Owner, a.ID, a.Revision)
+	if err != nil {
+		return nil, errors.New("note or version unavailable")
+	}
+	meta := noteMetadata(n)
+	meta["credit"] = n.Credit
+	return p.send(ctx, "input/note.md", []byte(n.Body), meta)
+}
+
+func (p *sourceTools) Inspect(ctx context.Context, _ struct{}) ([]byte, error) {
+	s, k := p.site, p.k
+	status, err := s.inspectCopy(ctx, k, *p.c)
+	if err != nil {
+		return nil, err
+	}
+	return p.sendJSON(ctx, "input/status.json", status)
+}
+
+func (p *sourceTools) Image(ctx context.Context, a notehost.Image) ([]byte, error) {
+	s, k := p.site, p.k
+	im, err := s.selectedImage(ctx, k, imageSelection{ID: a.ID, Revision: a.Revision, Index: &a.Index})
+	if err != nil {
+		return nil, err
+	}
+	return p.send(ctx, "input/image", im.Data, responseMap{"mime_type": im.MIMEType})
+}
+
+func (p *sourceTools) Library(ctx context.Context, a steamhost.Page) ([]byte, error) {
+	s, k := p.site, p.k
+	data, err := s.libraryBytes(ctx, k, &a.Offset)
+	if err != nil {
+		return nil, err
+	}
+	return p.send(ctx, "connections/steam/library.json", data, responseMap{})
+}
+
+func (p *sourceTools) Achievements(ctx context.Context, a steamhost.Achievements) ([]byte, error) {
+	s, k := p.site, p.k
+	if a.ID <= 0 || a.ID > math.MaxUint32 || a.Offset < 0 {
+		return nil, errors.New("invalid app ID or offset")
+	}
+	report, err := s.steam.Achievements(ctx, k.Owner, k.SteamID, uint32(a.ID))
+	if err != nil {
+		return nil, errors.New("selected game's achievements unavailable")
+	}
+	data, err := encodeAchievements(report, &a.Offset)
+	if err != nil {
+		return nil, err
+	}
+	return p.send(ctx, "connections/steam/achievements.json", data, responseMap{})
 }
 
 func (p *sourceTools) sendJSON(ctx context.Context, file string, data responseMap) ([]byte, error) {
