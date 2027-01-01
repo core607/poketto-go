@@ -118,6 +118,21 @@ func (s *Store) List(ctx context.Context, accountID string) ([]Note, error) {
 
 // Search filters the same Git snapshot without returning private note bodies.
 func (s *Store) Search(ctx context.Context, accountID, query string) ([]Note, error) {
+	return s.list(ctx, accountID, strings.ToLower(strings.TrimSpace(query)), nil)
+}
+
+// Preload returns List metadata plus the longest prefix of bodies that fits
+// both limits. An empty file still occupies a slot. Both use one Git snapshot.
+func (s *Store) Preload(ctx context.Context, accountID string, count, budget int) ([]Note, [][]byte, error) {
+	prefix := bodyPrefix{count: count, budget: budget}
+	list, err := s.list(ctx, accountID, "", &prefix)
+	if err != nil {
+		return nil, nil, err
+	}
+	return list, prefix.bodies, nil
+}
+
+func (s *Store) list(ctx context.Context, accountID, query string, prefix *bodyPrefix) ([]Note, error) {
 	home, head, err := s.snapshot(ctx, accountID)
 	if err != nil {
 		return nil, err
@@ -130,7 +145,7 @@ func (s *Store) Search(ctx context.Context, accountID, query string) ([]Note, er
 	if err != nil {
 		return nil, err
 	}
-	return s.readSummaries(ctx, home, tree, versions, strings.ToLower(strings.TrimSpace(query)))
+	return s.readSummaries(ctx, home, tree, versions, query, prefix)
 }
 
 func (s *Store) Get(ctx context.Context, accountID, id, revision string) (Note, error) {

@@ -51,3 +51,28 @@ func TestSearchCurrentPrivateSummaries(t *testing.T) {
 		}
 	}
 }
+
+func TestPreloadPrefix(t *testing.T) {
+	store, _ := openTestStore(t)
+	saveTestNote(t, store, bob, Note{Title: "Foreign"}, "")
+	saveTestNote(t, store, alice, Note{Title: "Tail", Body: "x"}, "")
+	large := saveTestNote(t, store, alice, Note{Title: "Large", Credit: "original", Body: strings.Repeat("a", MaxBodyBytes)}, "")
+	saveTestNote(t, store, alice, Note{Title: "Empty"}, "")
+	want, err := store.List(t.Context(), alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ count, budget, loaded int }{
+		{0, MaxBodyBytes, 0}, {3, 0, 1}, {3, MaxBodyBytes - 1, 1}, {3, MaxBodyBytes, 2}, {2, MaxBodyBytes + 1, 2}, {3, MaxBodyBytes + 1, 3},
+	} {
+		list, bodies, err := store.Preload(t.Context(), alice, tc.count, tc.budget)
+		if err != nil || !reflect.DeepEqual(list, want) || len(bodies) != tc.loaded {
+			t.Fatalf("limits %+v: %d bodies, %v", tc, len(bodies), err)
+		}
+		for i, b := range bodies {
+			if string(b) != []string{"", large.Body, "x"}[i] {
+				t.Fatalf("body %d mismatch", i)
+			}
+		}
+	}
+}

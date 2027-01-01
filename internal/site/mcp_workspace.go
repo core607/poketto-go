@@ -87,7 +87,17 @@ Neither in_library nor playtime establishes a purchase.
 	if !k.Read {
 		return files, nil
 	}
-	index, err := s.noteIndex(ctx, k, "", 0)
+	// Reserve room for the manifest and guides. Charge the exact serialized
+	// index and per-file metadata below before admitting each body.
+	remaining := sandbox.MaxPreloadBytes - (128 << 10)
+	for _, data := range files {
+		remaining -= len(data)
+	}
+	list, bodies, err := s.notes.Preload(ctx, k.Owner, notePageSize, remaining)
+	if err != nil {
+		return nil, errors.New("could not read notebook")
+	}
+	index, err := notePage(list, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -96,30 +106,25 @@ Neither in_library nor playtime establishes a purchase.
 		return nil, err
 	}
 	files["notes/AGENTS.md"] = []byte("Use sb notes for loaded Markdown paths. Keep note IDs and revisions. The index and metadata are snapshots. See sb --help for available refresh commands.\n")
-	// Leave space for the final command manifest, directory guides and metadata.
-	remaining := sandbox.MaxPreloadBytes - (128 << 10)
-	for _, data := range files {
-		remaining -= len(data)
-	}
+	remaining -= len(files["index.json"]) + len(files["notes/AGENTS.md"])
 	metadata := map[string]responseMap{}
-	for _, item := range index["notes"].([]responseMap) {
-		id := item["id"].(string)
-		n, err := s.notes.Get(ctx, k.Owner, id, item["revision"].(string))
-		if err != nil {
-			return nil, errors.New("note snapshot unavailable")
-		}
+	items := index["notes"].([]responseMap)
+	for i, body := range bodies {
+		n := list[i]
+		id := n.ID
+		item := items[i]
 		item["credit"] = n.Credit
 		raw, err := json.Marshal(item)
 		if err != nil {
 			return nil, err
 		}
-		size := len(n.Body) + len(raw) + len(id) + 4
+		size := len(body) + len(raw) + len(id) + 4
 		if size > remaining {
 			break
 		}
 		remaining -= size
 		name := "notes/" + id + ".md"
-		files[name] = []byte(n.Body)
+		files[name] = body
 		metadata[id] = item
 		c.Baseline[name] = agents.Baseline{ID: id, Revision: n.Revision, SHA256: fmt.Sprintf("%x", sha256.Sum256(files[name])), Title: n.Title}
 	}
