@@ -77,8 +77,8 @@ func testOwnerPublication(t *testing.T) {
 		t.Helper()
 		return runWorkspace(t, client, cmd)
 	}
-	const note = "printf 'private draft' > hidden.md && sb save hidden.md --title Hidden"
-	const profile = `echo '{"display_name":"Home","world_intro":"exclusive intro","theme":"tools","order":"games","bio":"Rail writer"}' > p.json && sb draft profile p.json`
+	const note = "printf 'private draft' > hidden.md && sb notes save hidden.md --title Hidden"
+	const profile = `echo '{"display_name":"Home","world_intro":"exclusive intro","theme":"tools","order":"games","bio":"Rail writer"}' > p.json && sb profile draft p.json`
 	includes(t, grants(), `"steam":false`, `"write_notes":false`, `"profile_draft":false`)
 	unavailableCommand(t, client, note)
 	unavailableCommand(t, client, profile)
@@ -86,21 +86,22 @@ func testOwnerPublication(t *testing.T) {
 	csrf := formFields(t, owner.get(t, "/steam", 200).body, "csrf")
 	owner.form(t, "/steam/demo", csrf, 303)
 	includes(t, grants(), `"steam":false`)
-	unavailableCommand(t, client, "sb library")
+	unavailableCommand(t, client, "sb steam library")
 	form := agentFields(t, owner.get(t, "/agents", 200).body, "csrf", "id", "revision", "link")
 	for _, scope := range []string{"steam", "draft", "read", "write", "profile"} {
 		form.Set(scope, "on")
 	}
 	owner.form(t, "/agents/update", form, 303)
 	includes(t, grants(), `"steam":true`, `"write_notes":true`, `"profile_draft":true`)
+	includes(t, run("set -e; sb --help; sb steam --help; sb steam games --help").Stdout, "steam", "games", "--limit")
 	raw := run("test ! -e hidden.md && cp connections/steam/library.json .tmp/cache && cat .tmp/cache").Stdout
 	includes(t, raw, "日落铁路", `"demo":true`, `"playtime_minutes":null`, `"recently_played":true`)
 	includes(t, raw, `"total_playtime_status":"unknown"`, `"total_playtime_status":"zero_recorded"`, `"total_playtime_status":"played"`, `"purchase_status":"unknown"`)
 	excludes(t, raw, form.Get("link"), "steam_id", token)
-	includes(t, run("sb achievements 4000000001 && cat connections/steam/achievements.json").Stdout, "初次出发")
-	invoke(t, client, "repo_exec", args{"command": "sb achievements 999"}, true)
+	includes(t, run("sb steam achievements 4000000001 && cat connections/steam/achievements.json").Stdout, "初次出发")
+	invoke(t, client, "repo_exec", args{"command": "sb steam achievements 999"}, true)
 
-	showcase := func(data string) string { return "echo '" + data + "' > s.json && sb draft showcase s.json" }
+	showcase := func(data string) string { return "echo '" + data + "' > s.json && sb steam draft s.json" }
 	for _, invalid := range []string{
 		`{"app_ids":[4000000001],"reviews":[{"app_id":4000000004,"review":"Not selected"}]}`,
 		`{"app_ids":[999]}`,
@@ -126,10 +127,10 @@ func testOwnerPublication(t *testing.T) {
 	}
 	ref := saved[0]
 	includes(t, owner.get(t, "/notes/"+ref.ID, 200).body, "private draft")
-	update := "printf 'second draft' > hidden.md && sb save hidden.md --title Updated --id " + ref.ID + " --revision " + ref.Revision
+	update := "printf 'second draft' > hidden.md && sb notes save hidden.md --title Updated --id " + ref.ID + " --revision " + ref.Revision
 	run(update)
 	invoke(t, client, "repo_exec", args{"command": update}, true)
-	includes(t, run("sb read "+ref.ID+" && cat input/note.md && sb index && cat index.json").Stdout, "second draft", "Updated")
+	includes(t, run("sb notes read "+ref.ID+" && cat input/note.md && sb notes index && cat index.json").Stdout, "second draft", "Updated")
 
 	selection := formFields(t, owner.get(t, "/steam", 200).body, "csrf", "connection", "draft_revision")
 	selection["app_id"] = []string{"4000000001", "4000000004"}
@@ -174,7 +175,7 @@ func testOwnerPublication(t *testing.T) {
 	}
 	includes(t, grants(), `"steam":false`)
 	run("test ! -e connections/steam && test ! -e .tmp/cache && test -f notes/" + ref.ID + ".md")
-	unavailableCommand(t, client, "sb library")
+	unavailableCommand(t, client, "sb steam library")
 	owner.form(t, "/agents/revoke", form, 303)
 	req, err := http.NewRequestWithContext(t.Context(), "POST", owner.base+"/mcp", nil)
 	if err != nil {
@@ -199,16 +200,16 @@ func testImageScopes(t *testing.T) {
 	id := strings.TrimPrefix(communityRedirectPath(t, owner.save(t, form, picture, 303)), "/notes/")
 	excludes(t, owner.get(t, "/agents", 200).body, `name="read" checked`, `name="media" checked`)
 	_, client := grantAgent(t, owner, "read")
-	directory := runWorkspace(t, client, "sb index --query LIFE >/dev/null && cat index.json").Stdout
+	directory := runWorkspace(t, client, "sb notes index --query LIFE >/dev/null && cat index.json").Stdout
 	includes(t, directory, id, `"images":1`)
 	excludes(t, directory, "Private content")
-	excludes(t, runWorkspace(t, client, "sb index --query 'Something else' && cat index.json").Stdout, id)
+	excludes(t, runWorkspace(t, client, "sb notes index --query 'Something else' && cat index.json").Stdout, id)
 	var index struct{ Notes []struct{ Revision string } }
 	if json.Unmarshal([]byte(directory), &index) != nil || len(index.Notes) != 1 || index.Notes[0].Revision == "" {
 		t.Fatal("missing note metadata")
 	}
 	rev := index.Notes[0].Revision
-	image := func(revision string) string { return "sb image " + id + " --revision " + revision }
+	image := func(revision string) string { return "sb notes image " + id + " --revision " + revision }
 	readImage := func(revision string) {
 		t.Helper()
 		cmd := "rm -f input/image out.png && " + image(revision) + " --index 0 && cp input/image out.png"
@@ -228,7 +229,7 @@ func testImageScopes(t *testing.T) {
 	_, foreign := grantAgent(t, other, "read", "media")
 	runWorkspace(t, foreign, "test ! -e out.png && test ! -e input/image && test ! -e notes/"+id+".md")
 	invoke(t, foreign, "repo_exec", args{"command": image(rev) + " --index 0"}, true)
-	changed := runWorkspace(t, client, "printf changed > edit.md && sb save edit.md --title Renamed --id "+id+" --revision "+rev).Saved
+	changed := runWorkspace(t, client, "printf changed > edit.md && sb notes save edit.md --title Renamed --id "+id+" --revision "+rev).Saved
 	if len(changed) != 1 || changed[0].ID != id || changed[0].Revision == rev || changed[0].Revision == "" {
 		t.Fatal("missing saved revision")
 	}

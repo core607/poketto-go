@@ -118,7 +118,7 @@ func New(ctx context.Context, pool *pgxpool.Pool, root string) (*Server, error) 
 	case "":
 	case "on":
 		if os.Getenv("POKETTO_COPY_STORAGE") != "on" {
-			return nil, errors.New("sb saves require working copies")
+			return nil, errors.New("host calls require working copies")
 		}
 		s.stageSaves = true
 	default:

@@ -18,7 +18,7 @@ import (
 func stagingRequest(name, data string) []byte {
 	digest := sha256.Sum256([]byte(data))
 	args := fmt.Sprintf(`"file":{"path":"draft.json","sha256":"%x"}`, digest)
-	if name == "save" {
+	if name == "notes save" {
 		args = fmt.Sprintf(`"files":[{"path":"note.md","sha256":"%x"}]`, digest)
 	}
 	return []byte(fmt.Sprintf(`{"command":%q,"args":{%s}}`, name, args))
@@ -30,7 +30,7 @@ func TestDraftCommands(t *testing.T) {
 		{Profile: true, Draft: true}, {Read: true, Write: true, Profile: true, SteamID: "link", Draft: true},
 	} {
 		p.Workspace = true
-		for name, want := range map[string]bool{"save": p.Write, "draft profile": p.Profile, "draft showcase": p.Draft && p.SteamID != ""} {
+		for name, want := range map[string]bool{"notes save": p.Write, "profile draft": p.Profile, "steam draft": p.Draft && p.SteamID != ""} {
 			req := sandbox.Request{Files: map[string][]byte{}}
 			var staged stagedCommand
 			if err := staged.bind(&req, &sourceTools{site: &site{stageSaves: true}, c: &agents.Copy{SteamID: p.SteamID}, k: agents.Key{Permissions: p}}, func(context.Context) bool { return true }); err != nil {
@@ -38,6 +38,9 @@ func TestDraftCommands(t *testing.T) {
 			}
 			if strings.Contains(string(req.Files[".sb/commands.json"]), `"name":"`+name+`"`) != want {
 				t.Fatalf("unexpected command %s for %+v", name, p)
+			}
+			if strings.Contains(string(req.Files["AGENTS.md"]), "Stage once") != (p.Write || p.Profile || p.Draft && p.SteamID != "") {
+				t.Fatal("staging guidance does not match grants")
 			}
 			read := false
 			_, err := req.OnCall(t.Context(), stagingRequest(name, "{}"), func(context.Context, string) ([]byte, error) {
@@ -92,10 +95,10 @@ func TestDraftStaging(t *testing.T) {
 		return err != nil && !errors.Is(err, agents.ErrDenied)
 	}
 	start()
-	if call("draft profile", profile, "{}") == nil || call("draft profile", profile, profile) == nil || !rejected() {
+	if call("profile draft", profile, "{}") == nil || call("profile draft", profile, profile) == nil || !rejected() {
 		t.Fatal("accepted a changed file or retried after rejection")
 	}
-	for _, pair := range [][2]string{{"save", "draft profile"}, {"draft profile", "save"}, {"draft profile", "draft showcase"}} {
+	for _, pair := range [][2]string{{"notes save", "profile draft"}, {"profile draft", "notes save"}, {"profile draft", "steam draft"}} {
 		start()
 		check(call(pair[0], profile, profile))
 		if call(pair[1], profile, profile) == nil || !rejected() {
@@ -103,7 +106,7 @@ func TestDraftStaging(t *testing.T) {
 		}
 	}
 	start()
-	check(call("draft profile", profile, profile))
+	check(call("profile draft", profile, profile))
 	result.Truncated = true
 	if finish() == nil {
 		t.Fatal("accepted a truncated command")
@@ -115,20 +118,20 @@ func TestDraftStaging(t *testing.T) {
 		t.Fatal("rejected selection saved a note", err)
 	}
 	start()
-	check(call("draft profile", profile, profile))
+	check(call("profile draft", profile, profile))
 	result.Truncated = false
 	check(finish())
 	if draft, err := s.community.ProfileDraft(ctx, owner.ID); err != nil || draft.DisplayName != "Garden" {
 		t.Fatal("profile draft missing", err)
 	}
 	start()
-	check(call("draft showcase", shelf, shelf))
+	check(call("steam draft", shelf, shelf))
 	check(finish())
 	if draft, err := s.steam.Draft(ctx, owner.ID); err != nil || draft.Title != "Private shelf" || draft.Revision == "" {
 		t.Fatal("showcase draft missing", err)
 	}
 	start()
-	check(call("draft showcase", shelf, shelf))
+	check(call("steam draft", shelf, shelf))
 	check(s.steam.Revoke(ctx, owner.ID))
 	_, err = s.steam.ConnectDemo(ctx, owner.ID)
 	check(err)
@@ -140,7 +143,7 @@ func TestDraftStaging(t *testing.T) {
 	}
 	start()
 	changed := strings.Replace(profile, "Garden", "Changed", 1)
-	check(call("draft profile", changed, changed))
+	check(call("profile draft", changed, changed))
 	check(s.keys.Update(ctx, owner.ID, k.ID, k.Revision, k.Permissions))
 	if !errors.Is(finish(), agents.ErrDenied) {
 		t.Fatal("old grant revision could prepare a draft")

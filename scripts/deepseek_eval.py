@@ -237,7 +237,7 @@ Path("report.md").write_text("\\n".join(lines))
 print(rows[0]["name"])
 PY""")
     if messages[-1]["tool_call_id"] == "rank":
-        return command("save", f"sb save report.md --title '{TITLE}'")
+        return command("save", f"sb notes save report.md --title '{TITLE}'")
     return {"content": json.loads(messages[2]["content"])["stdout"].strip()}
 
 
