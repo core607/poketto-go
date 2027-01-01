@@ -12,12 +12,16 @@ import (
 	"github.com/core607/sandcrab/sdk/go/sb"
 )
 
+func Group() sb.Group {
+	return sb.Group{Name: "steam", Description: "Explore the linked Steam library"}
+}
+
 func Guests() []sb.Tool {
-	return []sb.Tool{sb.Guest(sb.Command{Name: "steam games", Description: "Rank the selected Steam snapshot by known playtime", Args: []sb.Arg{{Name: "limit", Kind: "int", Default: 10, Description: "Return up to 50 results"}}}, guest.Binary, games)}
+	return []sb.Tool{sb.Guest(sb.Command{Name: "steam games", Description: "Rank the selected Steam snapshot by known playtime"}, guest.Binary, games)}
 }
 
 type limit struct {
-	Limit int `json:"limit"`
+	Limit int `json:"limit" default:"10" description:"Return up to 50 results"`
 }
 
 func games(_ context.Context, p limit) ([]byte, error) {

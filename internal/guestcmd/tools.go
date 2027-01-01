@@ -14,20 +14,24 @@ import (
 
 // Registry serves the guest executable. It has no host handlers.
 func Registry() (*sb.Registry, error) {
-	return sb.New(Tools(true, true)...)
+	tools, groups := Tools(true, true)
+	return sb.NewWithGroups(groups, tools...)
 }
 
 // Tools describes local computations only. A modified manifest or direct
 // invocation cannot fetch inputs that the host did not admit.
-func Tools(readNotes, steamAccess bool) []sb.Tool {
+func Tools(readNotes, steamAccess bool) ([]sb.Tool, []sb.Group) {
+	var groups []sb.Group
 	commands := []sb.Tool{sb.Guest(sb.Command{Name: "status", Description: "Show available local workspace inputs"}, guest.Binary, status)}
 	if readNotes {
+		groups = append(groups, notes.Group())
 		commands = append(commands, notes.Guests()...)
 	}
 	if steamAccess {
+		groups = append(groups, steam.Group())
 		commands = append(commands, steam.Guests()...)
 	}
-	return commands
+	return commands, groups
 }
 
 func status(_ context.Context, _ struct{}) ([]byte, error) {

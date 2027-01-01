@@ -132,6 +132,8 @@ server {
 
 两种离线配置都设置 `reduce_host_metadata = true`。来宾看到的 `/proc` 为空且只读，调用 `uname` 和 `sysinfo` 会收到 `EPERM`。上线前请验证依赖这些接口的工具能否正常运行。来宾仍与宿主共享内核。
 
+所有节点的 Sandcrab 都必须支持分组说明，否则旧启动器会拒绝整份清单。先升级所有节点，再启用分组帮助。回退时先恢复清单生成端，再回退启动器。
+
 切换命令前先暂停工作区准入，等运行中的命令结束。应用和所有执行节点的 `poketto-tools` 必须配套升级或回退，再恢复准入。客户端脚本需迁移到[分组命令](agents.zh.md)。用同一操作 ID 重试时不能更改命令文本。
 
 将发布包的 `poketto-tools` 作为可执行文件安装到隔离环境配置指定的只读工具目录。Sandcrab 提供原生 `sb`，部署时确保配套的 `sandcrab-native`、`sandcrab-agent`、`sb` 和 `bwrap` 与服务程序在同一目录。安装后校验发布包并运行[真实代理命令](../.github/workflows/sandcrab.yml)。

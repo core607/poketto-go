@@ -10,6 +10,7 @@ import (
 	"github.com/core607/poketto-go/internal/community"
 	"github.com/core607/poketto-go/internal/notes"
 	"github.com/core607/poketto-go/internal/steam"
+	notehost "github.com/core607/poketto-go/internal/tools/notes/host"
 )
 
 type responseMap = map[string]any
@@ -37,8 +38,8 @@ func (s *site) grants(ctx context.Context, k agents.Key) responseMap {
 		if linked {
 			c.SteamID = k.SteamID
 		}
-		tools, _ := (&stagedCommand{}).catalog(&sourceTools{site: s, k: k, c: &c})
-		for _, tool := range tools {
+		catalog := (&stagedCommand{}).catalog(&sourceTools{site: s, k: k, c: &c})
+		for _, tool := range catalog.tools {
 			commands = append(commands, tool.Name)
 			bridge = bridge || tool.Host
 		}
@@ -47,7 +48,7 @@ func (s *site) grants(ctx context.Context, k agents.Key) responseMap {
 	out := responseMap{
 		"commands":   commands,
 		"connection": k.ID[:10],
-		"workspace":  workspace, "sb": workspace, "sb_save": bridge && k.Read && k.Write,
+		"workspace":  workspace, "sb": workspace, "sb_save": slices.Contains(commands, notehost.SaveName),
 		"read_notes": k.Read, "read_images": k.Read && k.Media, "write_notes": k.Write,
 		"steam": linked, "prepare_showcase": linked && k.Draft, "profile_draft": k.Profile,
 		"host_calls": bridge, "settings": "/agents", "link_steam": "/steam", "expires": k.Expires.UTC(),
