@@ -12,6 +12,7 @@ import (
 	"github.com/core607/poketto-go/internal/guestcmd"
 	"github.com/core607/poketto-go/internal/notes"
 	"github.com/core607/poketto-go/internal/sandbox"
+	notehost "github.com/core607/poketto-go/internal/tools/notes/host"
 	"github.com/core607/sandcrab/sdk/go/sb"
 )
 
@@ -21,17 +22,8 @@ On conflict run sb inspect, then sb read ID for the latest text and revision. Me
 your draft and use sb save FILE --id ID --revision LATEST. Never overwrite an unseen edit.
 `
 
-type saveSelection struct {
-	ID       string    `json:"id"`
-	Revision string    `json:"revision"`
-	Files    []sb.File `json:"files"`
-	Title    string    `json:"title"`
-	Message  string    `json:"message"`
-	Image    sb.File   `json:"image"`
-}
-
 type stagedCommand struct {
-	save     saveSelection
+	save     notehost.Selection
 	draft    draftSelection
 	data     []byte
 	rejected error
@@ -39,21 +31,12 @@ type stagedCommand struct {
 
 const stagedReply = "{\"staged\":true,\"committed\":false}\n"
 
-func (p *stagedCommand) saveTool() sb.Tool {
-	return sb.Host(sb.Command{Name: "save", Description: "Stage Markdown for a single private commit after a successful command", Args: []sb.Arg{
-		{Name: "files", Kind: "file", Positional: true, Required: true, Multiple: true, Description: "One to sixteen Markdown files, 1 MiB each and 4 MiB total"},
-		{Name: "id", Kind: "str", Description: "With --revision, edit an existing note by ID after merging"},
-		{Name: "revision", Kind: "str", Description: "Latest revision read for --id"},
-		{Name: "title", Kind: "str", Description: "Title for a single note. Defaults to existing title or filename"},
-		{Name: "message", Kind: "str", Description: "One-line reason for the commit"},
-		{Name: "image", Kind: "file", Description: "Optional PNG, JPEG or GIF attachment for a single note"},
-	}}, func(_ context.Context, in saveSelection) ([]byte, error) {
-		if err := in.validate(); err != nil {
-			return nil, err
-		}
-		p.save = in
-		return []byte(stagedReply), nil
-	})
+func (p *stagedCommand) stageNotes(_ context.Context, in notehost.Selection) ([]byte, error) {
+	if err := in.Validate(maxTransfer); err != nil {
+		return nil, err
+	}
+	p.save = in
+	return []byte(stagedReply), nil
 }
 
 // catalog is used by permission discovery, the shell manifest and host
@@ -73,7 +56,7 @@ func (p *stagedCommand) catalog(src *sourceTools) ([]sb.Tool, string) {
 	tools = append(tools, src.tools()...)
 	guide := draftGuide(k)
 	if k.Read && k.Write {
-		tools = append(tools, p.saveTool())
+		tools = append(tools, notehost.Save(p.stageNotes))
 		guide += saveGuide
 	}
 	for _, kind := range []string{"profile", "showcase"} {
@@ -156,30 +139,8 @@ func (s *site) finishStaged(ctx context.Context, k agents.Key, c *agents.Copy, p
 	return err
 }
 
-func (p saveSelection) validate() error {
-	if (p.ID == "") != (p.Revision == "") || p.ID != "" && len(p.Files) != 1 {
-		return errors.New("use --id and --revision together for a single file")
-	}
-	if len(p.Files) == 0 || len(p.Files) > 16 || len(p.Files) > 1 && (p.Title != "" || p.Image.Path != "") {
-		return errors.New("title and image apply only to a single file")
-	}
-	names := map[string]bool{}
-	total := len(p.Image.Bytes)
-	for _, f := range p.Files {
-		if f.Path == "README.md" || strings.HasPrefix(f.Path, "input/") || strings.HasPrefix(f.Path, ".sb/") || names[f.Path] || !strings.EqualFold(path.Ext(f.Path), ".md") || strings.EqualFold(path.Base(f.Path), "AGENTS.md") || strings.HasPrefix(f.Path, "connections/") || len(f.Bytes) > maxTransfer {
-			return errors.New("select distinct Markdown drafts up to 1 MiB")
-		}
-		names[f.Path] = true
-		total += len(f.Bytes)
-	}
-	if total > 4<<20 || len(p.Image.Bytes) > maxTransfer || p.Image.Path != "" && len(p.Image.Bytes) == 0 {
-		return errors.New("save size limit exceeded")
-	}
-	return nil
-}
-
-func (s *site) commitSelection(ctx context.Context, k agents.Key, c *agents.Copy, p saveSelection) ([]responseMap, error) {
-	if err := p.validate(); err != nil {
+func (s *site) commitSelection(ctx context.Context, k agents.Key, c *agents.Copy, p notehost.Selection) ([]responseMap, error) {
+	if err := p.Validate(maxTransfer); err != nil {
 		return nil, err
 	}
 	authorize := func() error {
