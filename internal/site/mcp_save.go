@@ -12,14 +12,17 @@ import (
 	"github.com/core607/poketto-go/internal/guestcmd"
 	"github.com/core607/poketto-go/internal/notes"
 	"github.com/core607/poketto-go/internal/sandbox"
+	"github.com/core607/poketto-go/internal/tools/draft"
 	notehost "github.com/core607/poketto-go/internal/tools/notes/host"
+	profilehost "github.com/core607/poketto-go/internal/tools/profile/host"
+	steamhost "github.com/core607/poketto-go/internal/tools/steam/host"
 	"github.com/core607/sandcrab/sdk/go/sb"
 )
 
-const saveGuide = `Use sb save --help for a private batch of Markdown files. Each new path creates a note.
+const saveGuide = `Use sb notes save --help for a private batch of Markdown files. Each new path creates a note.
 For loaded or previously saved paths use the original path to edit the same note.
-On conflict run sb inspect, then sb read ID for the latest text and revision. Merge input/note.md into
-your draft and use sb save FILE --id ID --revision LATEST. Never overwrite an unseen edit.
+On conflict run sb notes inspect, then sb notes read ID for the latest text and revision. Merge input/note.md into
+your draft and use sb notes save FILE --id ID --revision LATEST. Never overwrite an unseen edit.
 `
 
 type stagedCommand struct {
@@ -37,6 +40,13 @@ func (p *stagedCommand) stageNotes(_ context.Context, in notehost.Selection) ([]
 	}
 	p.save = in
 	return []byte(stagedReply), nil
+}
+
+func (p *stagedCommand) stageDraft(d draftSelection) draft.Stage {
+	return func(data []byte) ([]byte, error) {
+		p.draft, p.data = d, data
+		return []byte(stagedReply), nil
+	}
 }
 
 // catalog is used by permission discovery, the shell manifest and host
@@ -59,11 +69,11 @@ func (p *stagedCommand) catalog(src *sourceTools) ([]sb.Tool, string) {
 		tools = append(tools, notehost.Save(p.stageNotes))
 		guide += saveGuide
 	}
-	for _, kind := range []string{"profile", "showcase"} {
-		d := draftSelection{Kind: kind}
-		if d.allowed(k) {
-			tools = append(tools, p.draftTool(d))
-		}
+	if d := (draftSelection{Kind: "profile"}); d.allowed(k) {
+		tools = append(tools, profilehost.Draft(p.stageDraft(d)))
+	}
+	if d := (draftSelection{Kind: "showcase"}); d.allowed(k) {
+		tools = append(tools, steamhost.Draft(p.stageDraft(d)))
 	}
 	if k.Read && k.Write || k.Profile || k.Draft && k.SteamID != "" {
 		guide += "Stage once, last. Only the final MCP receipt confirms a private save or draft.\n"
@@ -175,7 +185,7 @@ func (s *site) commitSelection(ctx context.Context, k agents.Key, c *agents.Copy
 		if base.ID != "" {
 			current, err := s.notes.Get(ctx, k.Owner, base.ID, "")
 			if err != nil || current.Revision != base.Revision {
-				return nil, errors.New("private note changed; run sb inspect and sb read ID before merging")
+				return nil, errors.New("private note changed; run sb notes inspect and sb notes read ID before merging")
 			}
 			n = current
 		} else {
@@ -213,7 +223,7 @@ func (s *site) commitSelection(ctx context.Context, k agents.Key, c *agents.Copy
 		return nil, err
 	}
 	if errors.Is(err, notes.ErrConflict) {
-		return nil, errors.New("private note changed; no drafts saved. Run sb inspect")
+		return nil, errors.New("private note changed; no drafts saved. Run sb notes inspect")
 	}
 	if err != nil {
 		return nil, errSaveUnconfirmed

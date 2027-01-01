@@ -283,7 +283,7 @@ function Permissions({
           闲置 30 分钟后，系统会清理临时文件。
           {settings.sbSave && grants.write && (
             <>
-              AI 可用 <code>sb save</code>{" "}
+              AI 可用 <code>sb notes save</code>{" "}
               保存私密笔记。清理工作区不会删除已保存的笔记。
             </>
           )}

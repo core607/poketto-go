@@ -13,6 +13,11 @@ func TestOfflineCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, name := range []string{"notes", "games", "steam library", "notes save"} {
+		if err := tools.Serve(t.Context(), []string{name}, strings.NewReader("{}"), &bytes.Buffer{}); err == nil || err.Error() != "unknown guest command" {
+			t.Fatalf("unexpected entry %s: %v", name, err)
+		}
+	}
 	run := func(cmd, args string) string {
 		t.Helper()
 		var out bytes.Buffer
@@ -34,16 +39,16 @@ func TestOfflineCommands(t *testing.T) {
 	if err := os.WriteFile("connections/steam/library.json", []byte(snapshot), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if got := run("games", `{"limit":1}`); got != "["+played+"]" {
+	if got := run("steam games", `{"limit":1}`); got != "["+played+"]" {
 		t.Fatal(got)
 	}
-	if got := run("games", "{}"); got != "["+played+","+zero+"]" {
+	if got := run("steam games", "{}"); got != "["+played+","+zero+"]" {
 		t.Fatal(got)
 	}
 	if err := os.WriteFile("index.json", []byte(`{"notes":[{"id":"x"},{"id":"y"}],"total":2}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if got := run("notes", `{"offset":1}`); strings.Contains(got, `"x"`) || !strings.Contains(got, `"y"`) {
+	if got := run("notes list", `{"offset":1}`); strings.Contains(got, `"x"`) || !strings.Contains(got, `"y"`) {
 		t.Fatal(got)
 	}
 }

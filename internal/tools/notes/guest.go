@@ -15,7 +15,7 @@ import (
 
 func Guests() []sb.Tool {
 	return []sb.Tool{sb.Guest(sb.Command{
-		Name: "notes", Description: "List loaded Markdown paths and page through index.json. See sb --help for available refresh commands.",
+		Name: "notes list", Description: "List loaded Markdown paths and page through index.json. See sb --help for available refresh commands.",
 		Args: []sb.Arg{{Name: "limit", Kind: "int", Default: 10, Description: "Return up to 50 results"}, {Name: "offset", Kind: "int", Default: 0, Description: "Zero-based position within this index.json"}},
 	}, guest.Binary, notes)}
 }

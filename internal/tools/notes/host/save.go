@@ -19,7 +19,7 @@ type Selection struct {
 }
 
 func Save(stage func(context.Context, Selection) ([]byte, error)) sb.Tool {
-	return sb.Host(sb.Command{Name: "save", Description: "Stage Markdown for a single private commit after a successful command", Args: []sb.Arg{
+	return sb.Host(sb.Command{Name: "notes save", Description: "Stage Markdown for a single private commit after a successful command", Args: []sb.Arg{
 		{Name: "files", Kind: "file", Positional: true, Required: true, Multiple: true, Description: "One to sixteen Markdown files, 1 MiB each and 4 MiB total"},
 		{Name: "id", Kind: "str", Description: "With --revision, edit an existing note by ID after merging"},
 		{Name: "revision", Kind: "str", Description: "Latest revision read for --id"},

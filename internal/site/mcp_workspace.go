@@ -60,10 +60,10 @@ func (s *site) workspaceFiles(ctx context.Context, k agents.Key, c *agents.Copy,
 		"AGENTS.md": []byte(copyGuide),
 	}
 	if k.Read {
-		files["notes/AGENTS.md"] = []byte("Use sb notes for loaded Markdown paths. Keep note IDs and revisions. The index and metadata are snapshots. See sb --help for available refresh commands.\n")
+		files["notes/AGENTS.md"] = []byte("Use sb notes list for loaded Markdown paths. Keep note IDs and revisions. The index and metadata are snapshots. See sb --help for available refresh commands.\n")
 	}
 	if c.SteamID != "" && c.SteamID == k.SteamID {
-		files["AGENTS.md"] = append(files["AGENTS.md"], `Check connections/steam/library.json for all loaded games. sb games ranks only known lifetime totals on this page.
+		files["AGENTS.md"] = append(files["AGENTS.md"], `Check connections/steam/library.json for all loaded games. sb steam games ranks only known lifetime totals on this page.
 playtime_minutes is the lifetime total. recent_minutes is separate. Null means unknown. Zero means zero recorded minutes.
 Neither in_library nor playtime establishes a purchase.
 `...)

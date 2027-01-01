@@ -16,9 +16,11 @@
 
 `commands` 列出当前工作区可执行的命令。已有授权不代表主机调用可用。若 `workspace` 为假，仍可查看权限和浏览公开作品。按 `hint` 判断是需要重新保存旧授权，还是服务器未配置工作区。`host_calls` 为假时只能处理已加载的快照和本地文件。读取原图须单独授权，按当前版本和从 0 开始的位置取图。返回原图时会包含嵌入的元数据。
 
-在开启宿主调用的工作副本里，可用 `sb draft profile profile.json` 或 `sb draft showcase showcase.json` 准备私有草稿。每次执行只暂存一次，以最终返回的 `draft` 回执为准。字段见 `AGENTS.md`。
+在开启宿主调用的工作副本里，可用 `sb profile draft profile.json` 或 `sb steam draft showcase.json` 准备私有草稿。每次执行只暂存一次，以最终返回的 `draft` 回执为准。字段见 `AGENTS.md`。
 
-用 `sb --help` 查看可用命令。`sb index --query 关键词` 搜索当前标题、描述和正文，刷新 `index.json`，`sb read ID` 写入 `input/note.md`，`sb image ID --revision SHA --index 0` 写入 `input/image`。用 `sb inspect` 生成 `input/status.json`。合并新版本后用 `sb save 文件 --id ID --revision SHA` 保存。含 Steam 数据的副本可以用 `sb library` 和 `sb achievements APPID` 刷新。每次刷新会替换对应的输入文件。
+用 `sb --help` 查看可用分组。授权 Steam 后，依次用 `sb steam --help` 和 `sb steam games --help` 查看命令和参数。命令不设别名。
+
+`sb notes index --query 关键词` 搜索当前标题、描述和正文，刷新 `index.json`，`sb notes read ID` 写入 `input/note.md`，`sb notes image ID --revision SHA --index 0` 写入 `input/image`。用 `sb notes inspect` 生成 `input/status.json`。合并新版本后用 `sb notes save 文件 --id ID --revision SHA` 保存。含 Steam 数据的副本可以用 `sb steam library` 和 `sb steam achievements APPID` 刷新。每次刷新会替换对应的输入文件。
 
 ## 浏览公开作品
 
@@ -30,14 +32,14 @@
 
 每次执行都会启动全新的离线终端。进程、环境变量和 `/tmp` 随命令结束而消失。把临时文件放到 `.tmp/`。工作区闲置 30 分钟后过期，每个账号最多同时使用八个工作区。满额时，已有工作区可以继续使用，新连接要等到有空位才能执行命令。执行失败可能留下部分修改，重试前先检查文件。需要人工确认是否保存时请在开始前询问，否则应在结束前保存完成的工作。
 
-初次打开时按权限加载最近最多 50 篇笔记和 Steam 快照。`sb notes` 列出已加载路径，`sb games` 按已知时长排序。笔记索引每页 50 条，游戏和成就每页 1,000 条，用 `--offset` 翻页。合并前检查 `total`、`updated` 和覆盖范围。查询成就可能访问 Steam 并受到限流。
+初次打开时按权限加载最近最多 50 篇笔记和 Steam 快照。`sb notes list` 列出已加载路径，`sb steam games` 按已知时长排序。笔记索引每页 50 条，游戏和成就每页 1,000 条，用 `--offset` 翻页。合并前检查 `total`、`updated` 和覆盖范围。查询成就可能访问 Steam 并受到限流。
 
 ### 回复丢失时如何重试
 
 希望防止同一命令重复执行时，首次调用 `repo_exec` 就传入随机生成的 32 位小写十六进制 `operation_id`。每个新操作生成一个新 ID。省略时每次调用都可能执行。查询权限仍传 `{}`。
 
 ```json
-{"operation_id":"70875ceeb8ca4a40b7e18f19fb1f71c4","command":"echo Review > report.md && sb save report.md"}
+{"operation_id":"70875ceeb8ca4a40b7e18f19fb1f71c4","command":"echo Review > report.md && sb notes save report.md"}
 ```
 
 丢失回复后，只在原连接上原样重发 ID、命令和 `artifact`。同一 ID 最多执行一次。参数或权限版本改变会被拒绝。重复请求返回 `operation_status: completed` 时，查看 `state` 判断命令是否成功。已保存的笔记只返回 ID 和版本，不重发输出或文件。未确认可能表示仍在执行，或执行后未能记录结果。先核对工作区和私人历史，禁止换 ID 或连接自动重试。
@@ -49,16 +51,16 @@
 ## 保存与取回结果
 
 ```json
-{"command":"wc -l notes/*.md > count.txt && echo 'Review' > report.md && sb save report.md --title 'Review'","artifact":"count.txt"}
+{"command":"wc -l notes/*.md > count.txt && echo 'Review' > report.md && sb notes save report.md --title 'Review'","artifact":"count.txt"}
 ```
 
-`artifact` 在命令成功后返回一个 UTF-8 文本或带扩展名的 PNG、JPEG、GIF 文件，最多 1 MiB。没有下载链接。可用 `sb save` 选择最多 16 个 Markdown 文件，每个最多 1 MiB，合计最多 4 MiB。单文件支持 `--title`、`--image cover.png`，附图也计入总量。`--message` 可指定一行提交说明。已加载或保存的路径更新原笔记，新稿请在 `notes/` 之外创建。
+`artifact` 在命令成功后返回一个 UTF-8 文本或带扩展名的 PNG、JPEG、GIF 文件，最多 1 MiB。没有下载链接。可用 `sb notes save` 选择最多 16 个 Markdown 文件，每个最多 1 MiB，合计最多 4 MiB。单文件支持 `--title`、`--image cover.png`，附图也计入总量。`--message` 可指定一行提交说明。已加载或保存的路径更新原笔记，新稿请在 `notes/` 之外创建。
 
-命令成功退出且沙箱清理成功后才会保存，以最终 `saved` 回执为准。版本冲突时先用 `sb inspect` 检查，再用 `sb read ID` 读取最新正文，合并后提交。如果回执丢失，重试前先检查私有历史。
+命令成功退出且沙箱清理成功后才会保存，以最终 `saved` 回执为准。版本冲突时先用 `sb notes inspect` 检查，再用 `sb notes read ID` 读取最新正文，合并后提交。如果回执丢失，重试前先检查私有历史。
 
 ## 准备私有展柜
 
-从 `connections/steam/library.json` 选 1 到 12 个不同的游戏。以下是示例库中的一项。把 JSON 写入 `showcase.json`，用 `sb draft showcase showcase.json` 提交草稿。替换旧草稿时带上最新的 `draft_revision`。只在本人要求时设置 `show_playtime`。由本人到 `/steam/preview` 确认发布。
+从 `connections/steam/library.json` 选 1 到 12 个不同的游戏。以下是示例库中的一项。把 JSON 写入 `showcase.json`，用 `sb steam draft showcase.json` 提交草稿。替换旧草稿时带上最新的 `draft_revision`。只在本人要求时设置 `show_playtime`。由本人到 `/steam/preview` 确认发布。
 
 ```json
 {"app_ids":[4000000001],"title":"The train home","reviews":[{"app_id":4000000001,"review":"Short trips fit my schedule."}]}

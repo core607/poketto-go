@@ -21,12 +21,12 @@ func TestWorkspaceCatalog(t *testing.T) {
 		want   []string
 	}{
 		{"scratch", true, agents.Permissions{}, "", false, []string{"status"}},
-		{"offline notes", false, agents.Permissions{Read: true, Write: true, Media: true}, "", false, []string{"notes", "status"}},
-		{"offline steam", false, agents.Permissions{SteamID: "link", Draft: true}, "link", false, []string{"games", "status"}},
-		{"linked", true, agents.Permissions{SteamID: "link"}, "link", true, []string{"achievements", "games", "library", "status"}},
+		{"offline notes", false, agents.Permissions{Read: true, Write: true, Media: true}, "", false, []string{"notes list", "status"}},
+		{"offline steam", false, agents.Permissions{SteamID: "link", Draft: true}, "link", false, []string{"status", "steam games"}},
+		{"linked", true, agents.Permissions{SteamID: "link"}, "link", true, []string{"status", "steam achievements", "steam games", "steam library"}},
 		{"disconnected", true, agents.Permissions{SteamID: "link", Draft: true}, "", false, []string{"status"}},
-		{"read only", true, agents.Permissions{Read: true}, "", true, []string{"index", "inspect", "notes", "read", "status"}},
-		{"write", true, agents.Permissions{Read: true, Write: true}, "", true, []string{"index", "inspect", "notes", "read", "save", "status"}},
+		{"read only", true, agents.Permissions{Read: true}, "", true, []string{"notes index", "notes inspect", "notes list", "notes read", "status"}},
+		{"write", true, agents.Permissions{Read: true, Write: true}, "", true, []string{"notes index", "notes inspect", "notes list", "notes read", "notes save", "status"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := site{copies: true, stageSaves: tc.bridge}
@@ -55,12 +55,12 @@ func TestWorkspaceCatalog(t *testing.T) {
 				t.Fatalf("commands=%v host=%t", names, req.OnCall != nil)
 			}
 			guide := string(files["AGENTS.md"])
-			if strings.Contains(guide, "Stage once") != slices.Contains(names, "save") || (files["notes/AGENTS.md"] != nil) != k.Read {
+			if strings.Contains(guide, "Stage once") != slices.Contains(names, "notes save") || (files["notes/AGENTS.md"] != nil) != k.Read {
 				t.Fatal("guide does not match active tools")
 			}
 			if k.SteamID == "" {
 				grants := s.grants(t.Context(), k)
-				if !slices.Equal(grants["commands"].([]string), names) || grants["host_calls"] != tc.host || grants["sb_save"] != slices.Contains(names, "save") {
+				if !slices.Equal(grants["commands"].([]string), names) || grants["host_calls"] != tc.host || grants["sb_save"] != slices.Contains(names, "notes save") {
 					t.Fatal(grants)
 				}
 			}

@@ -13,7 +13,7 @@ import (
 )
 
 func Guests() []sb.Tool {
-	return []sb.Tool{sb.Guest(sb.Command{Name: "games", Description: "Rank the selected Steam snapshot by known playtime", Args: []sb.Arg{{Name: "limit", Kind: "int", Default: 10, Description: "Return up to 50 results"}}}, guest.Binary, games)}
+	return []sb.Tool{sb.Guest(sb.Command{Name: "steam games", Description: "Rank the selected Steam snapshot by known playtime", Args: []sb.Arg{{Name: "limit", Kind: "int", Default: 10, Description: "Return up to 50 results"}}}, guest.Binary, games)}
 }
 
 type limit struct {
